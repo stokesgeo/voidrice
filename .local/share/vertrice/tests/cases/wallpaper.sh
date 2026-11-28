@@ -70,7 +70,8 @@ t_wallpaper_guide_actions() {
 4-j|window-cycle-ingroup|310|<text x="945" y="310">Cycle in group
 4-k|window-rcycle-ingroup|310|<text x="945" y="310">Cycle in group
 4-t|window-vtile|357|<text x="945" y="357">Tile vertically
-4-space|window-vtile|404|<text x="945" y="404">V-tile / make master
+4-space|appsearch|357|<text x="335" y="357">Apps / actions
+4-u|menu-window|404|<text x="945" y="404">Find / recover windows
 4-1|group-only-1|545|<text x="945" y="545">Show only group
 4-0|group-toggle-all|889|<text x="1300" y="889" data-bind="4-0">Super+0         toggle all groups
 EOF

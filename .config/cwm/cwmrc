@@ -49,7 +49,6 @@ bind-key 4-u		menu-window		# search all windows; recover hidden ones
 bind-key 4-q		window-close
 bind-key 4-t		window-vtile
 bind-key 4S-t		window-htile
-bind-key 4-space	window-vtile		# focused window becomes master
 bind-key 4-f		window-fullscreen
 bind-key 4S-u		window-maximize		# fill the screen, borders kept
 bind-key 4-h		window-resize-left-big
@@ -108,6 +107,7 @@ bind-key 4-Next		group-cycle
 bind-key 4-Return	"sh -c 'cd \"$HOME\" && exec \"$TERMINAL\"'"
 bind-key 4S-Return	"scratch term"
 bind-key 4-apostrophe	"scratch calc"
+bind-key 4-space	appsearch		# search apps and system actions
 bind-key 4-d		menu-exec
 bind-key 4-a		"sh -c 'exec $TERMINAL -e pi'"
 bind-key 4S-d		"sh -c 'ifinstalled pass && exec passmenu'"

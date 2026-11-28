@@ -1,0 +1,36 @@
+#!/bin/sh
+
+apps=$(dmenu_path) || exit 1
+pick=$({
+	printf '%s\n' 'Terminal' 'Browser' 'Files (lf)' 'Pi assistant' \
+	    'Join Wi-Fi' 'Display settings' 'Audio mixer' 'Battery status' \
+	    'System status' 'Switch day/night theme' 'Screenshot picker' \
+	    'Screen recording menu' 'Manual pages' 'Lock screen' 'Power menu'
+	printf '%s\n' "$apps"
+} | dmenu -i -l 12 -p 'Apps / actions:') || exit 0
+
+case $pick in
+Terminal) cd "$HOME" && exec "$TERMINAL" ;;
+Browser) exec "$BROWSER" ;;
+'Files (lf)') exec "$TERMINAL" -e lfub ;;
+'Pi assistant') exec "$TERMINAL" -e pi ;;
+'Join Wi-Fi') exec dmenuwifi ;;
+'Display settings') exec displayselect ;;
+'Audio mixer') exec sndio-mixer ;;
+'Battery status') exec batt ;;
+'System status') exec sb-show ;;
+'Switch day/night theme') exec theme toggle ;;
+'Screenshot picker') exec maimpick ;;
+'Screen recording menu') exec dmenurecord ;;
+'Manual pages') exec manpick ;;
+'Lock screen') exec xlock ;;
+'Power menu') exec sysact ;;
+''|-*|*/*|*'
+'*) exit 0 ;;
+*)
+	# dmenu accepts typed text as well as a selection. Run only listed programs.
+	if printf '%s\n' "$apps" | grep -Fxq -- "$pick"; then
+		exec "$pick"
+	fi
+	;;
+esac

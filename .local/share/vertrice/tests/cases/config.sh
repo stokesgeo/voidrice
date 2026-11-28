@@ -111,7 +111,8 @@ t_cwmrc_function_names() {
 	for w in $(awk '$1 == "bind-key" || $1 == "bind-mouse" { if ($3 !~ /^"/) print $3 }' \
 	    "$REPO/.config/cwm/cwmrc"); do
 		printf '%s\n' "$funcs" | grep -qx -- "$w" && continue
-		[ -f "$REPO/.local/bin/$w" ] || [ -f "$REPO/.local/bin/statusbar/$w" ] && continue
+		[ -f "$REPO/.local/bin/$w" ] || [ -f "$REPO/.local/bin/statusbar/$w" ] ||
+		    [ -x "$REPO/.local/bin/openbsd/$w" ] && continue
 		case " $external " in *" $w "*) continue ;; esac
 		bad="$bad $w"
 	done

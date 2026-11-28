@@ -73,6 +73,7 @@ local sign-in and practical checks.
 
 ## Daily use
 
+- Super+Space searches apps and system actions; Super+d opens the cwm run menu.
 - Super+F1 lists current keys; Super+a opens Pi; run `crush` in a terminal for Crush.
 - Super+w opens qutebrowser; Super+Shift+w joins Wi-Fi with `dmenuwifi`.
   Chromium remains available as `chrome`, not on that wireless shortcut.
@@ -87,6 +88,10 @@ local sign-in and practical checks.
 - To keep tasks and notes that outlast one assistant session, try the
   [shared agent home](.local/share/vertrice-agents/README.md#try-it-on-a-scratch-home)
   on a scratch directory first.
+
+For first-master tiling in OpenBSD cwm, [build and install the optional helper](.local/share/vertrice/tests/cwm-autotile/README.md#deploy-and-build-explicitly).
+Without it, cwm still starts in floating mode. Super+t remains cwm's manual
+vertical tile command.
 
 The default OpenBSD wallpaper is the key guide. A saved wallpaper takes
 precedence; `setbg ~/.local/share/vertrice/KEYS.png` selects the guide explicitly.

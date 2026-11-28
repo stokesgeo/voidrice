@@ -17,7 +17,7 @@
     <g font-size="25">
       <g fill="#eee8da">
         <text x="80" y="310" data-bind="4-Return">Super+Enter</text>
-        <text x="80" y="357" data-bind="4-d">Super+d</text>
+        <text x="80" y="357" data-bind="4-space">Super+Space</text>
         <text x="80" y="404" data-bind="4-a">Super+a</text>
         <text x="80" y="451" data-bind="4-r">Super+r</text>
         <text x="80" y="498" data-bind="4-w">Super+w</text>
@@ -27,7 +27,7 @@
       </g>
       <g fill="#aeb7c1">
         <text x="335" y="310">Terminal</text>
-        <text x="335" y="357">Run menu</text>
+        <text x="335" y="357">Apps / actions</text>
         <text x="335" y="404">Pi assistant</text>
         <text x="335" y="451">Files (lf)</text>
         <text x="335" y="498">Qutebrowser</text>
@@ -38,7 +38,7 @@
       <g fill="#eee8da">
         <text x="690" y="310" data-bind="4-j 4-k">Super+j / k</text>
         <text x="690" y="357" data-bind="4-t">Super+t</text>
-        <text x="690" y="404" data-bind="4-space">Super+Space</text>
+        <text x="690" y="404" data-bind="4-u">Super+u</text>
         <text x="690" y="451" data-bind="4-f">Super+f</text>
         <text x="690" y="498" data-bind="4-q">Super+q</text>
         <text x="690" y="545" data-bind="4-1">Super+1..9</text>
@@ -48,7 +48,7 @@
       <g fill="#aeb7c1">
         <text x="945" y="310">Cycle in group</text>
         <text x="945" y="357">Tile vertically</text>
-        <text x="945" y="404">V-tile / make master</text>
+        <text x="945" y="404">Find / recover windows</text>
         <text x="945" y="451">Full screen</text>
         <text x="945" y="498">Close window</text>
         <text x="945" y="545">Show only group</text>

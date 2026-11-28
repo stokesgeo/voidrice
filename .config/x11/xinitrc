@@ -20,6 +20,7 @@ if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/x11/xprofile" ]; then
 else
 	. "$HOME/.xprofile"
 fi
+: "${XDG_CONFIG_HOME:=$HOME/.config}"
 
 # The window manager runs under ssh-agent unless an agent is already set, so
 # every program inherits SSH_AUTH_SOCK. WM=dwm in the profile picks dwm, with
@@ -40,5 +41,35 @@ else
 	else xterm -name vbar -T vbar -geometry 300x1+0-0 -e sbar -t &
 	fi
 	barpid=$!
-	"$@" cwm -c "$XDG_CONFIG_HOME/cwm/cwmrc"
+	autotile=$HOME/.local/libexec/cwm-autotile
+	if [ "$(uname -s)" != OpenBSD ] || [ -e "$XDG_CONFIG_HOME/cwm/autotile.off" ]; then
+		"$@" cwm -c "$XDG_CONFIG_HOME/cwm/cwmrc"
+	elif [ ! -x "$autotile" ]; then
+		printf 'xsession: skipping cwm-autotile (not executable: %s)\n' "$autotile" >&2
+		"$@" cwm -c "$XDG_CONFIG_HOME/cwm/cwmrc"
+	else
+		start_cwm() { exec "$@" cwm -c "$XDG_CONFIG_HOME/cwm/cwmrc"; }
+		start_autotile() { exec "$autotile" --wait-for-cwm; }
+		cleanup_cwm() {
+			trap '' HUP INT TERM
+			# Retire completed jobs before signalling the remaining job groups.
+			jobs >/dev/null
+			pending=
+			kill -TERM %start_autotile 2>/dev/null && pending=1
+			kill -TERM %start_cwm 2>/dev/null && pending=1
+			if [ -n "$pending" ]; then
+				# cwm can miss TERM just before it blocks for X events.
+				sleep 1
+				jobs >/dev/null
+				kill -KILL %start_autotile %start_cwm 2>/dev/null
+			fi
+			wait "$autotilepid" "$cwmpid" 2>/dev/null
+			kill "$themepid" "$hotplugpid" "$barpid" 2>/dev/null
+		}
+		set -m	# Give only these two background jobs their own process groups.
+		trap cleanup_cwm EXIT
+		start_cwm "$@" & cwmpid=$!
+		start_autotile & autotilepid=$!
+		wait "$cwmpid"
+	fi
 fi
