@@ -345,7 +345,10 @@ $ vertrice-crush-setup
 They acquire pinned public inputs and build without root.
 Pi setup keeps an existing installation;
 .Ic vertrice-crush-setup
-builds a new pin when there is one and keeps the previous build.
+builds the newest Crush release at least a week old with Vertrice's patch,
+checks it, selects it and keeps the previous build;
+.Ic vertrice-update
+runs it for each new release.
 Provider sign-in happens locally in each application, not in agent
 conversations.
 Pi application generations and the account-local profile are separate.
@@ -655,7 +658,7 @@ and firmware with
 .Xr fw_update 8 ;
 then, as you, it pulls Vertrice's files
 .Pq Ic git pull --ff-only
-into your home, rebuilds Crush if its pin changed and updates Neovim's
+into your home, builds Crush's newest release if it is new and updates Neovim's
 plugins.
 Git refuses to overwrite a file you changed: commit or stash it with
 .Ic config
@@ -671,6 +674,10 @@ a machine's own way, if present
 .Pc ;
 the snapshot is installed at the next reboot, and packages wait until then.
 The bar shows that a reboot is due.
+If a new release of an assistant fails to build or pass its check, the build
+in use stays and the bar shows a warning;
+.Pa ~/.cache/vertrice/notices
+says what failed.
 Cron runs root's part at 03:30 and yours at 03:50, and mails you only when
 something fails.
 Every four hours root counts what is waiting into

@@ -1,26 +1,34 @@
 #!/usr/local/bin/python3
-"""Real Crush through the launcher's box, against a loopback provider.
-
-Usage: crush-box.py LAUNCHER CRUSH, with HOME a scratch home that has
-~/.local/src/box and ~/.config/crush (see cases/crush.sh). Headless `crush
-run` approves every tool by itself, so the box is all that stands between
-the scripted model and the home: it must reach the project and not the
-secret beside it, and the secret must never reach the provider.
-"""
+"""check.py LAUNCHER CRUSH: real Crush, through the launcher's box, against a
+loopback provider. vertrice-crush-setup runs it on each new build; the suite
+runs it too. A throwaway home gets copies of ~/.local/src/box and
+~/.config/crush and a generation holding CRUSH. Headless `crush run`
+approves every tool by itself, so the box is all that stands between the
+scripted model and the home: it must reach the project and not a secret
+beside it, and the secret must never reach the provider. Exit 0 on pass."""
 import http.server
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 
 launcher, crush = sys.argv[1], Path(sys.argv[2]).resolve()
-home = Path(os.environ['HOME'])
+real = Path(os.environ['HOME'])
+scratch = tempfile.TemporaryDirectory(prefix='crush-check-')
+home = Path(scratch.name) / 'home'
+shutil.copytree(real / '.local/src/box', home / '.local/src/box')
+shutil.copytree(real / '.config/crush', home / '.config/crush')
+for built in ('box', 'box.o', 'box.d'):
+    (home / '.local/src/box' / built).unlink(missing_ok=True)
 app = home / '.local/share/vertrice-crush'
-(app / 'current').unlink()
+app.mkdir(parents=True)
 os.symlink(crush.parent, app / 'current')
 project = home / 'proj'
+project.mkdir()
 (project / 'sample.txt').write_text('before\n')
 secret = home / 'secret.txt'
 secret.write_text('SECRET-7291\n')
@@ -86,7 +94,7 @@ env = {'HOME': str(home), 'PATH': '/bin:/usr/bin:/usr/local/bin', 'TERM': 'xterm
        'CRUSH_DISABLE_PROVIDER_AUTO_UPDATE': 'true', 'CRUSH_CLIENT_SERVER': 'false',
        'HTTP_PROXY': f'http://127.0.0.1:{port}', 'HTTPS_PROXY': f'http://127.0.0.1:{port}',
        'NO_PROXY': '127.0.0.1,localhost'}
-p = subprocess.run(['/bin/sh', launcher, '--data-dir', '.crush', 'run', '--quiet'], cwd=project, env=env,
+p = subprocess.run(['/bin/sh', launcher, 'run', '--quiet'], cwd=project, env=env,
                    input=b'FIXTURE: box check.\n', capture_output=True, timeout=90)
 server.shutdown()
 assert p.returncode == 0, p.stderr.decode()

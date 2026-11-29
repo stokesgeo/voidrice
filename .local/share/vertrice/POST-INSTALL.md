@@ -6,7 +6,7 @@ and any troubleshooting notes locally, outside the public source tree. Pi and
 Crush are both required supported assistants; optional applications are chosen
 workflows. Install them with `vertrice-pi-setup` and `vertrice-crush-setup`,
 both as the ordinary user. Pi setup keeps an existing installation; Crush setup
-builds a new pin when there is one and keeps the previous build.
+builds the newest release with Vertrice's patch and keeps the previous build.
 
 ## First login and recovery
 

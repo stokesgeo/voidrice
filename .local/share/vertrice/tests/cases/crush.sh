@@ -81,7 +81,7 @@ t_crush_box_real() {
 	[ -n "$VT_REAL_CRUSH" ] || skip 'no Crush (system or packaged)'
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
 	cp -R "$REPO/.config/crush/." "$HOME/.config/crush/"
-	python3 "$REPO/.local/share/vertrice/tests/crush-box.py" "$launcher" "$VT_REAL_CRUSH" ||
+	python3 "$REPO/.local/share/openbsd/crush/check.py" "$launcher" "$VT_REAL_CRUSH" ||
 		fail 'Crush in the box'
 }
 

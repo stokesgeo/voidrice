@@ -1,8 +1,8 @@
 #!/bin/sh
 
 # vertrice-update: update the machine (doas vertrice-upgrade), then yours
-# (--user, which cron runs nightly): Vertrice's files, Crush when its pin
-# changed, and Neovim's plugins. Git refuses to overwrite files you changed:
+# (--user, which cron runs nightly): Vertrice's files, Crush's newest release
+# (vertrice-crush-setup), and Neovim's plugins. Git refuses to overwrite files you changed:
 # commit or stash them (config stash) and run it again.
 
 PATH=$HOME/.local/bin/openbsd:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin

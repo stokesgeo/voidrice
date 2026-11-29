@@ -1,191 +1,177 @@
 #!/usr/bin/env python3
-import ast
+"""vertrice-crush-setup [--tag vX.Y.Z]: build Crush, with Vertrice's patch, and
+select it. Without --tag: the newest upstream release at least a week old (a
+hijacked release is usually caught by then), or the known-good one when the
+releases cannot be read, or on a first install whose newest release fails.
+
+Steps: clone the tag, apply ~/.local/share/openbsd/crush/crush.patch, run the
+patch's tests, build, run check.py (real Crush in its box against a loopback
+provider), then point ~/.local/share/vertrice-crush/current at the new build,
+keeping the one before. Go and its modules come through Go's own verified
+channels (GOTOOLCHAIN=auto, proxy.golang.org, sum.golang.org). If any step
+fails, current stays as it was and ~/.cache/vertrice/notices/crush says why.
+vertrice-update runs this on every update; it does nothing when up to date."""
+import datetime
 import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
+import urllib.request
+
+UPSTREAM = 'https://github.com/charmbracelet/crush'
+RELEASES = 'https://api.github.com/repos/charmbracelet/crush/releases?per_page=20'
+MIN_AGE = datetime.timedelta(days=7)
+# The patch's own tests (they come with the patch) and the packages holding them.
+TESTS = ('Test(Lifecycle|ConcurrentAndHeartbeat|DisabledAndPrivateRoot|InstancesAndUnsafeSessionNames|'
+         'RunActivity|WorkerTools|CoderContext|TaskContext|BuiltBash|CanContinueStream|RunStreamContinuation|'
+         'StreamContinuation|SettlementFailure|RunSettlement|RunCanceledToolResult|ForegroundBash|'
+         'BashBackgroundPolicy|BashPolicyDescriptions|Admin|PermissionActivity|QuestionActivity|Vi|'
+         'FollowsTerminal|TerminalTheme|SameTerminalColor|SessionIdentityLine|ToolItemsStartFolded|'
+         'LightSurfaceSyntaxRoles|CodeBlock|MarkdownRendererFollowsThemeSwitch|HostSyntaxReachesChromaStyle|'
+         'UnveilVFS)')
+PACKAGES = ['./internal/' + p for p in ('activity', 'db', 'agent', 'agent/tools', 'permission', 'question',
+                                        'shellconfig', 'config', 'ui/chat', 'ui/model', 'ui/styles', 'ui/common')]
+
+home = Path(os.environ['HOME'])
+assets = home / '.local/share/openbsd/crush'
+app = home / '.local/share/vertrice-crush'
+notice = home / '.cache/vertrice/notices/crush'
 
 
-def directory(path, private=False):
-    info = path.lstat()
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
-        raise ValueError("untrusted directory: " + str(path))
-    if private and stat.S_IMODE(info.st_mode) != 0o700:
-        raise ValueError("directory must have mode 0700: " + str(path))
+def sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def regular(path, executable=False):
-    info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1 or info.st_mode & 0o022:
-        raise ValueError("untrusted file: " + str(path))
-    if executable and (not info.st_mode & 0o100 or not os.access(path, os.X_OK)):
-        raise ValueError("not executable: " + str(path))
-    return path.read_bytes()
+def releases():
+    request = urllib.request.Request(RELEASES, headers={'Accept': 'application/vnd.github+json'})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.load(response)
 
 
-def digest(data):
-    return hashlib.sha256(data).hexdigest()
+def newest_release(now, listed):
+    """The newest non-draft, non-prerelease tag at least MIN_AGE old."""
+    for r in listed:
+        published = datetime.datetime.fromisoformat(r['published_at'].replace('Z', '+00:00'))
+        if not r['draft'] and not r['prerelease'] and now - published >= MIN_AGE:
+            return r['tag_name']
+    return None
 
 
-def app_root(create=False):
-    home = Path(os.environ["HOME"])
-    if not home.is_absolute() or home.resolve() != home:
-        raise ValueError("HOME must be an absolute path without symlinks")
-    directory(home)
-    path = home
-    for name in (".local", "share", "vertrice-crush", "generations"):
-        path = path / name
-        if create and not os.path.lexists(path):
-            path.mkdir(mode=0o700)
-        directory(path, name in ("vertrice-crush", "generations"))
-    return path.parent
+def remove(tree):
+    """rmtree that also removes Go's read-only module cache."""
+    for root, dirs, files in os.walk(tree):
+        os.chmod(root, 0o700)
+    shutil.rmtree(tree, ignore_errors=True)
 
 
-def validate(generation):
-    directory(generation, True)
-    receipt = json.loads(regular(generation / "installation.json"))
-    if receipt.get("schema") != 1:
-        raise ValueError("unsupported installation receipt")
-    acquisition = regular(generation / "acquisition.json")
-    if digest(acquisition) != receipt["acquisition_sha256"]:
-        raise ValueError("acquisition receipt mismatch")
-    identity = json.loads(acquisition)
-    for key in ("upstream", "commit", "patch_sha256", "source_manifest_sha256"):
-        if receipt["source"][key] != identity[key]:
-            raise ValueError("source identity mismatch")
-    if identity.get("source_unchanged_after_acquisition") is not True:
-        raise ValueError("source acquisition was not verified")
-    if not re.fullmatch(r"[0-9a-f]{40}", identity["commit"]):
-        raise ValueError("invalid source commit")
-    for key in ("patch_sha256", "source_manifest_sha256"):
-        if not re.fullmatch(r"[0-9a-f]{64}", identity[key]):
-            raise ValueError("invalid source digest")
-    directory(generation / "notices", True)
-    for name in ("LICENSE.md", "vimbubble-LICENSE"):
-        data = regular(generation / "notices" / name)
-        if not data.strip() or digest(data) != receipt["notices"][name]:
-            raise ValueError("license notice mismatch")
-    binary = generation / "crush"
-    if digest(regular(binary, True)) != receipt["binary_sha256"]:
-        raise ValueError("binary checksum mismatch")
-    return binary
+def installed():
+    try:
+        return json.loads((app / 'current/installation.json').read_text())
+    except (OSError, ValueError):
+        return {}
 
 
-def main():
-    if os.getuid() == 0 or os.geteuid() != os.getuid():
-        raise ValueError("run as the ordinary laptop user, not root")
-    home = Path(os.environ["HOME"])
-    app = app_root(True)
-    current = app / "current"
-    assets = home / ".local/share/openbsd/crush"
-    for path in (assets.parent, assets):
-        directory(path)
-    acquire = assets / "acquire.py"
-    regular(acquire)
-    constants = {}
-    for node in ast.parse(regular(assets / "build.py")).body:
-        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-            if node.targets[0].id in ("ORIGIN", "COMMIT", "PATCH_SHA256", "MANIFEST_SHA256"):
-                constants[node.targets[0].id] = ast.literal_eval(node.value)
-    manifest_data = regular(assets / "source-manifest.json")
-    if digest(manifest_data) != constants["MANIFEST_SHA256"]:
-        raise ValueError("installed source manifest checksum mismatch")
-    if digest(regular(assets / "crush.patch")) != constants["PATCH_SHA256"]:
-        raise ValueError("installed patch checksum mismatch")
-    manifest = json.loads(manifest_data)
-    expected = {"upstream": constants["ORIGIN"], "commit": constants["COMMIT"], "patch_sha256": constants["PATCH_SHA256"], "source_manifest_sha256": constants["MANIFEST_SHA256"]}
-    # The selected generation, if it is a valid one of ours: kept when it is
-    # already this build; otherwise it stays beside the new one, to go back to.
-    before = os.readlink(current) if os.path.lexists(current) else None
-    previous = None
-    if before is not None and re.fullmatch(r"generations/gen-[a-zA-Z0-9_-]+", before):
+def build(tag, work):
+    """Build tag in work; return the binary's path. Raises on any failure."""
+    src = work / 'src'
+    run = lambda *a, **k: subprocess.run(a, check=True, stdin=subprocess.DEVNULL, **k)
+    env = {'PATH': os.environ.get('PATH', '/bin:/usr/bin:/usr/local/bin'), 'HOME': str(work), 'LANG': 'C', 'TMPDIR': str(work),
+           'GOCACHE': str(work / 'cache'), 'GOMODCACHE': str(work / 'modules'), 'GOTOOLCHAIN': 'auto',
+           'GOPROXY': 'https://proxy.golang.org', 'GOSUMDB': 'sum.golang.org', 'GOFLAGS': '-mod=readonly',
+           'CGO_ENABLED': '1', 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null'}
+    run('git', 'clone', '-q', '--depth', '1', '--branch', tag, UPSTREAM, str(src), env=env)
+    commit = subprocess.run(['git', '-C', str(src), 'rev-parse', 'HEAD'], check=True, env=env,
+                            capture_output=True, text=True).stdout.strip()
+    try:
+        run('git', '-C', str(src), 'apply', str(assets / 'crush.patch'), env=env)
+    except subprocess.CalledProcessError:
+        raise RuntimeError(f'{tag}: the patch does not apply')
+    go = ['go', 'test', '-trimpath', '-count=1', '-timeout=600s']
+    try:
+        run(*go, '-run', TESTS, *PACKAGES, cwd=src, env=env)
+        run(*go, './...', cwd=src / 'third_party/vimbubble', env=env)
+    except subprocess.CalledProcessError:
+        raise RuntimeError(f'{tag}: the patch\'s tests fail')
+    version = tag.lstrip('v') + '+vertrice'
+    flags = f'-X github.com/charmbracelet/crush/internal/version.Version={version}'
+    run('go', 'build', '-trimpath', '-buildvcs=false', '-ldflags', flags, '-o', str(work / 'crush'), '.',
+        cwd=src, env=env)
+    try:
+        run(sys.executable, str(assets / 'check.py'), str(home / '.local/bin/openbsd/crush'), str(work / 'crush'))
+    except subprocess.CalledProcessError:
+        raise RuntimeError(f'{tag}: the built Crush fails its check')
+    return src, commit
+
+
+def install(tag, work, src, commit):
+    """Make a generation from work and select it; keep the previous one."""
+    before = os.readlink(app / 'current') if (app / 'current').is_symlink() else None
+    gen = Path(tempfile.mkdtemp(prefix='gen-', dir=app / 'generations'))
+    shutil.copy2(work / 'crush', gen / 'crush')
+    for name, path in (('LICENSE.md', 'LICENSE.md'), ('vimbubble-LICENSE', 'third_party/vimbubble/LICENSE')):
+        shutil.copy2(src / path, gen / name)
+    receipt = {'tag': tag, 'upstream': UPSTREAM, 'commit': commit, 'patch_sha256': sha(assets / 'crush.patch'),
+               'binary_sha256': sha(gen / 'crush')}
+    (gen / 'installation.json').write_text(json.dumps(receipt, indent=2) + '\n')
+    staged = app / ('current.' + gen.name)
+    os.symlink('generations/' + gen.name, staged)
+    os.rename(staged, app / 'current')
+    for old in (app / 'generations').glob('gen-*'):
+        if 'generations/' + old.name not in ('generations/' + gen.name, before):
+            shutil.rmtree(old, ignore_errors=True)
+    return gen
+
+
+def main(argv):
+    if os.getuid() == 0:
+        sys.exit('vertrice-crush-setup: run it as yourself, not root')
+    known_good = (assets / 'known-good').read_text().strip()
+    if argv[:1] == ['--tag'] and len(argv) == 2:
+        tags = [argv[1]]
+    elif not argv:
         try:
-            validate(app / before)
-            previous = before
-            if json.loads(regular(app / before / "installation.json"))["source"] == expected:
-                print("vertrice-crush-setup: Crush is up to date")
-                return
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
-    parent = Path(tempfile.mkdtemp(prefix="setup-", dir=app))
-    try:
-        directory(parent, True)
-        work = parent / "work"
-        env = {"PATH": "/bin:/usr/bin:/usr/local/bin", "LANG": "C", "HOME": str(parent)}
-        with (parent / "build.log").open("xb") as log:
-            subprocess.run([sys.executable, str(acquire), "--work", str(work)], check=True, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, timeout=10800)
-        directory(work, True)
-        acquisition = regular(work / "acquisition.json")
-        identity = json.loads(acquisition)
-        if any(identity.get(key) != value for key, value in expected.items()) or identity.get("source_unchanged_after_acquisition") is not True:
-            raise ValueError("acquisition source identity mismatch")
-        directory(work / "build", True)
-        source = work / "build/source"
-        directory(source)
-        actual = {}
-        for path in source.rglob("*"):
-            info = path.lstat()
-            if stat.S_ISDIR(info.st_mode):
-                directory(path)
-                continue
-            data = regular(path)
-            actual[path.relative_to(source).as_posix()] = {"mode": "100755" if info.st_mode & 0o111 else "100644", "sha256": digest(data)}
-        if actual != manifest:
-            raise ValueError("built source differs from pinned manifest")
-        binary = regular(work / "build/crush", True)
-        notices = {"LICENSE.md": regular(source / "LICENSE.md"), "vimbubble-LICENSE": regular(source / "third_party/vimbubble/LICENSE")}
-        if any(not data.strip() for data in notices.values()):
-            raise ValueError("missing license notice")
-        generation = Path(tempfile.mkdtemp(prefix="gen-", dir=app / "generations"))
-        (generation / "notices").mkdir(mode=0o700)
-        files = {"crush": binary, "acquisition.json": acquisition}
-        files.update({"notices/" + name: data for name, data in notices.items()})
-        receipt = {"schema": 1, "acquisition_sha256": digest(acquisition), "source": expected, "binary_sha256": digest(binary), "notices": {name: digest(data) for name, data in notices.items()}}
-        files["installation.json"] = (json.dumps(receipt, indent=2) + "\n").encode()
-        for name, data in files.items():
-            with (generation / name).open("xb") as output:
-                output.write(data)
-            (generation / name).chmod(0o500 if name == "crush" else 0o400)
-        validate(generation)
-        # Switch only if nothing changed the selection meanwhile; the rename
-        # replaces the link in one step.
-        if (os.readlink(current) if os.path.lexists(current) else None) != before:
-            raise ValueError("current changed during setup; left as it is")
-        staged = app / ("current." + generation.name)
-        os.symlink("generations/" + generation.name, staged)
-        os.rename(staged, current)
-    except BaseException:
-        print("vertrice-crush-setup: retained diagnostic workspace: " + str(parent), file=sys.stderr)
-        raise
-    try:
-        for root, dirs, files in os.walk(parent, followlinks=False):
-            path = Path(root)
-            directory(path)
-            path.chmod(0o700)
-        shutil.rmtree(parent)
-    except (OSError, ValueError) as error:
-        print("vertrice-crush-setup: installed successfully; retained workspace after cleanup failure: " + str(parent) + ": " + str(error), file=sys.stderr)
-    # Keep the new generation and the one before it; drop older ones.
-    for old in (app / "generations").glob("gen-*"):
-        if "generations/" + old.name not in ("generations/" + generation.name, previous):
-            try:
-                for root, dirs, files in os.walk(old):
-                    os.chmod(root, 0o700)
-                shutil.rmtree(old)
-            except OSError as error:
-                print("vertrice-crush-setup: could not remove " + str(old) + ": " + str(error), file=sys.stderr)
-    print("vertrice-crush-setup: installed Crush " + generation.name + (" (the previous one is kept)" if previous else ""))
+            newest = newest_release(datetime.datetime.now(datetime.timezone.utc), releases())
+        except (OSError, ValueError, KeyError) as error:
+            print(f'vertrice-crush-setup: cannot read releases ({error}); using {known_good}', file=sys.stderr)
+            newest = None
+        tags = [newest or known_good]
+        if not (app / 'current').exists() and tags[0] != known_good:
+            tags.append(known_good)  # a first install falls back to the known-good release
+    else:
+        sys.exit('usage: vertrice-crush-setup [--tag vX.Y.Z]')
+    now = installed()
+    patch = sha(assets / 'crush.patch')
+    if now.get('tag') == tags[0] and now.get('patch_sha256') == patch:
+        print(f'vertrice-crush-setup: Crush {tags[0]} is up to date')
+        notice.unlink(missing_ok=True)
+        return 0
+    (app / 'generations').mkdir(parents=True, exist_ok=True, mode=0o700)
+    failures = []
+    for tag in tags:
+        work = Path(tempfile.mkdtemp(prefix='setup-', dir=app))
+        try:
+            print(f'vertrice-crush-setup: building Crush {tag}')
+            src, commit = build(tag, work)
+            gen = install(tag, work, src, commit)
+            print(f'vertrice-crush-setup: Crush {tag} installed ({gen.name})')
+            notice.unlink(missing_ok=True)
+            return 0
+        except (RuntimeError, subprocess.CalledProcessError, OSError) as error:
+            failures.append(str(error) if isinstance(error, RuntimeError) else f'{tag}: {error}')
+        finally:
+            remove(work)
+    staying = f'staying on {now["tag"]}' if now.get('tag') else 'not installed'
+    message = f'crush {"; ".join(failures)} ({staying})'
+    notice.parent.mkdir(parents=True, exist_ok=True)
+    notice.write_text(message + '\n')
+    print('vertrice-crush-setup: ' + message, file=sys.stderr)
+    return 1
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     os.umask(0o077)
-    try:
-        main()
-    except (OSError, ValueError, KeyError, TypeError, SyntaxError, subprocess.SubprocessError) as error:
-        sys.exit("vertrice-crush-setup: " + str(error))
+    sys.exit(main(sys.argv[1:]))

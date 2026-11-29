@@ -1,211 +1,142 @@
 #!/usr/bin/env python3
-import hashlib
+"""vertrice-crush-setup with stub git, go and check.py: what it selects,
+keeps and reports. Nothing is fetched or built."""
+import datetime
 import json
 import os
 from pathlib import Path
-import shutil
+import runpy
 import subprocess
 import sys
 import tempfile
 import unittest
 
+SETUP = Path(__file__).resolve().parents[4] / '.local/bin/openbsd/vertrice-crush-setup'
 
-ROOT = Path(__file__).resolve().parents[4]
-BIN = ROOT / ".local/bin/openbsd"
+GIT = r'''#!/bin/sh
+echo "git $*" >>"$LOG"
+case $1 in
+clone) for d; do :; done; mkdir -p "$d/third_party/vimbubble"
+	echo FSL >"$d/LICENSE.md"; echo MIT >"$d/third_party/vimbubble/LICENSE" ;;
+-C) case $3 in
+	rev-parse) echo 0123456789012345678901234567890123456789 ;;
+	apply) [ ! -e "$STATE/fail-apply" ] ;;
+	esac ;;
+esac
+'''
+GO = r'''#!/bin/sh
+echo "go $1" >>"$LOG"
+case $1 in
+test) mkdir -p "$HOME/modules/m"; chmod 555 "$HOME/modules/m" "$HOME/modules"  # as Go leaves its cache
+	[ ! -e "$STATE/fail-test" ] ;;
+build) while [ "$1" != -o ]; do shift; done
+	printf '#!/bin/sh\necho crush\n' >"$2"; chmod +x "$2" ;;
+esac
+'''
+CHECK = 'import os, sys\nsys.exit(1 if os.path.exists(os.environ["STATE"] + "/fail-check") else 0)\n'
 
 
-def sha(data):
-    return hashlib.sha256(data).hexdigest()
-
-
-class SetupTests(unittest.TestCase):
+class Setup(unittest.TestCase):
     def setUp(self):
-        self.scratch = tempfile.TemporaryDirectory(prefix="crush-setup-test-")
+        self.scratch = tempfile.TemporaryDirectory(prefix='crush-setup-test-')
         self.home = Path(self.scratch.name)
-        self.assets = self.home / ".local/share/openbsd/crush"
-        self.assets.mkdir(parents=True)
-        self.app = self.home / ".local/share/vertrice-crush"
-        self.cwd = self.home / "cwd"
-        self.cwd.mkdir()
-        self.env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / "config"), XDG_DATA_HOME=str(self.home / "data"), XDG_STATE_HOME=str(self.home / "state"), XDG_CACHE_HOME=str(self.home / "cache"), SECRET_SENTINEL="not-for-build")
-        self.state = self.home / "config/crush/credentials.json"
-        self.state.parent.mkdir(parents=True)
-        self.state.write_text("private-existing-sign-in")
-        self.sources = {"LICENSE.md": b"FSL fixture", "third_party/vimbubble/LICENSE": b"MIT fixture"}
-        manifest = {name: {"mode": "100644", "sha256": sha(data)} for name, data in self.sources.items()}
-        raw = json.dumps(manifest).encode()
-        (self.assets / "source-manifest.json").write_bytes(raw)
-        (self.assets / "crush.patch").write_bytes(b"fixture")
-        self.identity = {"upstream": "https://github.com/charmbracelet/crush", "commit": "a" * 40, "patch_sha256": sha(b"fixture"), "source_manifest_sha256": sha(raw), "source_unchanged_after_acquisition": True}
-        constants = {"ORIGIN": self.identity["upstream"], "COMMIT": self.identity["commit"], "PATCH_SHA256": self.identity["patch_sha256"], "MANIFEST_SHA256": self.identity["source_manifest_sha256"]}
-        (self.assets / "build.py").write_text("\n".join(k + " = " + repr(v) for k, v in constants.items()))
-        self.fixture()
+        self.state = self.home / 'state'
+        bin_ = self.home / 'bin'
+        for d in (self.state, bin_, self.home / '.local/share/openbsd/crush'):
+            d.mkdir(parents=True)
+        # The build runs git and go with a fixed environment: the stubs carry their paths.
+        for name, text in (('git', GIT), ('go', GO)):
+            text = text.replace('"$LOG"', f'"{self.state}/log"').replace('"$STATE/', f'"{self.state}/')
+            (bin_ / name).write_text(text)
+            (bin_ / name).chmod(0o755)
+        assets = self.home / '.local/share/openbsd/crush'
+        (assets / 'crush.patch').write_text('patch\n')
+        (assets / 'known-good').write_text('v1.0.0\n')
+        (assets / 'check.py').write_text(CHECK)
+        self.app = self.home / '.local/share/vertrice-crush'
+        self.notice = self.home / '.cache/vertrice/notices/crush'
+        self.log = self.state / 'log'
+        self.env = dict(os.environ, HOME=str(self.home), PATH=f'{bin_}:/bin:/usr/bin:/usr/local/bin',
+                        LOG=str(self.log), STATE=str(self.state))
 
     def tearDown(self):
         self.scratch.cleanup()
 
-    def fixture(self, mode="ok"):
-        binary = "#!/usr/bin/env python3\nimport json,os,sys\nprint(json.dumps({'argv':sys.argv[1:],'cwd':os.getcwd(),'env':dict(os.environ)}))\n"
-        code = f'''import json,os,sys
-from pathlib import Path
-assert sys.argv[1] == '--work' and len(sys.argv) == 3
-w = Path(sys.argv[2])
-assert not os.path.lexists(w)
-assert w.parent.stat().st_mode & 0o777 == 0o700
-assert 'SECRET_SENTINEL' not in os.environ
-w.mkdir(mode=0o700)
-(w/'modules').mkdir(mode=0o700)
-cache = w/'modules/readonly-cache'
-cache.mkdir(mode=0o700)
-(cache/'module').write_text('readonly module')
-(cache/'module').chmod(0o444)
-cache.chmod(0o555)
-if {mode!r} == 'unsafe-cleanup':
-    unsafe = w/'unsafe-cleanup'
-    unsafe.mkdir(mode=0o700)
-    unsafe.chmod(0o777)
-(w/'acquisition.json').write_text({json.dumps(self.identity)!r})
-print('synthetic acquisition completed', flush=True)
-if {mode!r} == 'fail': sys.exit(3)
-(w/'build').mkdir(mode=0o700)
-s = w/'build/source'
-s.mkdir(mode=0o700)
-for name, data in {self.sources!r}.items():
-    p = s/name
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_bytes(data)
-if {mode!r} == 'notice': (s/'LICENSE.md').unlink()
-if {mode!r} != 'binary':
-    p = w/'build/crush'
-    p.write_text({binary!r})
-    p.chmod(0o700)
-if {mode!r} == 'hardlink': os.link(w/'build/crush', w/'linked')
-if {mode!r} == 'writable': (w/'build/crush').chmod(0o777)
-if {mode!r} == 'race': (w.parent.parent/'current').symlink_to('owner-preserved')
-'''
-        (self.assets / "acquire.py").write_text(code)
+    def setup(self, *args):
+        return subprocess.run([sys.executable, str(SETUP), *args], env=self.env, capture_output=True, text=True)
 
-    def run_entry(self, name, *args):
-        return subprocess.run([sys.executable, str(BIN / name), *args], env=self.env, cwd=self.cwd, text=True, capture_output=True)
+    def selected(self):
+        return json.loads((self.app / 'current/installation.json').read_text())
 
-    def installed(self):
-        binary = (self.app / "current").resolve() / "crush"
-        self.assertTrue(binary.is_file() and os.access(binary, os.X_OK), binary)
-        return binary
+    def test_install_then_up_to_date(self):
+        r = self.setup('--tag', 'v1.0.0')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.selected()['tag'], 'v1.0.0')
+        self.assertTrue(os.access(self.app / 'current/crush', os.X_OK))
+        self.assertTrue((self.app / 'current/LICENSE.md').is_file())
+        self.log.unlink()
+        r = self.setup('--tag', 'v1.0.0')
+        self.assertIn('up to date', r.stdout)
+        self.assertFalse(self.log.exists(), 'rebuilt while up to date')
 
-    def test_install_keeps_sign_in_and_selection(self):
-        result = self.run_entry("vertrice-crush-setup")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.installed()
-        self.assertEqual(self.state.read_text(), "private-existing-sign-in")
-        self.assertFalse(list(self.app.glob("setup-*")))
-        selected = os.readlink(self.app / "current")
-        self.assertEqual(self.run_entry("vertrice-crush-setup").returncode, 0)
-        self.assertEqual(os.readlink(self.app / "current"), selected)
+    def test_new_release_keeps_previous_only(self):
+        for tag in ('v1.0.0', 'v1.1.0', 'v1.2.0'):
+            self.assertEqual(self.setup('--tag', tag).returncode, 0)
+        gens = {json.loads((g / 'installation.json').read_text())['tag'] for g in (self.app / 'generations').iterdir()}
+        self.assertEqual(gens, {'v1.1.0', 'v1.2.0'})
+        self.assertEqual(self.selected()['tag'], 'v1.2.0')
 
-    def test_failed_and_incomplete_builds(self):
-        for mode in ("fail", "notice", "binary", "hardlink", "writable"):
-            with self.subTest(mode=mode):
-                self.fixture(mode)
-                result = self.run_entry("vertrice-crush-setup")
-                self.assertNotEqual(result.returncode, 0)
-                self.assertFalse(os.path.lexists(self.app / "current"))
-                retained = list(self.app.glob("setup-*"))
-                self.assertTrue(retained)
-                for scratch in retained:
-                    self.assertEqual(scratch.stat().st_uid, os.getuid())
-                    self.assertEqual(scratch.stat().st_mode & 0o777, 0o700)
-                    self.assertIn("synthetic acquisition completed", (scratch / "build.log").read_text())
-                    self.assertTrue((scratch / "work/acquisition.json").is_file())
-                self.assertIn("retained diagnostic workspace:", result.stderr)
+    def test_a_new_patch_rebuilds(self):
+        self.setup('--tag', 'v1.0.0')
+        (self.home / '.local/share/openbsd/crush/crush.patch').write_text('patch 2\n')
+        self.assertIn('installed', self.setup('--tag', 'v1.0.0').stdout)
 
-    def test_postpublication_untrusted_cleanup_directory(self):
-        self.fixture("unsafe-cleanup")
-        result = self.run_entry("vertrice-crush-setup")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("installed successfully; retained workspace after cleanup failure:", result.stderr)
-        self.assertIn("untrusted directory:", result.stderr)
-        current = self.app / "current"
-        selected = os.readlink(current)
-        scratch = next(self.app.glob("setup-*"))
-        self.assertEqual((scratch / "work/unsafe-cleanup").stat().st_mode & 0o777, 0o777)
-        self.installed()
-        self.assertEqual(self.run_entry("vertrice-crush-setup").returncode, 0)
-        self.assertEqual(os.readlink(current), selected)
+    def test_failures_keep_current_and_say_why(self):
+        self.setup('--tag', 'v1.0.0')
+        for fail, why in (('fail-apply', 'the patch does not apply'), ('fail-test', "the patch's tests fail"),
+                          ('fail-check', 'fails its check')):
+            (self.state / fail).touch()
+            r = self.setup('--tag', 'v2.0.0')
+            self.assertEqual(r.returncode, 1)
+            self.assertEqual(self.selected()['tag'], 'v1.0.0')
+            self.assertIn(why, self.notice.read_text())
+            self.assertIn('staying on v1.0.0', self.notice.read_text())
+            (self.state / fail).unlink()
+        self.assertFalse(list(self.app.glob('setup-*')), 'work left behind')
+        self.assertEqual(self.setup('--tag', 'v2.0.0').returncode, 0)
+        self.assertFalse(self.notice.exists(), 'notice kept after success')
 
-    def test_postpublication_cleanup_failure(self):
-        code = "import os,runpy,shutil; from pathlib import Path; " + \
-            "current=Path(os.environ['HOME'])/'.local/share/vertrice-crush/current'; " + \
-            "original=shutil.rmtree; " + \
-            "exec('def fail_cleanup(path, *args, **kwargs):\\n assert current.is_symlink()\\n assert Path(path).name.startswith(\"setup-\")\\n raise PermissionError(\"synthetic cleanup refusal\")'); " + \
-            "shutil.rmtree=fail_cleanup; runpy.run_path(" + repr(str(BIN / "vertrice-crush-setup")) + ",run_name='__main__')"
-        result = subprocess.run([sys.executable, "-c", code], env=self.env, cwd=self.cwd, text=True, capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("installed successfully; retained workspace after cleanup failure:", result.stderr)
-        current = self.app / "current"
-        selected = os.readlink(current)
-        self.assertTrue((current / "installation.json").is_file())
-        self.assertEqual(len(list(self.app.glob("setup-*"))), 1)
-        self.installed()
-        self.assertEqual(self.run_entry("vertrice-crush-setup").returncode, 0)
-        self.assertEqual(os.readlink(current), selected)
+    def test_first_install_falls_back_to_known_good(self):
+        os.environ.update(HOME=str(self.home), PATH=self.env['PATH'], LOG=str(self.log), STATE=str(self.state))
+        module = runpy.run_path(str(SETUP))
+        module['main'].__globals__['releases'] = lambda: [
+            {'tag_name': 'v9.0.0', 'published_at': '2000-01-01T00:00:00Z', 'draft': False, 'prerelease': False}]
+        applies = []
+        real_run = subprocess.run
+        def run(args, **kw):  # the patch applies to the known-good release only
+            args = list(args)
+            if args[:1] == ['git'] and 'clone' in args:
+                applies.append(args[args.index('--branch') + 1])
+            if args[:1] == ['git'] and 'apply' in args and applies[-1] == 'v9.0.0':
+                raise subprocess.CalledProcessError(1, args)
+            return real_run(args, **kw)
+        module['main'].__globals__['subprocess'].run = run
+        try:
+            self.assertEqual(module['main']([]), 0)
+        finally:
+            module['main'].__globals__['subprocess'].run = real_run
+        self.assertEqual(applies, ['v9.0.0', 'v1.0.0'])
+        self.assertEqual(self.selected()['tag'], 'v1.0.0')
 
-    def test_selector_race(self):
-        self.fixture("race")
-        self.assertNotEqual(self.run_entry("vertrice-crush-setup").returncode, 0)
-        self.assertEqual(os.readlink(self.app / "current"), "owner-preserved")
-        self.assertEqual(len(list((self.app / "generations").glob("gen-*"))), 1)
-        self.assertEqual(len(list(self.app.glob("setup-*"))), 1)
-
-    def test_dangling_and_foreign_selectors_are_replaced(self):
-        self.app.mkdir(mode=0o700)
-        current = self.app / "current"
-        for target in ("absent", "/usr/local/bin/crush", "generations/../outside"):
-            current.symlink_to(target)
-            result = self.run_entry("vertrice-crush-setup")
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertRegex(os.readlink(current), r"^generations/gen-")
-            self.installed()
-            current.unlink()
-
-    def test_new_build_replaces_and_keeps_previous(self):
-        self.assertEqual(self.run_entry("vertrice-crush-setup").returncode, 0)
-        first = os.readlink(self.app / "current")
-        # A new pinned build: another patch, so another identity.
-        (self.assets / "crush.patch").write_bytes(b"fixture 2")
-        self.identity["patch_sha256"] = sha(b"fixture 2")
-        build = (self.assets / "build.py").read_text().replace(sha(b"fixture"), sha(b"fixture 2"))
-        (self.assets / "build.py").write_text(build)
-        self.fixture()
-        result = self.run_entry("vertrice-crush-setup")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("previous one is kept", result.stdout)
-        second = os.readlink(self.app / "current")
-        self.assertNotEqual(first, second)
-        self.installed()
-        self.assertTrue((self.app / first / "crush").is_file())
-        self.assertEqual(self.state.read_text(), "private-existing-sign-in")
-        result = self.run_entry("vertrice-crush-setup")
-        self.assertIn("up to date", result.stdout)
-        self.assertEqual(os.readlink(self.app / "current"), second)
-
-    def test_untrusted_app_root(self):
-        self.app.symlink_to(self.cwd)
-        self.assertNotEqual(self.run_entry("vertrice-crush-setup").returncode, 0)
-
-    def test_missing_never_falls_back(self):
-        (self.assets / "acquire.py").unlink()
-        self.assertNotEqual(self.run_entry("vertrice-crush-setup").returncode, 0)
+    def test_release_age(self):
+        newest = runpy.run_path(str(SETUP))['newest_release']
+        now = datetime.datetime(2026, 11, 29, tzinfo=datetime.timezone.utc)
+        listed = [{'tag_name': t, 'published_at': d, 'draft': False, 'prerelease': p} for t, d, p in (
+            ('nightly', '2026-11-29T00:00:00Z', True), ('v0.104.0', '2026-11-27T00:00:00Z', False),
+            ('v0.102.0', '2026-11-19T00:00:00Z', False))]
+        self.assertEqual(newest(now, listed), 'v0.102.0')
+        self.assertIsNone(newest(now, listed[:2]))
 
 
-
-if __name__ == "__main__":
-    if os.getuid() == 0:
-        raise SystemExit("tests require an ordinary user")
-    system = Path("/usr/local/bin/crush")
-    before = sha(system.read_bytes()) if system.is_file() else None
-    suite = unittest.main(exit=False)
-    after = sha(system.read_bytes()) if system.is_file() else None
-    if before != after:
-        raise SystemExit("system Crush changed")
-    raise SystemExit(not suite.result.wasSuccessful())
+if __name__ == '__main__':
+    unittest.main()

@@ -134,6 +134,11 @@ t_updates_bar() {
 	eq "no file: nothing" "" "$("$VT_SH" "$bar")"
 	printf 'a\nb\n' >"$T/db/updates"
 	eq "two" "📦2" "$("$VT_SH" "$bar")"
+	mkdir -p "$HOME/.cache/vertrice/notices"
+	echo 'crush v0.103.0: the patch does not apply (staying on v0.102.0)' >"$HOME/.cache/vertrice/notices/crush"
+	eq "and one that failed" "📦2 ⚠1" "$("$VT_SH" "$bar")"
+	: >"$T/db/updates"
+	eq "only the failure" "⚠1" "$("$VT_SH" "$bar")"
 }
 
 # sb-popupgrade in a terminal runs vertrice-update; Enter closes it.
