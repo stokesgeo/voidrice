@@ -52,6 +52,9 @@ unset os
 # export CRYPTOURL="rate.sx"
 # export WTTRURL="wttr.in"
 
+# Screen DPI for X (a whole number). Default: from the screen's size (xprofile).
+# export VERTRICE_DPI=192
+
 # ~/ Clean-up:
 export XDG_CONFIG_HOME="$HOME/.config"
 export XDG_DATA_HOME="$HOME/.local/share"

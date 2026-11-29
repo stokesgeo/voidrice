@@ -304,6 +304,53 @@ t_xprofile_idle_lock() {
 		fail "xidle must disable hot corners and lock without grace after 30 minutes"
 }
 
+# xprofile's DPI block on fixed xrandr outputs: the screen's pixel density
+# picks 96 or a half step, placeholder sizes and bad overrides fall back to 96.
+t_xprofile_dpi() {
+	sed -n '/^dpi=/,/^case \$dpi in/p' "$REPO/.config/x11/xprofile" >"$T/block"
+	grep -q '^case' "$T/block" || fail "no DPI block in xprofile"
+	echo 'echo "$dpi"' >>"$T/block"
+	printf '#!/bin/sh\ncat "$T/xrandr.out"\n' >"$T/bin/xrandr"; chmod +x "$T/bin/xrandr"
+	dpi_for() {	# $1 = expected, $2 = what, then xrandr --current lines
+		want=$1 what=$2; shift 2
+		printf '%s\n' "$@" >"$T/xrandr.out"
+		eq "$what" "$want" "$(T=$T "$VT_SH" "$T/block")"
+	}
+	dpi_for 192 "X210AI 13.3in 2560x1600" \
+	    'eDP-1 connected primary 2560x1600+0+0 (normal left inverted right x axis y axis) 288mm x 180mm'
+	dpi_for 192 "the same panel rotated" \
+	    'eDP-1 connected primary 1600x2560+0+0 left (normal left inverted right x axis y axis) 288mm x 180mm'
+	dpi_for 96 "X220 12.5in 1366x768" \
+	    'LVDS-1 connected primary 1366x768+0+0 (normal left inverted right x axis y axis) 277mm x 156mm'
+	dpi_for 96 "15.6in 1080p" \
+	    'eDP-1 connected 1920x1080+0+0 (normal left inverted right x axis y axis) 344mm x 194mm'
+	dpi_for 144 "13.3in 1080p" \
+	    'eDP-1 connected 1920x1080+0+0 (normal left inverted right x axis y axis) 294mm x 165mm'
+	dpi_for 96 "a TV's 160x90 placeholder" \
+	    'HDMI-1 connected primary 1920x1080+0+0 (normal left inverted right x axis y axis) 160mm x 90mm'
+	dpi_for 96 "no size" \
+	    'VGA-1 connected 1024x768+0+0 (normal left inverted right x axis y axis) 0mm x 0mm'
+	dpi_for 96 "nothing connected" 'Screen 0: minimum 320 x 200, current 1024 x 768, maximum 16384 x 16384'
+	VERTRICE_DPI=144 dpi_for 144 "override" 'eDP-1 connected 2560x1600+0+0 (normal) 288mm x 180mm'
+	VERTRICE_DPI=2x dpi_for 96 "a bad override" 'eDP-1 connected 2560x1600+0+0 (normal) 288mm x 180mm'
+	VERTRICE_DPI=144.5 dpi_for 96 "a fractional override" 'eDP-1 connected 2560x1600+0+0 (normal) 288mm x 180mm'
+}
+
+# xinitrc's cwmrc block: at 96 dpi cwm reads cwmrc itself; at another DPI a
+# copy whose bar gap is scaled, and nothing else changed.
+t_xinitrc_cwm_gap() {
+	awk '/^\t# cwmrc.s gap leaves/ { on = 1 } on && /^\tautotile=/ { exit } on' \
+	    "$REPO/.config/x11/xinitrc" >"$T/block"
+	grep -q 'cwmrc=' "$T/block" || fail "no cwmrc block in xinitrc"
+	echo 'echo "$cwmrc"' >>"$T/block"
+	mkdir -p "$XDG_CONFIG_HOME/cwm" "$XDG_CACHE_HOME"
+	cp "$REPO/.config/cwm/cwmrc" "$XDG_CONFIG_HOME/cwm/cwmrc"
+	eq "96 dpi uses cwmrc" "$XDG_CONFIG_HOME/cwm/cwmrc" "$(dpi=96 "$VT_SH" "$T/block")"
+	eq "192 dpi uses the copy" "$XDG_CACHE_HOME/cwmrc" "$(dpi=192 "$VT_SH" "$T/block")"
+	eq "gap doubled" "gap 0 44 0 0" "$(grep '^gap ' "$XDG_CACHE_HOME/cwmrc")"
+	eq "only the gap differs" 1 "$(diff "$XDG_CONFIG_HOME/cwm/cwmrc" "$XDG_CACHE_HOME/cwmrc" | grep -c '^>')"
+}
+
 # xinitrc's session-env block, run alone (the rest starts X programs):
 # the file it writes is private and gives a cron job the bus and display.
 t_xinitrc_session_env() {

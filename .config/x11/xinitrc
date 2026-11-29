@@ -41,14 +41,21 @@ else
 	else xterm -name vbar -T vbar -geometry 300x1+0-0 -e sbar -t &
 	fi
 	barpid=$!
+	# cwmrc's gap leaves the bar's 22 pixels free at 96 dpi; the bar grows
+	# with xprofile's $dpi, so cwm reads a copy with the gap scaled to match.
+	cwmrc=$XDG_CONFIG_HOME/cwm/cwmrc
+	if [ "${dpi:-96}" != 96 ] &&
+	    sed "s/^gap 0 22 /gap 0 $((22 * dpi / 96)) /" "$cwmrc" >"$XDG_CACHE_HOME/cwmrc"; then
+		cwmrc=$XDG_CACHE_HOME/cwmrc
+	fi
 	autotile=$HOME/.local/libexec/cwm-autotile
 	if [ "$(uname -s)" != OpenBSD ] || [ -e "$XDG_CONFIG_HOME/cwm/autotile.off" ]; then
-		"$@" cwm -c "$XDG_CONFIG_HOME/cwm/cwmrc"
+		"$@" cwm -c "$cwmrc"
 	elif [ ! -x "$autotile" ]; then
 		printf 'xsession: skipping cwm-autotile (not executable: %s)\n' "$autotile" >&2
-		"$@" cwm -c "$XDG_CONFIG_HOME/cwm/cwmrc"
+		"$@" cwm -c "$cwmrc"
 	else
-		start_cwm() { exec "$@" cwm -c "$XDG_CONFIG_HOME/cwm/cwmrc"; }
+		start_cwm() { exec "$@" cwm -c "$cwmrc"; }
 		start_autotile() { exec "$autotile" --wait-for-cwm; }
 		cleanup_cwm() {
 			trap '' HUP INT TERM
