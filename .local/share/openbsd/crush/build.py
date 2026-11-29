@@ -13,9 +13,9 @@ import tarfile
 
 COMMIT = "c62fa029f743047ab70fcc88cef9029be6c5beff"
 ORIGIN = "https://github.com/charmbracelet/crush"
-PATCH_SHA256 = "901bbdb831615ea13d0bb874ab81f09b2d73d6fd2a93aa84c5798227bfbd4e93"
-MANIFEST_SHA256 = "24bce35912c35c09e65669cbfcd102b8e0a3787d3bfadf7d9ff34a898c731993"
-TEST_PATTERN = "Test(Lifecycle|ConcurrentAndHeartbeat|DisabledAndPrivateRoot|InstancesAndUnsafeSessionNames|RunActivity|WorkerTools|CoderContext|TaskContext|BuiltBash|CanContinueStream|RunStreamContinuation|StreamContinuation|SettlementFailure|RunSettlement|RunCanceledToolResult|ForegroundBash|BashBackgroundPolicy|BashPolicyDescriptions|Admin|PermissionActivity|QuestionActivity|Vi|FollowsTerminal|TerminalTheme|SameTerminalColor|SessionIdentityLine|ToolItemsStartFolded)"
+PATCH_SHA256 = "c58f5923bb716cb39c8f190c7cf03a4cbad5ad74ff726a552174b2280cbc2159"
+MANIFEST_SHA256 = "3928bb2e9aac8cef239da4648de8b2f0a103263a21172ffd849c1d2c0c9d2510"
+TEST_PATTERN = "Test(Lifecycle|ConcurrentAndHeartbeat|DisabledAndPrivateRoot|InstancesAndUnsafeSessionNames|RunActivity|WorkerTools|CoderContext|TaskContext|BuiltBash|CanContinueStream|RunStreamContinuation|StreamContinuation|SettlementFailure|RunSettlement|RunCanceledToolResult|ForegroundBash|BashBackgroundPolicy|BashPolicyDescriptions|Admin|PermissionActivity|QuestionActivity|Vi|FollowsTerminal|TerminalTheme|SameTerminalColor|SessionIdentityLine|ToolItemsStartFolded|LightSurfaceSyntaxRoles|CodeBlock|MarkdownRendererFollowsThemeSwitch|HostSyntaxReachesChromaStyle)"
 
 
 def checked_asset(name, expected):
@@ -106,7 +106,7 @@ def main():
     subprocess.run(["git", "apply", "-"], input=patch, cwd=source, env=env, check=True)
     verify_source(source, manifest)
     common = [str(go), "test", "-mod=readonly", "-trimpath", "-buildvcs=false", "-count=1", "-timeout=600s"]
-    subprocess.run(common + ["-run", TEST_PATTERN, "./internal/activity", "./internal/agent", "./internal/agent/tools", "./internal/permission", "./internal/question", "./internal/shellconfig", "./internal/config", "./internal/ui/chat", "./internal/ui/model"], cwd=source, env=env, check=True)
+    subprocess.run(common + ["-run", TEST_PATTERN, "./internal/activity", "./internal/agent", "./internal/agent/tools", "./internal/permission", "./internal/question", "./internal/shellconfig", "./internal/config", "./internal/ui/chat", "./internal/ui/model", "./internal/ui/styles", "./internal/ui/common"], cwd=source, env=env, check=True)
     subprocess.run(common + ["./..."], cwd=source / "third_party/vimbubble", env=env, check=True)
     identity = COMMIT + "." + PATCH_SHA256[:16]
     package = "github.com/charmbracelet/crush/internal/version."

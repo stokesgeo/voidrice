@@ -22,6 +22,7 @@ internal/agent/tools/bash.md.tpl
 internal/agent/tools/bash_foreground_test.go
 internal/app/app.go
 internal/client/client.go
+internal/config/admin_tool_test.go
 internal/config/config.go
 internal/config/load_test.go
 internal/permission/activity_test.go
@@ -50,6 +51,7 @@ internal/ui/model/ui.go
 internal/ui/model/vi.go
 internal/ui/model/vi_test.go
 internal/ui/styles/quickstyle.go
+internal/ui/styles/terminal_surfaces_test.go
 internal/ui/styles/themes.go
 internal/workspace/client_workspace.go
 schema.json

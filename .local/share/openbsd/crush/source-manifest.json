@@ -1619,6 +1619,10 @@
     "mode": "100644",
     "sha256": "d11fb0b8d541b116634e78137b7d5eae07e5685ac3e8d0c358505e3f7cb23e37"
   },
+  "internal/config/admin_tool_test.go": {
+    "mode": "100644",
+    "sha256": "53da73900e4463e9f87adaea5ed8c105e6ea235710598ffd8dcf8a070cfadbd7"
+  },
   "internal/config/agent_id_test.go": {
     "mode": "100644",
     "sha256": "e10122efd38a44120d82374ebbc89aba2e2655ecb90426558629d677b6404029"
@@ -5990,6 +5994,10 @@
   "internal/ui/styles/styles.go": {
     "mode": "100644",
     "sha256": "a43eaddd38fcd4ec9064a2bcd55677a402b47a8843c34e1d34000d241da820c5"
+  },
+  "internal/ui/styles/terminal_surfaces_test.go": {
+    "mode": "100644",
+    "sha256": "fffd9dc0a678f829784c3bfbc1ee6a3e3ed57f7e58730b00641f148654d0dfa2"
   },
   "internal/ui/styles/theme_file.go": {
     "mode": "100644",

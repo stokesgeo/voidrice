@@ -4,21 +4,23 @@ This bounded source overlay targets https://github.com/charmbracelet/crush at
 `c62fa029f743047ab70fcc88cef9029be6c5beff` (v0.102.0). It is not a vendored
 checkout or binary distribution.
 
-`crush.patch` contains 26 modified files and 45 explicit additions: safety and
+`crush.patch` contains 26 modified files and 47 explicit additions: safety and
 authority prompts, foreground worker shells, owner-terminal administrator
 handoff, cancellation/outcome settlement and stream recovery, opt-in activity
 export, and coherent UI support (folding, terminal themes, session identity and
-optional vi editing). Tests accompany these changes. One exported session-label
+optional vi editing). Tests accompany these changes, including administrator discovery/disable/read-only
+policy, exact terminal surface/syntax roles, and the existing Markdown renderer
+regressions selected from the config, styles and common packages. One exported session-label
 test uses deliberately synthetic identity/title data rather than the maintained
 source fixture. The sole local module replacement, `third_party/vimbubble`,
 includes its upstream provenance and MIT license. `patch-files.txt` lists the
-overlay and `source-manifest.json` pins all 1538 reconstructed source files/modes.
+overlay and `source-manifest.json` pins all 1540 reconstructed source files/modes.
 
 Patch SHA256:
-`901bbdb831615ea13d0bb874ab81f09b2d73d6fd2a93aa84c5798227bfbd4e93`
+`c58f5923bb716cb39c8f190c7cf03a4cbad5ad74ff726a552174b2280cbc2159`
 
 Full reconstructed-source manifest SHA256:
-`24bce35912c35c09e65669cbfcd102b8e0a3787d3bfadf7d9ff34a898c731993`
+`3928bb2e9aac8cef239da4648de8b2f0a103263a21172ffd849c1d2c0c9d2510`
 
 ## Fresh acquisition and build
 
