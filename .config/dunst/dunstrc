@@ -15,19 +15,19 @@
 
 # Frames in cwm's colours; `theme` writes dunstrc.d/theme.conf, read after this.
 [urgency_low]
-    background = "#24232e"
+    background = "#17161d"
     foreground = "#c7c0b4"
     frame_color = "#4a64b0"
     timeout = 3
 
 [urgency_normal]
-    background = "#24232e"
-    foreground = "#dcd6ca"
+    background = "#17161d"
+    foreground = "#e8e2d6"
     frame_color = "#8b0000"
     timeout = 5
 
 [urgency_critical]
-    background = "#24232e"
+    background = "#17161d"
     foreground = "#f1ece2"
     frame_color = "#e3c98d"
     timeout = 10
