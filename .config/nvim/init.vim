@@ -117,7 +117,7 @@ colorscheme vim
 	autocmd BufWritePost bm-files,bm-dirs !vertrice-shortcuts
 " Run xrdb whenever Xdefaults or Xresources are updated.
 	autocmd BufRead,BufNewFile Xresources,Xdefaults,xresources,xdefaults set filetype=xdefaults
-	autocmd BufWritePost Xresources,Xdefaults,xresources,xdefaults !xrdb %
+	autocmd BufWritePost Xresources,Xdefaults,xresources,xdefaults !xrdb -merge %
 
 " Turns off highlighting on the bits of code that are changed, so the line that is changed is highlighted but the actual text that has changed stands out on the line and is readable.
 if &diff
