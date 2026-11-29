@@ -30,3 +30,8 @@ t_pi_footer() {
 	command -v node >/dev/null 2>&1 || skip 'Node unavailable for the footer'
 	node "$REPO/.local/share/vertrice/tests/pi-footer.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
 }
+
+t_pi_privacy() {
+	command -v node >/dev/null 2>&1 || skip 'Node unavailable for privacy checks'
+	node "$REPO/.local/share/vertrice/tests/pi-privacy.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+}

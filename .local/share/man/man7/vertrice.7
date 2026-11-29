@@ -366,17 +366,9 @@ It runs in a box made with
 .Xr unveil 2
 and
 .Xr pledge 2 ,
-which holds Crush and everything it starts: the project is writable; its
-settings
-.Pq Pa ~/.config/crush ,
-read-only, its data and cache
-.Pq Pa ~/.local/share/crush , ~/.cache/crush
-and the shared agent state
-.Pa ~/.agents ;
-the system and
-.Pa ~/.local/bin
-can be read and run.
-The rest of home is not there, and
+which holds Crush and everything it starts: the project and home are
+writable, so Crush can repair another assistant's setup; the system can be
+read and run, but not changed, and
 .Ic doas
 and
 .Ic su
@@ -386,11 +378,15 @@ It refuses to start in home itself or a folder above it.
 The box is built from
 .Pa ~/.local/src/box
 on first use.
-The shipped defaults allow
-.Ic view , ls , glob
-and
-.Ic grep
-without asking; other tools ask first.
+.Pp
+Privacy is by asking, not hiding.
+Both assistants read the project freely and ask before reading outside it.
+.Pa ~/.agents/private
+lists paths (keys, passwords, mail, browser profiles, sign-in files) that
+they never touch unasked: Pi asks each time, and Crush's privacy hook
+refuses and has the model ask you.
+A command that names such a path is caught too; one built to get around
+the list is not.
 .Pp
 Super+a opens Pi.
 From the intended work directory,

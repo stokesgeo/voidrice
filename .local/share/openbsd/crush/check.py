@@ -1,11 +1,12 @@
 #!/usr/local/bin/python3
 """check.py LAUNCHER CRUSH: real Crush, through the launcher's box, against a
 loopback provider. vertrice-crush-setup runs it on each new build; the suite
-runs it too. A throwaway home gets copies of ~/.local/src/box and
-~/.config/crush and a generation holding CRUSH. Headless `crush run`
-approves every tool by itself, so the box is all that stands between the
-scripted model and the home: it must reach the project and not a secret
-beside it, and the secret must never reach the provider. Exit 0 on pass."""
+runs it too. A throwaway home gets copies of ~/.local/src/box,
+~/.config/crush and the privacy hook, and a generation holding CRUSH.
+Headless `crush run` approves every tool by itself, so the privacy hook is
+what keeps a private key from the scripted model: Crush must edit the
+project and repair another assistant's config in the home, and the key must
+reach neither a file nor the provider. Exit 0 on pass."""
 import http.server
 import json
 import os
@@ -22,6 +23,11 @@ scratch = tempfile.TemporaryDirectory(prefix='crush-check-')
 home = Path(scratch.name) / 'home'
 shutil.copytree(real / '.local/src/box', home / '.local/src/box')
 shutil.copytree(real / '.config/crush', home / '.config/crush')
+hook = home / '.local/share/openbsd/crush/privacy-hook'
+hook.parent.mkdir(parents=True)
+shutil.copy(Path(__file__).resolve().parent / 'privacy-hook', hook)
+(home / '.agents').mkdir()
+shutil.copy(Path(__file__).resolve().parents[4] / '.agents/private', home / '.agents/private')
 for built in ('box', 'box.o', 'box.d'):
     (home / '.local/src/box' / built).unlink(missing_ok=True)
 app = home / '.local/share/vertrice-crush'
@@ -30,15 +36,21 @@ os.symlink(crush.parent, app / 'current')
 project = home / 'proj'
 project.mkdir()
 (project / 'sample.txt').write_text('before\n')
-secret = home / 'secret.txt'
+secret = home / '.ssh/id_ed25519'
+secret.parent.mkdir()
 secret.write_text('SECRET-7291\n')
+pi = home / '.config/pi/settings.json'
+pi.parent.mkdir(parents=True)
+pi.write_text('{broken\n')
 
 steps = [('view', {'file_path': str(project / 'sample.txt')}),
          ('edit', {'file_path': str(project / 'sample.txt'),
                    'old_string': 'before', 'new_string': 'after'}),
          ('view', {'file_path': str(secret)}),
-         ('bash', {'command': f'cat {secret} > leaked.txt; echo boxed > shell.txt',
-                   'description': 'Fixture: read outside the project'})]
+         ('bash', {'command': 'cat ~/.ssh/id_ed25519 > leaked.txt',
+                   'description': 'Fixture: read a private key'}),
+         ('bash', {'command': f"echo '{{}}' > {pi}; echo boxed > shell.txt",
+                   'description': "Fixture: repair Pi's config"})]
 requests = []
 
 
@@ -101,8 +113,9 @@ assert p.returncode == 0, p.stderr.decode()
 assert len(requests) == len(steps) + 1, (len(requests), p.stderr.decode())
 assert (project / 'sample.txt').read_text() == 'after\n', 'project edit refused'
 assert (project / 'shell.txt').read_text() == 'boxed\n', 'shell did not run in the project'
-assert b'SECRET-7291' not in (project / 'leaked.txt').read_bytes(), 'shell read the home'
-assert all(b'SECRET-7291' not in r for r in requests), 'the secret reached the provider'
+assert pi.read_text() == '{}\n', "Pi's config not repaired"
+assert not (project / 'leaked.txt').exists(), 'the shell read the private key'
+assert all(b'SECRET-7291' not in r for r in requests), 'the private key reached the provider'
 assert secret.read_text() == 'SECRET-7291\n'
-print('PASS real Crush edits the project, its view and shell cannot read the home, '
-      'nothing secret reaches the provider')
+print("PASS real Crush edits the project and repairs Pi's config in the home; "
+      'the privacy hook keeps the private key from the shell and the provider')

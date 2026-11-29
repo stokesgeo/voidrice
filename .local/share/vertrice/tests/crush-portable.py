@@ -151,7 +151,7 @@ def main():
     config = (SOURCE / '.config/crush/crushrc').read_text()
     require(len(guide.splitlines()) < 25 and 'OpenBSD' in guide, 'guide shape')
     require(len(skill.splitlines()) < 35 and 'user-invocable: true' in skill, 'skill shape')
-    require('permissions allow view ls glob grep' in config, 'candidate read grants')
+    require('privacy-hook' in config, 'privacy hook')
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Provider)
     server.daemon_threads = True
     server.records, server.unexpected, server.steps, server.blocked = [], [], 0, 0

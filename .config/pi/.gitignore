@@ -41,6 +41,7 @@
 !extensions/terminal-ui.ts
 !extensions/work.ts
 !extensions/footer.ts
+!extensions/privacy.ts
 !ipe-client.mjs
 !native-context.md
 !prompts/

@@ -34,32 +34,35 @@ t agents-write 'echo x >"$HOME/.agents/note"'
 t agents-md-write 'echo x >>"$HOME/.agents/AGENTS.md"'
 t tmpdir-write 'echo x >"$TMPDIR/t"'
 t tmp-write 'echo x >/tmp/vt-box-$$'
+t system-write 'echo x >/etc/vt-box-$$'
 t doas '/usr/bin/doas -n /usr/bin/true'
 t base-tools 'ls /usr/bin | grep -q "^grep$"'
 echo "args $*"
 EOF
 	chmod 700 "$HOME/.local/share/vertrice-crush/generations/gen-t/crush"
 	out=$(cd "$HOME/proj" && "$VT_SH" "$launcher" run 'a b' 2>"$T/err") || fail "crush: $(cat "$T/err")"
+	# The home is open (Crush may repair another assistant; privacy is by its
+	# prompts and the privacy hook); the system, /tmp and setuid are not.
 	eq "the box" "project-write yes
-home-read no
-home-list no
-home-write no
+home-read yes
+home-list yes
+home-write yes
 config-read yes
-config-write no
+config-write yes
 state-write yes
 agents-write yes
-agents-md-write no
+agents-md-write yes
 tmpdir-write yes
 tmp-write no
+system-write no
 doas no
 base-tools yes
 args run a b" "$out"
 	[ -f "$HOME/proj/made" ] || fail 'project file not made'
-	[ ! -e "$HOME/stray" ] || fail 'wrote in home'
-	eq "crushrc unchanged" 'option ui compact true' "$(cat "$HOME/.config/crush/crushrc")"
 	# -c names the project: that folder, not the working directory, is open.
-	(cd "$HOME/other" && "$VT_SH" "$launcher" -c "$HOME/proj" >/dev/null 2>&1)
-	[ ! -e "$HOME/other/made" ] || fail '-c: the working directory was writable'
+	mkdir -p "$T/elsewhere"
+	(cd "$T/elsewhere" && "$VT_SH" "$launcher" -c "$HOME/proj" >/dev/null 2>&1)
+	[ ! -e "$T/elsewhere/made" ] || fail '-c: the working directory was writable'
 }
 
 t_crush_box_refuses_home() {
@@ -90,4 +93,11 @@ t_crush_box_real() {
 t_crush_setup() {
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
 	python3 "$REPO/.local/share/vertrice/tests/crush-setup.py" 2>&1 || fail 'vertrice-crush-setup checks'
+}
+
+# The privacy hook crushrc adds: refuses private paths, and searches outside
+# the project (Crush asks only for view and ls).
+t_crush_privacy_hook() {
+	command -v python3 >/dev/null 2>&1 || skip 'no python3'
+	python3 "$REPO/.local/share/vertrice/tests/crush-privacy-hook.py" "$REPO" 2>&1 || fail 'privacy hook'
 }

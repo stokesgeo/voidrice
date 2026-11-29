@@ -1,12 +1,12 @@
 #!/bin/sh
 
 # crush: the Crush that vertrice-crush-setup built, run in a box (see
-# ~/.local/src/box) that holds it and all it runs. In the box Crush sees:
-#	the project (the working directory, or -c DIR), to change;
-#	its own config, data and cache, and ~/.agents, the shared agent state;
-#	your scripts in ~/.local/bin, git's config and the system, read-only.
-# The rest of your home (keys, mail, passwords, other projects) is not
-# there, doas and su cannot run, and the network is open for the model.
+# ~/.local/src/box) that holds it and all it runs. In the box Crush can change
+# the project (the working directory, or -c DIR) and your home, so it can also
+# repair another assistant's setup; the system is read-only, doas and su cannot
+# run, and the network is open for the model. Privacy is by asking: Crush asks
+# before reading outside the project, and its privacy hook refuses what it
+# would not ask about (~/.agents/private, shared with Pi; see crushrc).
 # Run it in the project's directory, not in your home.
 
 app=$HOME/.local/share/vertrice-crush
@@ -47,16 +47,13 @@ state=${CRUSH_GLOBAL_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/crush}
 cache=${CRUSH_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/crush}
 TMPDIR=$cache/tmp
 export TMPDIR
-mkdir -p "$config" "$state" "$TMPDIR" "$HOME/.agents" || exit
+mkdir -p "$config" "$state" "$TMPDIR" || exit
 
-set -- -u "rwxc:$project" -u "r:$config" -u "rwc:$state" -u "rwc:$cache" \
-	-u "rwc:$HOME/.agents" -u "rx:$gen" \
+set -- -u "rwxc:$HOME" -u "rwxc:$project" -u "rx:$gen" \
 	-u rx:/bin -u rx:/sbin -u rx:/usr -u r:/etc -u r:/var/run/ld.so.hints \
 	-u rwc:/dev/null -u rw:/dev/tty -u r:/dev/urandom -- "$gen/crush" "$@"
-# Unveiled only if there: unveil needs the folder above a path to exist.
-for p in "rwc:$data" "r:$HOME/.agents/AGENTS.md" "r:$HOME/.config/AGENTS.md" \
-    "r:${CRUSH_SKILLS_DIR:-}" "rx:$HOME/.local/bin" \
-    "rx:$HOME/.local/share/vertrice-agents" "r:$HOME/.gitconfig" "r:$HOME/.config/git"; do
-	[ -e "${p#*:}" ] && set -- -u "$p" "$@"
+# Crush's own directories, when moved outside the home (XDG, CRUSH_*, -D).
+for d in "$config" "$state" "$cache" "$data"; do
+	case $d/ in /|"$HOME"/*) ;; *) set -- -u "rwc:$d" "$@" ;; esac
 done
 exec "$box" "$@"

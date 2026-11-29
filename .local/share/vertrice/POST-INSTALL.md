@@ -53,10 +53,11 @@ source or transfer media. Pi keeps its sign-in in `~/.config/pi/auth.json`.
 
 Try a harmless synthetic request, inspect the selected provider/model, and
 resume a disposable session. Check questions, cancellations and native
-permission prompts before using private work. Crush's default read grants are
-`view`, `ls`, `glob` and `grep`; commands and changes still need native approvals.
-Crush runs in an unveil(2) box limited to the project; Pi's roles and prompts
-are not OS isolation.
+permission prompts before using private work. Both assistants read the project
+freely, ask before reading outside it, and never touch what `~/.agents/private`
+lists without asking; add your own private paths there. Crush runs in an
+unveil(2) box that keeps the system read-only and `doas` out, but the home open;
+neither assistant's prompts are OS isolation.
 Optional LSP servers and remote services are not configured automatically.
 See [capabilities and boundaries](PI_CAPABILITIES.md).
 

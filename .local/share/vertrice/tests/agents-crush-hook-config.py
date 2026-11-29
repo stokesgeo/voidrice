@@ -45,6 +45,9 @@ def probe(binary, root, provider, present, repetitions):
     if present:
         adapter.parent.mkdir(parents=True)
         shutil.copyfile(SOURCE / '.local/share/vertrice-agents/adapters/crush/session-context.py', adapter)
+    hook = root / 'home/.local/share/openbsd/crush/privacy-hook'
+    hook.parent.mkdir(parents=True)
+    shutil.copyfile(SOURCE / '.local/share/openbsd/crush/privacy-hook', hook)
     fixture = root / 'bin/vertrice-agents'
     fixture.write_text('#!/bin/sh\nprintf "SYNTHETIC_HELP_ONLY\\n"\n')
     fixture.chmod(0o700)
@@ -103,9 +106,11 @@ def probe(binary, root, provider, present, repetitions):
     require('ACTOR=' not in other_result, ('unrelated bash received identity context', tools))
     require(target.read_text() == 'SYNTHETIC_UNCHANGED', 'read probes changed fixture')
     require('SYNTHETIC_UNCHANGED' in tools.get('probe_3', ''), ('existing view grant lost', tools))
-    for number in (4, 5, 6):
-        require('protected.txt' in tools.get('probe_' + str(number), ''), ('existing read grant failed', number, tools))
-    require('permissions allow view ls glob grep' in rc, 'source read permission declaration missing')
+    require('protected.txt' in tools.get('probe_4', ''), ('ls outside the project failed', tools))
+    # The privacy hook refuses glob and grep outside the project (view and ls ask instead).
+    for number in (5, 6):
+        require('outside the project' in tools.get('probe_' + str(number), ''), ('outside search not refused', number, tools))
+    require('privacy-hook' in rc, 'privacy hook not configured')
     require(rcpath.read_text() == rc and json.loads(config.read_text()) == cfg, 'configuration changed')
     require(not provider.unexpected, provider.unexpected)
     print('PASS adapter=' + str(present) + ' block repetitions=' + str(repetitions)

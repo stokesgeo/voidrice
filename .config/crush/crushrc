@@ -1,5 +1,10 @@
 option ui compact true
-permissions allow view ls glob grep
+# Reading inside the project needs no prompt; Crush asks before view or ls go
+# outside it, and the privacy hook covers glob, grep, bash and the private
+# list (~/.agents/private, shared with Pi).
+if [[ -f "$HOME/.local/share/openbsd/crush/privacy-hook" ]]; then
+  hook add PreToolUse --matcher '^(view|ls|glob|grep|edit|write|multiedit|bash)$' --command 'python3 "$HOME/.local/share/openbsd/crush/privacy-hook"' --name vertrice-privacy
+fi
 # Optional shared instructions, read after Crush's own context files.
 option global-context-path "$HOME/.config/crush/CRUSH.md"
 option global-context-path "$HOME/.config/AGENTS.md"

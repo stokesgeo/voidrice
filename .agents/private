@@ -1,0 +1,28 @@
+# Private paths: Pi and Crush ask before touching anything here, every time,
+# even inside a project. One path or glob per line (~ is your home; a
+# directory covers everything under it; * matches within a name, ** across
+# directories). Add your own; a line starting with # is a comment.
+
+# Keys and passwords
+~/.ssh
+~/.gnupg
+~/.password-store
+~/.local/share/password-store
+
+# Mail (mutt-wizard keeps accounts, mail and its passwords here)
+~/.local/share/mail
+~/.config/mutt/accounts
+~/.config/msmtp
+~/.mbsyncrc
+~/.config/isyncrc
+
+# Browser profiles: history, cookies, saved passwords
+~/.mozilla
+~/.config/chromium
+~/.local/share/qutebrowser
+~/.config/qutebrowser/bookmarks
+
+# The assistants' own sign-in
+~/.config/pi/auth.json
+~/.local/share/crush/crush.json
+~/.config/crush/crush.json

@@ -25,11 +25,12 @@ workflow's whole cost when it used subagents.
 ## Crush
 
 Run `crush` in the project's directory. It runs in an unveil(2) box: it can
-change the project, read its own settings, keep its data and cache, use the
-shared agent state in `~/.agents`, and read and run the system and
-`~/.local/bin`. The rest of your home is not visible and `doas` cannot run. The
-shipped `~/.config/crush/crushrc` selects compact UI and allows `view`, `ls`,
-`glob` and `grep` without asking; other tools ask first.
+change the project and your home (so it can repair Pi), and read and run the
+system; `doas` cannot run. Reading inside the project needs no prompt; Crush
+asks before `view` or `ls` go outside it, and the privacy hook in the shipped
+`~/.config/crush/crushrc` refuses `glob` and `grep` outside it and anything
+listed in `~/.agents/private`. Pi's privacy extension asks for the same
+things. Both catch accidents, not a command built to evade them.
 
 Sign in to the chosen provider locally in each assistant. No provider account,
 credential, personal session or task history is distributed with the defaults.
