@@ -1,4 +1,3 @@
-import { randomUUID as costUUID } from "node:crypto";
 /**
  * Subagent Tool - Delegate tasks to specialized agents
  *
@@ -147,12 +146,9 @@ async function writePromptToTempFile(agentName: string, prompt: string): Promise
 	}
 }
 
+// The child runs the same Pi as this process.
 function getPiInvocation(args: string[]): { command: string; args: string[] } {
-	const selected = process.env.PI_CA_RUNTIME;
-	if (!selected) throw new Error('Candidate runtime identity missing');
-	const entry = fs.realpathSync(path.join(selected, 'node_modules/.bin/pi'));
-	if (!process.argv[1] || fs.realpathSync(process.argv[1]) !== entry) throw new Error('Candidate worker parent entry mismatch');
-	return { command: process.execPath, args: [entry, ...args] };
+	return { command: process.execPath, args: [process.argv[1], ...args] };
 }
 
 type OnUpdateCallback = (partial: AgentToolResult<SubagentDetails>) => void;
@@ -163,7 +159,6 @@ function sendProgress(callback: OnUpdateCallback | undefined, update: AgentToolR
 }
 
 interface DispatchDefaults {
- costOrigin?: string;
 	model?: string;
 	thinkingLevel?: ThinkingLevel;
 }
@@ -247,7 +242,7 @@ async function runSingleAgent(
 		const exitCode = await new Promise<number>((resolve) => {
 			if (signal?.aborted) { wasAborted = true; resolve(1); return; }
 			const invocation = getPiInvocation(args);
-			const env: NodeJS.ProcessEnv = { ...process.env, VERTRICE_PI_CHILD: "1", PI_COST_ORIGIN: dispatchDefaults.costOrigin, PI_COST_INVOCATION: costUUID(), PI_SELF_UPDATE_COMMAND: '/usr/bin/false' };
+			const env: NodeJS.ProcessEnv = { ...process.env, VERTRICE_PI_CHILD: "1", PI_SELF_UPDATE_COMMAND: '/usr/bin/false' };
 			delete env.SSH_AUTH_SOCK;
 			const proc = spawn(invocation.command, invocation.args, {
 				cwd: cwd ?? defaultCwd,
@@ -622,7 +617,6 @@ export default function (pi: ExtensionAPI) {
 			}
 			const agentScope: AgentScope = params.agentScope ?? "user";
 			const dispatchDefaults: DispatchDefaults = {
- costOrigin: ctx.sessionManager.getSessionId(),
 				model: ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined,
 				thinkingLevel: ctx.thinkingLevel,
 			};

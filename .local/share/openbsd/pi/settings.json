@@ -6,5 +6,8 @@
   "tuiMode": "regular",
   "defaultProjectTrust": "ask",
   "enableInstallTelemetry": false,
-  "enableAnalytics": false
+  "enableAnalytics": false,
+  "markdown": {
+    "codeBlockIndent": "│ "
+  }
 }

@@ -1,8 +1,8 @@
 #!/bin/sh
 
 # vertrice-update: update the machine (doas vertrice-upgrade), then yours
-# (--user, which cron runs nightly): Vertrice's files, Crush's newest release
-# (vertrice-crush-setup), and Neovim's plugins. Git refuses to overwrite files you changed:
+# (--user, which cron runs nightly): Vertrice's files, the newest releases of
+# Pi and Crush (vertrice-pi-setup, vertrice-crush-setup), and Neovim's plugins. Git refuses to overwrite files you changed:
 # commit or stash them (config stash) and run it again.
 
 PATH=$HOME/.local/bin/openbsd:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin
@@ -11,7 +11,6 @@ config() { git --git-dir="$HOME/.local/share/vertrice.git" --work-tree="$HOME" "
 case $* in
 '') doas /usr/local/sbin/vertrice-upgrade; rc=$? ;;
 --user) rc=0 ;;
---pi*) echo 'vertrice-update: Pi does not update itself yet; vertrice-pi-setup installs it' >&2; exit 1 ;;
 *) echo 'usage: vertrice-update [--user]' >&2; exit 2 ;;
 esac
 
@@ -21,6 +20,10 @@ if config pull --ff-only origin "$(config symbolic-ref --short HEAD)"; then
 		config sparse-checkout set --no-cone --stdin || rc=1
 else
 	rc=1
+fi
+if [ -e "$HOME/.local/share/vertrice-pi/current" ]; then
+	echo '== Pi'
+	vertrice-pi-setup || rc=1
 fi
 if [ -e "$HOME/.local/share/vertrice-crush/current" ]; then
 	echo '== Crush'

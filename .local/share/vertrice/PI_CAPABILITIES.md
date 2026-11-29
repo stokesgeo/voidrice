@@ -3,9 +3,7 @@
 Pi and Crush are both required supported assistants. Choose the appropriate
 interface for the work; neither is a substitute for finishing the other's
 installation. Run `vertrice-pi-setup` and `vertrice-crush-setup` as the ordinary
-user for first installation; existing installations are retained. These tools
-and defaults do not authorize access to unrelated private data. Check provider
-sign-in and useful behavior locally.
+user; `vertrice-update` keeps both at their newest releases.
 
 ## Pi
 
@@ -20,10 +18,9 @@ sign-in and useful behavior locally.
 See `~/.config/ipe-pi/README.md` for editing and recovery. Tasks default to the
 shared home `~/.agents` (see `.local/share/vertrice-agents/README.md`);
 `VERTRICE_WORK_DIR` selects another store.
-Application generations are separate from the account-local profile at
-`~/.local/share/vertrice-pi/profile`. First-only initialization creates generic
-settings and an empty private `auth.json` (`{}`, mode 0600); it seeds no
-credentials. An existing profile requires review, not replacement.
+Pi is stock Pi; Vertrice's extensions, skills and themes are in `~/.pi/agent`,
+with Pi's own settings, sign-in and sessions. The status line shows a
+workflow's whole cost when it used subagents.
 
 ## Crush
 

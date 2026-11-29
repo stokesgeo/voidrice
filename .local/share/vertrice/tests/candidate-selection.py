@@ -55,34 +55,11 @@ def main():
                 repr(sorted(selected[machine] & selected['repo'])))
     require(not any(path.startswith(('.local/share/openbsd/', '.local/bin/openbsd/'))
                     for path in selected['mac']), 'Mac installs OpenBSD assets')
-    manifest = json.loads((ROOT / '.pi/agent/resources.json').read_text())
-    runtime = {'.pi/agent/' + entry['path'] for entry in manifest['files']}
-    source = {'.pi/agent/' + path for path in manifest['sourceOnly']}
-    require(not runtime & source, 'Pi runtime and sourceOnly overlap')
-    for path in runtime | source:
-        require(path in paths, 'Pi manifest file missing from candidate: ' + path)
-        require('..' not in PurePosixPath(path).parts, 'invalid Pi path: ' + path)
-    require(runtime <= selected['openbsd'],
-            'Pi runtime excluded: ' + repr(sorted(runtime - selected['openbsd'])))
-    require(source <= selected['repo'],
-            'Pi sourceOnly not repo-only: ' + repr(sorted(source - selected['repo'])))
-    require(not source & (selected['openbsd'] | selected['mac']),
-            'Pi sourceOnly installed')
-    require({path for path in paths if path.startswith('.pi/agent/')} ==
-            runtime | source | {'.pi/agent/resources.json'},
-            'Pi files do not match explicit resource manifest')
+    # Pi loads ~/.pi/agent as a whole: the OpenBSD home takes all of it.
+    pi = {path for path in paths if path.startswith('.pi/agent/')}
+    require(pi and pi <= selected['openbsd'], 'Pi resources not installed: ' + repr(sorted(pi - selected['openbsd'])))
     for path in paths:
-        if path.startswith(('.local/share/openbsd/pi/acquire/',
-                            '.local/share/openbsd/pi/portable/')):
-            name = PurePosixPath(path)
-            target = 'repo' if (
-                str(name.parent) == '.local/share/openbsd/pi/portable' and name.name.endswith('test.mjs')
-            ) or path == '.local/share/openbsd/pi/acquire/test.mjs' or path.startswith((
-                '.local/share/openbsd/pi/portable/messenger/tests/',
-                '.local/share/openbsd/pi/portable/tests/',
-            )) else 'openbsd'
-            require(path in selected[target], 'Pi build asset misclassified: ' + path)
-        if path.startswith('.local/share/openbsd/crush/'):
+        if path.startswith(('.local/share/openbsd/crush/', '.local/share/openbsd/pi/')):
             require(path in selected['openbsd'], 'native build asset excluded: ' + path)
         if path.startswith('.local/share/openbsd/mail/mutt-wizard/'):
             require(path in selected['openbsd'], 'mail build/license asset excluded: ' + path)
@@ -91,8 +68,7 @@ def main():
                     'Crush resource excluded from OpenBSD: ' + path)
         if path.startswith('.local/share/vertrice/tests/') or path == 'AGENTS.md':
             require(path in selected['repo'], 'developer file not repo-only: ' + path)
-    print('PASS candidate selection: {} actual files, {} Pi runtime, {} sourceOnly'.format(
-        len(paths), len(runtime), len(source)))
+    print('PASS candidate selection: {} files, {} of them Pi resources'.format(len(paths), len(pi)))
 
 
 if __name__ == '__main__':

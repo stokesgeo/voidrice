@@ -10,8 +10,6 @@ export function childArgs(tools: string[], model?: string, thinking?: string): s
 	const args = ["--mode", "json", "-p", "--no-session", "--offline", "--no-approve",
 		"--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files",
 		"--model", model];
-	const agent = process.env.PI_CODING_AGENT_DIR;
-	if (!agent || agent !== process.env.PI_CA_AGENT) throw new Error('Generation agent identity missing');
 	args.push('-e', path.resolve(__dirname, '../work.ts'));
 	if (thinking) args.push("--thinking", thinking);
 	if (tools.length) {

@@ -1,27 +1,16 @@
 ---
 name: self-maintain
-description: Change reusable agent resources, verify explicit hashes and distinguish source reload from sealed generation replacement.
+description: Change Pi's own extensions, skills, themes or instructions in ~/.pi/agent.
 ---
-# Agent resource changes
+# Changing Pi's own resources
 
-Locate the source checkout and the process's actual resource/profile roots;
-never assume a developer path or replace user settings/auth with source defaults.
-Edit only authorized source. Preserve unrelated changes and known-good builds.
-Test schemas, import closure and changed behavior before refreshing manifests.
+Vertrice keeps Pi's extensions, skills, themes and AGENTS.md in ~/.pi/agent,
+where Pi loads them, tracked by the home repository (the shell's `config`
+command). Edit them there; `config diff` shows the change.
 
-context/manifest.json selects text sources explicitly. Run the shipped helper:
-`node "$HOME/.local/share/openbsd/pi/context-index.mjs" /absolute/agent-root`,
-then repeat with `--check`. Pass the actual editable source resource root, not a
-sealed generation. If the helper is absent, report the provisioning gap.
-Add reviewed paths explicitly; never discover/admit directories or private data.
-resources.json binds generation files, modes and loader entrypoints; sourceOnly
-lists development files retained in source but excluded from packaging. Refresh
-selected hashes after changes. The manifest's own bytes belong in the generation
-receipt, not a recursive self-hash.
-
-For editable resources, native /reload at idle reloads supported resources;
-reload_runtime is an optional extension request, not proof of success. Verify
-the new behavior. Reload does not upgrade native core or re-resolve a selector.
-Never edit receipt-sealed generation bytes in place: build a fresh complete
-generation, review its receipt, obtain separate publication authority, then
-start a new process. Source editing does not authorize activation or acceptance.
+After editing, test the changed extension (`pi -e ./path.ts --print "..."` in a
+scratch directory), then run /reload, or start a new session, to load it.
+context/manifest.json lists the context files `context_search` reads, with
+their hashes: after changing one, run
+`node ~/.pi/agent/context-index.mjs ~/.pi/agent`, then again with `--check`.
+Never copy settings.json or auth.json from the repository over your own.

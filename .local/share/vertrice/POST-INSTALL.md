@@ -5,8 +5,7 @@ an acceptance log or proof that setup succeeded. Keep private account details
 and any troubleshooting notes locally, outside the public source tree. Pi and
 Crush are both required supported assistants; optional applications are chosen
 workflows. Install them with `vertrice-pi-setup` and `vertrice-crush-setup`,
-both as the ordinary user. Pi setup keeps an existing installation; Crush setup
-builds the newest release with Vertrice's patch and keeps the previous build.
+both as the ordinary user; `vertrice-update` keeps both at their newest releases.
 
 ## First login and recovery
 
@@ -50,9 +49,7 @@ tested; repeat physical checks on each machine rather than assuming parity.
 Once both supported applications are installed, start each from the intended
 working directory. Choose a provider/model and complete sign-in locally in the
 application. Never copy another account's credentials or sign-in state from
-source or transfer media. Pi's first-only profile uses generic settings and an
-empty private auth object, not seeded credentials; application generations and
-profile state have separate locations. Preserve existing profiles.
+source or transfer media. Pi keeps its sign-in in `~/.pi/agent/auth.json`.
 
 Try a harmless synthetic request, inspect the selected provider/model, and
 resume a disposable session. Check questions, cancellations and native

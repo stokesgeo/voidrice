@@ -129,32 +129,7 @@ try {
 	} else {
 		console.log("SKIP exact candidate checks: pass an explicit candidate as third argument");
 	}
-	{
-		const manifest = JSON.parse(fs.readFileSync(path.join(root, ".pi/agent/resources.json")));
-		for (const relative of ["extensions/shell-tools.ts", ".gitignore"]) {
-			const entries = manifest.files.filter(entry => entry.path === relative);
-			assert.equal(entries.length, 1);
-			const file = path.join(root, ".pi/agent", relative);
-			assert.equal(entries[0].sha256, createHash("sha256").update(fs.readFileSync(file)).digest("hex"));
-			assert.equal(entries[0].mode, "0644");
-			assert.equal(fs.statSync(file).mode & 0o777, 0o644);
-		}
-		for (const list of [manifest.extensions, manifest.crew.extensions]) {
-			assert.equal(list.filter(value => value === "extensions/shell-tools.ts").length, 1);
-		}
-		assert(!manifest.crew.excludeExtensions.includes("extensions/shell-tools.ts"));
-		const { routes } = await import(pathToFileURL(path.join(root, ".local/share/openbsd/pi/portable/routes.mjs")));
-		const selected = manifest.files.filter(entry => !manifest.sourceOnly.includes(entry.path));
-		const { route } = routes("/fixture/revision", "/fixture/home", manifest, selected);
-		for (const profile of [route.generic, route.campaign]) {
-			assert(profile.extensions.includes("/fixture/revision/agent/extensions/shell-tools.ts"));
-		}
-		assert.throws(() => routes("/fixture/revision", "/fixture/home", manifest, selected.filter(entry => entry.path !== "extensions/shell-tools.ts")), /unlisted route resource/);
-		assert(fs.readFileSync(path.join(root, ".pi/agent/.gitignore"), "utf8").split("\n").includes("!extensions/shell-tools.ts"));
-		const child = fs.readFileSync(path.join(root, ".pi/agent/extensions/subagent/child-policy.ts"), "utf8");
-		assert(!child.includes("shell_check") && !child.includes("shell-tools"));
-	}
-	console.log("PASS actual registered shell_check: bounded argv, errors, diagnostics, real abort and resource/root admission; VM SDK stand-in, not native Pi loader");
+	console.log("PASS actual registered shell_check: bounded argv, errors, diagnostics, real abort");
 } finally {
 	fs.rmSync(home, { recursive: true, force: true });
 }

@@ -1,4 +1,4 @@
-// Real source launcher subprocesses + production hook/task handlers; no SDK/model.
+// The shared-instructions and work extensions, as Pi loads them; no SDK/model.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,7 +11,6 @@ import { compileFunction } from 'node:vm';
 
 const repo = path.resolve(process.argv[2]);
 const agent = path.join(repo, '.pi/agent');
-const { routes } = await import(pathToFileURL(path.join(repo, '.local/share/openbsd/pi/portable/routes.mjs')));
 const { snapshotOwner, default: extension } = await import(pathToFileURL(path.join(agent, 'extensions/shared-instructions.mjs')));
 const { WorkStore, ContextPack, directory } = await import(pathToFileURL(path.join(agent, 'work-store.mjs')));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agents-pi-')));
@@ -66,60 +65,6 @@ try {
   check(() => assert.equal(absentHandlers.before_agent_start({ systemPrompt: base }, absentCtx), undefined));
   check(() => assert(absentMessages.some(row => String(row).includes('shared home: missing'))));
   check(() => assert(!fs.existsSync(file)));
-
-  // Build source-owned route and actual production launch script in a fixture.
-  const resources = JSON.parse(fs.readFileSync(path.join(agent, 'resources.json')));
-  const runtime = path.join(tmp, 'generation');
-  const built = routes(runtime, '/fixture', resources, resources.files);
-  const route = built.route;
-  check(() => assert.equal(route.instance.workDir, '/fixture/.agents'));
-  check(() => assert.equal(route.instance.sessionDir, '/fixture/.agents/sessions/pi'));
-  check(() => assert.equal(route.messenger.workDir, '/fixture/.local/share/vertrice-pi/state/work'));
-  check(() => assert.equal(route.messenger.sessionDir, '/fixture/.local/share/vertrice-pi/state/sessions'));
-  check(() => assert.equal(route.instance.nativeAuthStorage, '/fixture/.local/share/vertrice-pi/profile/auth.json'));
-  check(() => assert(route.generic.extensions.some(p => p.endsWith('/shared-instructions.mjs'))));
-  check(() => assert(!route.campaign.extensions.some(p => /\/(?:shared-instructions\.mjs|work\.ts|subagent\/index\.ts)$/.test(p))));
-  check(() => assert.equal(route.ownerContext.path, '/fixture/.agents/AGENTS.md'));
-  const badResources = structuredClone(resources); delete badResources.ownerContext;
-  check(() => assert.throws(() => routes(runtime, '/fixture', badResources, resources.files), /owner-data contract/));
-  put(path.join(runtime, 'route.json'), JSON.stringify(route));
-  put(path.join(runtime, 'agent/AGENTS.md'), 'SEALED-GENERIC-APPEND\n');
-  fs.copyFileSync(path.join(repo, '.local/share/openbsd/pi/portable/launch.mjs'), path.join(runtime, 'launch.mjs'));
-  put(path.join(runtime, 'node_modules/capture.mjs'), 'console.log(JSON.stringify({argv:process.argv.slice(2),env:Object.fromEntries(["HOME","VERTRICE_WORK_DIR","PI_CODING_AGENT_SESSION_DIR","PI_CA_NATIVE_AUTH_STORAGE","PI_CA_MESSENGER_CONTRACT"].map(k=>[k,process.env[k]]))}));\n');
-  fs.mkdirSync(path.join(runtime, 'node_modules/.bin'));
-  fs.symlinkSync('../capture.mjs', path.join(runtime, 'node_modules/.bin/pi'));
-  const launch = await import(pathToFileURL(path.join(runtime, 'launch.mjs')));
-  check(() => assert.equal(launch.environment({}).VERTRICE_WORK_DIR, route.instance.workDir));
-  check(() => assert.equal(launch.environment({}).PI_CODING_AGENT_SESSION_DIR, route.instance.sessionDir));
-  const overrides = { VERTRICE_WORK_DIR: '/explicit/work', PI_CODING_AGENT_SESSION_DIR: '/explicit/sessions' };
-  check(() => assert.equal(launch.environment(overrides).VERTRICE_WORK_DIR, overrides.VERTRICE_WORK_DIR));
-  check(() => assert.equal(launch.environment(overrides).PI_CODING_AGENT_SESSION_DIR, overrides.PI_CODING_AGENT_SESSION_DIR));
-  check(() => assert.equal(launch.environment(overrides, { campaign: true }).VERTRICE_WORK_DIR, route.messenger.workDir));
-  check(() => assert.equal(launch.environment(overrides, { campaign: true }).PI_CODING_AGENT_SESSION_DIR, route.messenger.sessionDir));
-  const campaignArgs = launch.argumentsFor({ campaign: true });
-  check(() => assert.equal(campaignArgs[campaignArgs.indexOf('--session-dir') + 1], route.messenger.sessionDir));
-  check(() => assert(!campaignArgs.some(a => a.endsWith('/shared-instructions.mjs') || a.endsWith('/work.ts'))));
-  check(() => assert(launch.argumentsFor({ argv: ['--append-system-prompt', '--version'] }).includes('--no-extensions')));
-  check(() => assert(launch.argumentsFor({ argv: ['--', '--version'] }).includes('--no-extensions')));
-  check(() => assert.equal(launch.environment({}).PI_CA_MESSENGER_CONTRACT, undefined));
-  const run = argv => {
-    const result = spawnSync(process.execPath, [path.join(runtime, 'launch.mjs'), ...argv],
-      { env: { PATH: process.env.PATH, HOME: home, ...overrides }, encoding: 'utf8', timeout: 10000 });
-    check(() => assert.equal(result.status, 0, result.stderr));
-    return JSON.parse(result.stdout);
-  };
-  for (const args of [['--offline', '--version'], ['--help'], ['--version'],
-    ...['auth', 'mcp', 'config', 'install', 'remove', 'uninstall', 'update', 'list'].map(word => [word, '--help'])])
-    check(() => assert.deepEqual(run(args).argv, args));
-  const args = ['--session-dir', '/cli/sessions', '--append-system-prompt', 'OWNER-CLI', '--', 'literal'];
-  const chat = run(args);
-  check(() => assert.deepEqual(chat.argv.slice(-args.length), args));
-  check(() => assert(!chat.argv.slice(0, -args.length).includes('--session-dir')));
-  check(() => assert.equal(chat.argv.filter(a => a.endsWith('/shared-instructions.mjs')).length, 1));
-  check(() => assert.equal(chat.argv.filter(a => a === '--append-system-prompt').length, 2));
-  check(() => assert.equal(chat.env.PI_CODING_AGENT_SESSION_DIR, '/explicit/sessions'));
-  check(() => assert.equal(chat.env.PI_CA_NATIVE_AUTH_STORAGE, route.instance.nativeAuthStorage));
-  check(() => assert(!fs.existsSync(file))); // Metadata/chat fixture never initializes.
 
   // Actual work extension: default, kinds, CLI interoperability, name-only warning.
   const source = stripTypeScriptTypes(fs.readFileSync(path.join(agent, 'extensions/work.ts'), 'utf8'))

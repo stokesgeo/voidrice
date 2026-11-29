@@ -49,9 +49,9 @@ Return to the ordinary user for assistant setup:
 
     vertrice-pi-setup
 
-Pi setup acquires the pinned public inputs, builds the application and initializes
-a credential-free local profile. It retains an existing installation rather than
-migrating or overwriting it. Then install Crush:
+It installs the newest stock Pi release at least a week old from npm (install
+scripts off, registry signatures checked) and checks it with Vertrice's
+extensions in `~/.pi/agent`. Then install Crush:
 
     vertrice-crush-setup
 

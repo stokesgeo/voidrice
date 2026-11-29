@@ -38,42 +38,25 @@ export function watchDesktopTheme(file, apply, report) {
  return ()=>{closed=true;clearImmediate(ready);leaf?.close();parent?.close();};
 }
 
+// While a Vertrice theme is shown, follow the desktop's day/night (theme
+// writes ~/.cache/theme). Choosing another theme in /settings stops it.
 export default function desktopTheme(pi) {
- let stop, unsubscribe;
- const close=()=>{unsubscribe?.();unsubscribe=undefined;stop?.();stop=undefined;};
+ let stop;
+ const close=()=>{stop?.();stop=undefined;};
  pi.on('session_start',(_event,ctx)=>{
   close();
-  if(ctx.mode!=='tui')return;
-  const automatic='vertrice-day/vertrice-night';
-  // Read actual selection intent, not effective settings rebuilt by native saves
-  // or the active member of the pair. No accessor means no automatic override.
-  const selected=()=>ctx.ui.getThemeSelection?.()===automatic;
-  // A fixed startup still needs the native selection listener, but no file watch.
-  if(!ctx.ui.onThemeSelectionChange)return;
+  if(ctx.mode!=='tui'||!ctx.ui.theme.name.startsWith('vertrice'))return;
   let warned=false;
   const report=error=>{
    if(!warned){warned=true;ctx.ui.notify(`Desktop theme sync unavailable: ${error.message}`,'warning');}
   };
-  const selectionChanged=()=>{
-   stop?.();stop=undefined;
-   if(!selected())return;
-   let owned=false;
-   stop=watchDesktopTheme(path.join(process.env.XDG_CACHE_HOME||path.join(os.homedir(),'.cache'),'theme'),mode=>{
-   if(!selected())return;
-   if(!['vertrice-day','vertrice-night'].includes(ctx.ui.theme.name))return;
+  stop=watchDesktopTheme(path.join(process.env.XDG_CACHE_HOME||path.join(os.homedir(),'.cache'),'theme'),mode=>{
+   if(!ctx.ui.theme.name.startsWith('vertrice'))return;
    const name=`vertrice-${mode}`;
-   // Entry must claim native in-memory ownership even for a matching name.
-   if(owned&&ctx.ui.theme.name===name)return;
-   const theme=ctx.ui.getTheme(name);
-   if(!theme){report(new Error(`missing ${name}`));return;}
-   // In-memory Theme objects do not persist preferences or change selection intent.
-   const result=ctx.ui.setTheme(theme);
+   if(ctx.ui.theme.name===name)return;
+   const result=ctx.ui.setTheme(name);
    if(!result.success)report(new Error(result.error));
-   else owned=true;
-   },report);
-  };
-  unsubscribe=ctx.ui.onThemeSelectionChange(selectionChanged);
-  selectionChanged();
+  },report);
  });
  pi.on('session_shutdown',close);
 }

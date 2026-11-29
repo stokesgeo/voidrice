@@ -41,7 +41,7 @@ x220_only='^\.config/(cwm|dunst|wal|zathura)/|^\.config/mutt/mailcap$|^\.config/
 t_select_x220() {
 	sel
 	none "the X220 takes none of the Mac's" "$mac_only" "$T/x220"
-	none "the X220 takes no tests or development records" '^\.local/share/vertrice/(tests/|DEVELOPMENT\.md$)|^\.local/share/openbsd/pi/mcp\.example\.json$' "$T/x220"
+	none "the X220 takes no tests or development records" '^\.local/share/vertrice/(tests/|DEVELOPMENT\.md$)' "$T/x220"
 	eq "the X220 takes nothing repo-only" "" "$(comm -12 "$T/x220" "$T/repo")"
 	takes_all "the X220" "$T/x220" .profile .config/cwm/cwmrc .config/x11/xinitrc \
 		.local/bin/openbsd/dmenu .local/bin/vertrice-install .local/bin/usb-handler \
@@ -115,8 +115,7 @@ t_select_every_file() {
 	sel
 	eq "in no list" "" "$(sort -u "$T/x220" "$T/mac" "$T/repo" | comm -23 "$T/all" -)"
 	takes_all "repo-only" "$T/repo" README.md LICENSE \
-		.local/share/vertrice/tests/run .local/share/vertrice/tests/check \
-		.local/share/openbsd/pi/mcp.example.json
+		.local/share/vertrice/tests/run .local/share/vertrice/tests/check
 	takes_all "repo-only wallpaper sources" "$T/repo" .local/share/vertrice/KEYS.svg .local/share/bg
 }
 

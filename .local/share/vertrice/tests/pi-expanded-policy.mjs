@@ -36,11 +36,6 @@ for (const tool of ["write", "edit"]) {
 	const writer = childArgs(["read", tool], "qualification/fixture");
 	assert.equal(writer[writer.indexOf("--tools") + 1], `read,${tool},work_task,context_search,context_read`); checks++;
 }
-for (const env of [{}, { PI_CODING_AGENT_DIR: "/fixture/profile", PI_CA_AGENT: "/other/profile" }]) {
-	fixtureProcess.env = env;
-	assert.throws(() => childArgs([], "qualification/fixture"), /Generation agent identity missing/); checks++;
-}
-fixtureProcess.env = { PI_CODING_AGENT_DIR: "/fixture/profile", PI_CA_AGENT: "/fixture/profile" };
 
 const agentsSource = stripTypeScriptTypes(readFileSync(root + "/.pi/agent/extensions/subagent/agents.ts", "utf8"));
 const fn = agentsSource.slice(agentsSource.indexOf("export function parseToolList"), agentsSource.indexOf("function loadAgentsFromDir")).replace("export function", "function");

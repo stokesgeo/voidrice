@@ -22,7 +22,6 @@ Run from this checkout:
 .local/share/vertrice/tests/run PREFIX
 .local/share/vertrice/tests/run --selftest
 python3 .local/share/vertrice/tests/candidate-selection.py
-node .local/share/vertrice/tests/portable-user-updates.cjs
 python3 .local/share/vertrice/tests/crush-portable.py /absolute/path/to/crush
 ```
 
@@ -45,13 +44,13 @@ bash syntax or ksh93 features. Native C helper Makefiles use OpenBSD
 - `.config/x11` launches the cwm session; `.config/cwm/cwmrc` binds helpers.
   `sbar` supervises status blocks; blocks print one item or nothing. Configuration
   parsing alone does not prove desktop, backlight or power behavior.
-- `.local/share/openbsd/user-updates.cjs` captures update inputs before source
-  deployment. Preserve registry admission, graph, signature and scanner gates;
-  never replace a broken generation with a silent vanilla fallback.
-- Pi resource selection is explicit in `.pi/agent/resources.json`; its context
-  manifest separately binds selected text hashes. Runtime code and generic
-  resource inputs are not local auth, sessions or work stores. Keep fresh
-  installation separate from migration of an existing profile.
+- `vertrice-update` (sh) updates everything: `vertrice-upgrade` as root, then the
+  home repository, Pi and Crush (`vertrice-pi-setup`, `vertrice-crush-setup`:
+  newest release a week old, checked, previous kept) and Neovim's plugins.
+- Pi is stock; `.pi/agent` is Pi's own agent directory (extensions, skills,
+  themes, AGENTS.md); its `.gitignore` is an allowlist, so add new files there.
+  The context manifest binds selected text hashes: refresh it with
+  `node .pi/agent/context-index.mjs .pi/agent`.
 - `.local/share/vertrice-agents/work-store.mjs` is copied byte for byte to
   `.pi/agent/work-store.mjs`, and
   `.local/share/vertrice-agents/adapters/pi/shared-instructions.mjs` to

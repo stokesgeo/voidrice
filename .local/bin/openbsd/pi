@@ -1,23 +1,13 @@
 #!/bin/sh
-# Resolve the selector once: a later update must not move a running session.
-set -eu
-app=$HOME/.local/share/vertrice-pi
-if [ -e "$app/current" ] || [ -L "$app/current" ]; then
-	app=$(CDPATH= cd -P "$app/current" && pwd -P)
-fi
-# Complete B generations own their resource/profile route. Only older native
-# generations lack this entrypoint; keep that route for selector backout.
-entry=$app/node_modules/.bin/pi
-if [ -e "$app/pi" ] || [ -L "$app/pi" ]; then
-	entry=$app/pi
-fi
-# A present but broken generation entrypoint must not silently bypass its route.
-if [ ! -x "$entry" ]; then
-	echo 'pi: user installation missing; vertrice-pi-setup must finish first.' >&2
-	exit 1
-fi
-umask 077
-# Route native self-update through the same generation lock, never npm in-place.
-PI_SELF_UPDATE_COMMAND="$HOME/.local/bin/openbsd/vertrice-update --pi"
-export PI_SELF_UPDATE_COMMAND
-exec "$entry" "$@"
+
+# pi: the Pi that vertrice-pi-setup installed. Its extensions, skills, themes,
+# settings and sessions are in ~/.pi/agent, Pi's own place for them.
+# Updates come through vertrice-update (and `pi update` runs the setup).
+
+pi=$HOME/.local/share/vertrice-pi/current/node_modules/.bin/pi
+[ -x "$pi" ] || { echo 'pi: not installed; run vertrice-pi-setup' >&2; exit 1; }
+# A program that crashed can leave mouse reporting or the alternate screen on.
+[ -t 1 ] && printf '\033[?1000l\033[?1002l\033[?1003l\033[?1004l\033[?1006l\033[?1049l'
+PI_SKIP_VERSION_CHECK=1 PI_TELEMETRY=0 PI_SELF_UPDATE_COMMAND=$HOME/.local/bin/openbsd/vertrice-pi-setup
+export PI_SKIP_VERSION_CHECK PI_TELEMETRY PI_SELF_UPDATE_COMMAND
+exec "$pi" "$@"

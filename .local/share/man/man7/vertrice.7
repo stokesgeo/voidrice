@@ -342,19 +342,21 @@ After system provisioning, run both setup commands as the ordinary user:
 $ vertrice-pi-setup
 $ vertrice-crush-setup
 .Ed
-They acquire pinned public inputs and build without root.
-Pi setup keeps an existing installation;
+Each takes the newest release at least a week old:
+.Ic vertrice-pi-setup
+installs stock Pi from npm (install scripts off, registry signatures
+checked),
 .Ic vertrice-crush-setup
-builds the newest Crush release at least a week old with Vertrice's patch,
-checks it, selects it and keeps the previous build;
+builds Crush with Vertrice's patch.
+Each checks the result against a local test provider, selects it and keeps
+the previous one;
 .Ic vertrice-update
-runs it for each new release.
-Provider sign-in happens locally in each application, not in agent
-conversations.
-Pi application generations and the account-local profile are separate.
-First-only profile initialization creates generic settings and an empty
-.Pa auth.json
-object with mode 0600, not credentials; existing profiles are not overwritten.
+runs both for each new release.
+Pi keeps its settings, sign-in and sessions in
+.Pa ~/.pi/agent ,
+where the home repository also puts Vertrice's extensions, skills and
+themes; the first setup writes the settings.
+Sign in to the provider inside each application.
 .Pp
 Run
 .Ic crush
@@ -658,7 +660,8 @@ and firmware with
 .Xr fw_update 8 ;
 then, as you, it pulls Vertrice's files
 .Pq Ic git pull --ff-only
-into your home, builds Crush's newest release if it is new and updates Neovim's
+into your home, installs Pi's and Crush's newest releases if they are new
+and updates Neovim's
 plugins.
 Git refuses to overwrite a file you changed: commit or stash it with
 .Ic config
@@ -685,8 +688,6 @@ Every four hours root counts what is waiting into
 which the bar shows; clicking it runs
 .Ic vertrice-update
 in a terminal.
-Pi is not updated yet: install it with
-.Ic vertrice-pi-setup .
 On a Mac a launchd agent writes
 .Pa ${XDG_CACHE_HOME:-$HOME/.cache}/updates
 from

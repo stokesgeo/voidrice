@@ -1,24 +1,160 @@
-#!/bin/sh
-set -eu
-[ "$(id -u)" != 0 ] || { echo 'vertrice-pi-setup: run as the laptop user, not root.' >&2; exit 1; }
-command -v node >/dev/null
-command -v npm >/dev/null
-app=$HOME/.local/share/vertrice-pi
-if [ -e "$app/current" ] || [ -L "$app/current" ] || [ -e "$app/node_modules" ] || [ -L "$app/node_modules" ] || [ -e "$app/pi" ] || [ -L "$app/pi" ]; then
-	echo 'vertrice-pi-setup: existing installation retained; no migration or overwrite.'
-	exit 0
-fi
-acquire=$HOME/.local/share/openbsd/pi/acquire/prepare.mjs
-[ -f "$acquire" ] && [ ! -L "$acquire" ] || { echo 'vertrice-pi-setup: installed acquisition entrypoint unavailable.' >&2; exit 1; }
-umask 077
-mkdir -p "$app"
-# Inputs left by a failed attempt: keep them for diagnosis, start fresh.
-if [ -e "$app/build-inputs" ] || [ -L "$app/build-inputs" ]; then
-	old=$app/build-inputs.failed-$(date +%Y%m%d-%H%M%S)
-	mv "$app/build-inputs" "$old"
-	echo "vertrice-pi-setup: previous attempt's inputs moved to $old"
-fi
-node "$acquire" "$app/build-inputs"
-# No inherited Node options, npm configuration or provider keys reach the build.
-exec env -i HOME="$HOME" PATH="$PATH" node "$HOME/.local/share/openbsd/user-updates.cjs" \
-	"$(command -v npm)" --pi --install-first --version 1.6.0
+#!/usr/bin/env python3
+"""vertrice-pi-setup [--version X.Y.Z]: install stock Pi from npm and select it.
+Without --version: the newest release at least a week old (a hijacked release
+is usually caught by then), or the known-good one when the registry cannot
+be read, or on a first install whose newest release fails.
+
+Steps: npm install into a new generation with install scripts off, npm
+audit signatures (the registry's signatures for every package), then
+check.py (this Pi, with ~/.pi/agent's extensions, against a loopback
+provider), then point ~/.local/share/vertrice-pi/current at it, keeping the
+one before. Vertrice's extensions, skills, themes and AGENTS.md are in
+~/.pi/agent, where Pi looks for them; the first install also writes
+~/.pi/agent/settings.json from ~/.local/share/openbsd/pi/settings.json.
+If a step fails, current stays as it was and ~/.cache/vertrice/notices/pi
+says why. vertrice-update runs this on every update; `pi update` too."""
+import datetime
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+PACKAGE = '@earendil-works/pi-coding-agent'
+REGISTRY = 'https://registry.npmjs.org/' + PACKAGE.replace('/', '%2f')
+MIN_AGE = datetime.timedelta(days=7)
+
+home = Path(os.environ['HOME'])
+assets = home / '.local/share/openbsd/pi'
+app = home / '.local/share/vertrice-pi'
+agent = home / '.pi/agent'
+notice = home / '.cache/vertrice/notices/pi'
+
+
+def published():
+    with urllib.request.urlopen(REGISTRY, timeout=30) as response:
+        return json.load(response)['time']
+
+
+def newest_release(now, times):
+    """The newest X.Y.Z (no prerelease) published at least MIN_AGE ago."""
+    def key(v):
+        return tuple(int(n) for n in v.split('.'))
+    ok = [v for v, t in times.items() if v.count('.') == 2 and v.replace('.', '').isdigit()
+          and now - datetime.datetime.fromisoformat(t.replace('Z', '+00:00')) >= MIN_AGE]
+    return max(ok, key=key) if ok else None
+
+
+def installed():
+    try:
+        return json.loads((app / 'current/installation.json').read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def remove(tree):
+    for root, dirs, files in os.walk(tree):
+        os.chmod(root, 0o700)
+    shutil.rmtree(tree, ignore_errors=True)
+
+
+def build(version, gen):
+    """Install Pi version into gen and check it. Raises on any failure."""
+    npm = ['npm', '--prefix', str(gen), '--no-fund', '--no-update-notifier']
+    run = lambda *a: subprocess.run(a, check=True, stdin=subprocess.DEVNULL)
+    try:
+        run(*npm, 'install', '--ignore-scripts', '--no-audit', '--omit=dev', '--save-exact',
+            f'{PACKAGE}@{version}')
+    except subprocess.CalledProcessError:
+        raise RuntimeError(f'{version}: npm install fails')
+    try:
+        run(*npm, 'audit', 'signatures')
+    except subprocess.CalledProcessError:
+        raise RuntimeError(f'{version}: npm signatures do not verify')
+    try:
+        run(sys.executable, str(assets / 'check.py'), str(gen / 'node_modules/.bin/pi'))
+    except subprocess.CalledProcessError:
+        raise RuntimeError(f'{version}: Pi fails its check')
+
+
+def select(version, gen):
+    before = os.readlink(app / 'current') if (app / 'current').is_symlink() else None
+    (gen / 'installation.json').write_text(json.dumps({'package': PACKAGE, 'version': version}) + '\n')
+    staged = app / ('current.' + gen.name)
+    os.symlink('generations/' + gen.name, staged)
+    os.rename(staged, app / 'current')
+    for old in (app / 'generations').iterdir():
+        keep = old.name == gen.name or ('generations/' + old.name == before
+                                         and (old / 'installation.json').is_file())
+        if not keep:
+            remove(old)
+    # What earlier installs built beside the generations; their profile once
+    # its sign-in and settings moved (AGENTS.md there was a copy).
+    for old in ('build-inputs', 'preparations'):
+        if (app / old).exists():
+            remove(app / old)
+    profile = app / 'profile'
+    if profile.is_dir() and {p.name for p in profile.iterdir()} <= {'AGENTS.md'}:
+        remove(profile)
+
+
+def main(argv):
+    if os.getuid() == 0:
+        sys.exit('vertrice-pi-setup: run it as yourself, not root')
+    known_good = (assets / 'known-good').read_text().strip()
+    if argv[:1] == ['--version'] and len(argv) == 2:
+        versions = [argv[1]]
+    elif not argv:
+        try:
+            newest = newest_release(datetime.datetime.now(datetime.timezone.utc), published())
+        except (OSError, ValueError, KeyError) as error:
+            print(f'vertrice-pi-setup: cannot read the registry ({error}); using {known_good}', file=sys.stderr)
+            newest = None
+        versions = [newest or known_good]
+        if not (app / 'current').exists() and versions[0] != known_good:
+            versions.append(known_good)
+    else:
+        sys.exit('usage: vertrice-pi-setup [--version X.Y.Z]')
+    agent.mkdir(parents=True, exist_ok=True)
+    # Earlier installs kept sign-in and settings in a profile directory of
+    # their own: bring them to ~/.pi/agent, Pi's place, once.
+    for old, new in ((app / 'profile/auth.json', 'auth.json'), (app / 'profile/settings.json', 'settings.json'),
+                     (home / '.agents/sessions/pi', 'sessions'), (app / 'state/sessions', 'sessions')):
+        if old.exists() and not (agent / new).exists():
+            shutil.move(old, agent / new)
+    settings = agent / 'settings.json'
+    if not settings.exists():
+        shutil.copy(assets / 'settings.json', settings)
+    now = installed()
+    if now.get('version') == versions[0]:
+        print(f'vertrice-pi-setup: Pi {versions[0]} is up to date')
+        notice.unlink(missing_ok=True)
+        return 0
+    (app / 'generations').mkdir(parents=True, exist_ok=True, mode=0o700)
+    failures = []
+    for version in versions:
+        gen = Path(tempfile.mkdtemp(prefix=f'{version}-', dir=app / 'generations'))
+        try:
+            print(f'vertrice-pi-setup: installing Pi {version}')
+            build(version, gen)
+            select(version, gen)
+            print(f'vertrice-pi-setup: Pi {version} installed')
+            notice.unlink(missing_ok=True)
+            return 0
+        except (RuntimeError, subprocess.CalledProcessError, OSError) as error:
+            failures.append(str(error) if isinstance(error, RuntimeError) else f'{version}: {error}')
+            remove(gen)
+    staying = f'staying on {now["version"]}' if now.get('version') else 'not installed'
+    message = f'pi {"; ".join(failures)} ({staying})'
+    notice.parent.mkdir(parents=True, exist_ok=True)
+    notice.write_text(message + '\n')
+    print('vertrice-pi-setup: ' + message, file=sys.stderr)
+    return 1
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    sys.exit(main(sys.argv[1:]))
