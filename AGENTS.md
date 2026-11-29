@@ -47,14 +47,14 @@ bash syntax or ksh93 features. Native C helper Makefiles use OpenBSD
 - `vertrice-update` (sh) updates everything: `vertrice-upgrade` as root, then the
   home repository, Pi and Crush (`vertrice-pi-setup`, `vertrice-crush-setup`:
   newest release a week old, checked, previous kept) and Neovim's plugins.
-- Pi is stock; `.pi/agent` is Pi's own agent directory (extensions, skills,
+- Pi is stock; `.config/pi` is Pi's own agent directory (extensions, skills,
   themes, AGENTS.md); its `.gitignore` is an allowlist, so add new files there.
   The context manifest binds selected text hashes: refresh it with
-  `node .pi/agent/context-index.mjs .pi/agent`.
+  `node .config/pi/context-index.mjs .config/pi`.
 - `.local/share/vertrice-agents/work-store.mjs` is copied byte for byte to
-  `.pi/agent/work-store.mjs`, and
+  `.config/pi/work-store.mjs`, and
   `.local/share/vertrice-agents/adapters/pi/shared-instructions.mjs` to
-  `.pi/agent/extensions/`. After editing either, run
+  `.config/pi/extensions/`. After editing either, run
   `node .local/share/vertrice/tests/agents-generated.mjs . --write`; never import
   them live from HOME. `~/.agents/AGENTS.md` is owner data, not sealed code.
 - Crush's generic configuration contains no provider account defaults. Native

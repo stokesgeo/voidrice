@@ -88,8 +88,8 @@ if (!mode) {
     put(path.join(cwd, 'AGENTS.md'), 'NATIVE-PROJECT\n');
     put(path.join(agentDir, 'APPEND_SYSTEM.md'), 'NATIVE-APPEND\n');
     const extensions = [
-      path.join(repo, '.pi/agent/extensions/shared-instructions.mjs'),
-      path.join(repo, '.pi/agent/extensions/work.ts'),
+      path.join(repo, '.config/pi/extensions/shared-instructions.mjs'),
+      path.join(repo, '.config/pi/extensions/work.ts'),
     ];
     const loader = new DefaultResourceLoader({
       cwd, agentDir, settingsManager: SettingsManager.inMemory({}, { projectTrusted: true }),

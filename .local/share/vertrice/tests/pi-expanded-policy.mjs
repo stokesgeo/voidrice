@@ -11,7 +11,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const root = process.argv[2];
 assert(root, "source root required");
-const policyPath = root + "/.pi/agent/extensions/subagent/child-policy.ts";
+const policyPath = root + "/.config/pi/extensions/subagent/child-policy.ts";
 const extensionDir = path.dirname(policyPath);
 const fixtureProcess = { env: { PI_CODING_AGENT_DIR: "/fixture/profile", PI_CA_AGENT: "/fixture/profile" } };
 const js = stripTypeScriptTypes(readFileSync(policyPath, "utf8")).replace(/^import .*;\n/gm, "").replaceAll("export function", "function");
@@ -37,7 +37,7 @@ for (const tool of ["write", "edit"]) {
 	assert.equal(writer[writer.indexOf("--tools") + 1], `read,${tool},work_task,context_search,context_read`); checks++;
 }
 
-const agentsSource = stripTypeScriptTypes(readFileSync(root + "/.pi/agent/extensions/subagent/agents.ts", "utf8"));
+const agentsSource = stripTypeScriptTypes(readFileSync(root + "/.config/pi/extensions/subagent/agents.ts", "utf8"));
 const fn = agentsSource.slice(agentsSource.indexOf("export function parseToolList"), agentsSource.indexOf("function loadAgentsFromDir")).replace("export function", "function");
 const parse = compileFunction(fn + "\nreturn parseToolList;")();
 for (const value of [undefined, null, 10, {}, ["read", 10], ["read", "bash", "subagent"], [], ""]) {
@@ -48,7 +48,7 @@ assert.deepEqual(parse("read, grep"), ["read", "grep"]); checks++;
 // Discovery must touch only the owner-provisioned role directory, never cwd
 // ancestors. Stub parsing here; native fixtures exercise real frontmatter.
 const touched = [];
-const userDir = path.join(root, ".pi/agent/agents");
+const userDir = path.join(root, ".config/pi/agents");
 const trackedFs = new Proxy(fs, { get(target, key) {
 	if (!["existsSync", "readdirSync", "readFileSync", "statSync"].includes(key)) return target[key];
 	return (...args) => { touched.push(args[0]); return target[key](...args); };
@@ -59,7 +59,7 @@ const discover = compileFunction(discoverySource + "\nreturn discoverAgents;", [
 assert.equal(discover().length, 1); checks++;
 assert(touched.length > 0 && touched.every(file => file === userDir || file.startsWith(userDir + path.sep))); checks++;
 
-const extension = stripTypeScriptTypes(readFileSync(root + "/.pi/agent/extensions/subagent/index.ts", "utf8"));
+const extension = stripTypeScriptTypes(readFileSync(root + "/.config/pi/extensions/subagent/index.ts", "utf8"));
 assert(extension.includes('proc.stdout.setEncoding("utf8")')); checks++;
 assert(extension.includes('proc.stderr.setEncoding("utf8")')); checks++;
 const progressFn = extension.slice(extension.indexOf("function sendProgress"), extension.indexOf("async function runSingleAgent"));

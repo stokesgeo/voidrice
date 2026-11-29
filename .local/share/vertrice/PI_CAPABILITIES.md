@@ -18,7 +18,7 @@ user; `vertrice-update` keeps both at their newest releases.
 See `~/.config/ipe-pi/README.md` for editing and recovery. Tasks default to the
 shared home `~/.agents` (see `.local/share/vertrice-agents/README.md`);
 `VERTRICE_WORK_DIR` selects another store.
-Pi is stock Pi; Vertrice's extensions, skills and themes are in `~/.pi/agent`,
+Pi is stock Pi; Vertrice's extensions, skills and themes are in `~/.config/pi`,
 with Pi's own settings, sign-in and sessions. The status line shows a
 workflow's whole cost when it used subagents.
 

@@ -51,7 +51,7 @@ Return to the ordinary user for assistant setup:
 
 It installs the newest stock Pi release at least a week old from npm (install
 scripts off, registry signatures checked) and checks it with Vertrice's
-extensions in `~/.pi/agent`. Then install Crush:
+extensions in `~/.config/pi`. Then install Crush:
 
     vertrice-crush-setup
 

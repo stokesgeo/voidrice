@@ -1,8 +1,9 @@
 #!/usr/local/bin/python3
-"""check.py PI: this Pi, with ~/.pi/agent's extensions, skills and settings,
+"""check.py PI: this Pi, with ~/.config/pi's extensions and settings and the
+skills in ~/.agents,
 answers a loopback provider in print mode. vertrice-pi-setup runs it on each
 new install; the suite runs it too. A throwaway agent directory gets a copy of
-~/.pi/agent (no auth or sessions) and a models.json naming the provider. It
+~/.config/pi (no auth or sessions) and a models.json naming the provider. It
 passes if Pi prints the provider's answer, loads every extension (one of
 Vertrice's tools, work_task, is offered to the model) and reports no errors."""
 import http.server
@@ -16,11 +17,18 @@ import tempfile
 import threading
 
 pi = sys.argv[1]
-real = Path(os.environ['HOME']) / '.pi/agent'
+real = Path(os.environ['HOME']) / '.config/pi'
 scratch = tempfile.TemporaryDirectory(prefix='pi-check-')
 home = Path(scratch.name)
-agent = home / '.pi/agent'
+agent = home / '.config/pi'
 shutil.copytree(real, agent, ignore=shutil.ignore_patterns('auth.json', 'sessions', 'models.json', '*.jsonl'))
+shared = Path(os.environ['HOME']) / '.agents'
+for name in ('skills', 'AGENTS.md'):
+    if (shared / name).is_dir():
+        shutil.copytree(shared / name, home / '.agents' / name)
+    elif (shared / name).is_file():
+        (home / '.agents').mkdir(exist_ok=True)
+        shutil.copy(shared / name, home / '.agents' / name)
 requests = []
 
 

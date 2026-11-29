@@ -56,7 +56,8 @@ class Setup(unittest.TestCase):
         self.app = self.home / '.local/share/vertrice-crush'
         self.notice = self.home / '.cache/vertrice/notices/crush'
         self.log = self.state / 'log'
-        self.env = dict(os.environ, HOME=str(self.home), PATH=f'{bin_}:/bin:/usr/bin:/usr/local/bin',
+        self.env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / '.config'),
+                        XDG_DATA_HOME=str(self.home / '.local/share'), XDG_CACHE_HOME=str(self.home / '.cache'), PATH=f'{bin_}:/bin:/usr/bin:/usr/local/bin',
                         LOG=str(self.log), STATE=str(self.state))
 
     def tearDown(self):
@@ -107,7 +108,7 @@ class Setup(unittest.TestCase):
         self.assertFalse(self.notice.exists(), 'notice kept after success')
 
     def test_first_install_falls_back_to_known_good(self):
-        os.environ.update(HOME=str(self.home), PATH=self.env['PATH'], LOG=str(self.log), STATE=str(self.state))
+        os.environ.update(HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / '.config'), XDG_DATA_HOME=str(self.home / '.local/share'), PATH=self.env['PATH'], LOG=str(self.log), STATE=str(self.state))
         module = runpy.run_path(str(SETUP))
         module['main'].__globals__['releases'] = lambda: [
             {'tag_name': 'v9.0.0', 'published_at': '2000-01-01T00:00:00Z', 'draft': False, 'prerelease': False}]

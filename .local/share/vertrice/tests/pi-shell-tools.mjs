@@ -11,7 +11,7 @@ import { EventEmitter } from "node:events";
 
 const root = path.resolve(process.argv[2] || path.join(import.meta.dirname, "../../../.."));
 const candidate = process.argv[3];
-const sourcePath = path.join(root, ".pi/agent/extensions/shell-tools.ts");
+const sourcePath = path.join(root, ".config/pi/extensions/shell-tools.ts");
 const source = stripTypeScriptTypes(fs.readFileSync(sourcePath, "utf8"))
 	.replace(/^import .*;\n/gm, "").replace("export default function", "function register");
 const home = fs.mkdtempSync(path.join(tmpdir(), "pi-shell-tools-"));

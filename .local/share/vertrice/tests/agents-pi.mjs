@@ -10,7 +10,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { compileFunction } from 'node:vm';
 
 const repo = path.resolve(process.argv[2]);
-const agent = path.join(repo, '.pi/agent');
+const agent = path.join(repo, '.config/pi');
 const { snapshotOwner, default: extension } = await import(pathToFileURL(path.join(agent, 'extensions/shared-instructions.mjs')));
 const { WorkStore, ContextPack, directory } = await import(pathToFileURL(path.join(agent, 'work-store.mjs')));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agents-pi-')));

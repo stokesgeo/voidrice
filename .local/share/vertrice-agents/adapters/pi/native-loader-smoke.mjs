@@ -16,7 +16,7 @@ const metadata = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json')));
 assert.equal(metadata.name, '@earendil-works/pi-coding-agent');
 assert.equal(metadata.version, '1.6.0', 'old Pi 1.5.0 is not new-generation evidence');
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
-const generated = path.join(repo, '.pi/agent/extensions/shared-instructions.mjs');
+const generated = path.join(repo, '.config/pi/extensions/shared-instructions.mjs');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agents-native-')));
 const home = path.join(tmp, 'home'), cwd = path.join(home, 'project'), agentDir = path.join(home, 'native-profile');
 const keys = ['HOME', 'PI_CODING_AGENT_DIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME'];

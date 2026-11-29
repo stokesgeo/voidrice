@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { operationLabel as label, summaryInput } from '../../../../.pi/agent/action-summary.mjs';
+import { operationLabel as label, summaryInput } from '../../../../.config/pi/action-summary.mjs';
 for (const [command, expected] of [
   ['git fetch', 'git fetch'], ['git --git-dir /secret fetch', 'git fetch'],
   ['git --git-dir=/secret --no-pager status', 'git status'],

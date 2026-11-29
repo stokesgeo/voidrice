@@ -10,7 +10,7 @@ import http from 'node:http';
 const exec = promisify(execFile);
 process.umask(0o077); // Same private creation policy as the ipe-pi launcher.
 const source = path.resolve(process.argv[2] || '.');
-const { editorRequest } = await import(pathToFileURL(path.join(source, '.pi/agent/ipe-client.mjs')));
+const { editorRequest } = await import(pathToFileURL(path.join(source, '.config/pi/ipe-client.mjs')));
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pi-ipe-'));
 const file = path.join(dir, 'page with quote\' space.md');
 const socket = path.join(dir, 'editor.sock');
@@ -99,8 +99,8 @@ try {
   if (process.env.PI_IPE_NATIVE_BIN) {
     const agent = path.join(dir, 'agent');
     await fs.mkdir(path.join(agent, 'extensions'), { recursive: true });
-    await fs.copyFile(path.join(source, '.pi/agent/ipe-client.mjs'), path.join(agent, 'ipe-client.mjs'));
-    await fs.copyFile(path.join(source, '.pi/agent/extensions/ipe.ts'), path.join(agent, 'extensions/ipe.ts'));
+    await fs.copyFile(path.join(source, '.config/pi/ipe-client.mjs'), path.join(agent, 'ipe-client.mjs'));
+    await fs.copyFile(path.join(source, '.config/pi/extensions/ipe.ts'), path.join(agent, 'extensions/ipe.ts'));
     let protocolError;
     const server = http.createServer(async (req, res) => {
       try {

@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { stripTypeScriptTypes } from 'node:module';
 import { compileFunction } from 'node:vm';
 const root = process.argv[2];
-const extensionDir = path.join(root, '.pi/agent/extensions/subagent');
+const extensionDir = path.join(root, '.config/pi/extensions/subagent');
 const strip = file => stripTypeScriptTypes(readFileSync(file, 'utf8'))
   .replace(/^import[\s\S]*?;\r?\n/gm, '').replaceAll('export function', 'function');
 const truncateToWidth = (text, width) => [...text].slice(0, Math.max(0, width)).join('');

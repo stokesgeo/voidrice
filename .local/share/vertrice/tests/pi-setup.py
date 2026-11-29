@@ -45,10 +45,11 @@ class Setup(unittest.TestCase):
         (assets / 'check.py').write_text(CHECK)
         (assets / 'settings.json').write_text(SETTINGS.read_text())
         self.app = self.home / '.local/share/vertrice-pi'
-        self.agent = self.home / '.pi/agent'
+        self.agent = self.home / '.config/pi'
         self.notice = self.home / '.cache/vertrice/notices/pi'
         self.log = self.state / 'log'
-        self.env = dict(os.environ, HOME=str(self.home), PATH=f'{bin_}:/bin:/usr/bin:/usr/local/bin',
+        self.env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / '.config'),
+                        XDG_DATA_HOME=str(self.home / '.local/share'), XDG_CACHE_HOME=str(self.home / '.cache'), PATH=f'{bin_}:/bin:/usr/bin:/usr/local/bin',
                         STATE=str(self.state))
 
     def tearDown(self):
@@ -99,7 +100,7 @@ class Setup(unittest.TestCase):
         self.assertFalse(self.notice.exists())
 
     def test_first_install_falls_back_to_known_good(self):
-        os.environ.update(HOME=str(self.home), PATH=self.env['PATH'], STATE=str(self.state))
+        os.environ.update(HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / '.config'), XDG_DATA_HOME=str(self.home / '.local/share'), PATH=self.env['PATH'], STATE=str(self.state))
         module = runpy.run_path(str(SETUP))
         g = module['main'].__globals__
         g['published'] = lambda: {'9.0.0': '2000-01-01T00:00:00Z'}
@@ -124,9 +125,21 @@ class Setup(unittest.TestCase):
         self.assertEqual(self.setup('--version', '1.0.0').returncode, 0)
         self.assertEqual((self.agent / 'auth.json').read_text(), '{"sign": "in"}')
         self.assertEqual((self.agent / 'settings.json').read_text(), '{"theme": "old"}')
-        self.assertEqual((self.agent / 'sessions/a/s.jsonl').read_text(), 'session')
+        self.assertEqual((self.home / '.local/share/pi/sessions/a/s.jsonl').read_text(), 'session')
         for gone in ('profile', 'build-inputs', 'preparations', 'generations/1.0.0-portable-x'):
             self.assertFalse((old / gone).exists(), gone)
+
+    def test_dot_pi_moves_to_xdg(self):
+        old = self.home / '.pi/agent'
+        (old / 'sessions/b').mkdir(parents=True)
+        (old / 'auth.json').write_text('{"a": 1}')
+        (old / 'settings.json').write_text('{"theme": "x"}')
+        (old / 'sessions/b/s.jsonl').write_text('s')
+        self.assertEqual(self.setup('--version', '1.0.0').returncode, 0)
+        self.assertEqual((self.agent / 'auth.json').read_text(), '{"a": 1}')
+        self.assertEqual((self.agent / 'settings.json').read_text(), '{"theme": "x"}')
+        self.assertEqual((self.home / '.local/share/pi/sessions/b/s.jsonl').read_text(), 's')
+        self.assertFalse((self.home / '.pi').exists(), '~/.pi left behind')
 
     def test_release_age(self):
         newest = runpy.run_path(str(SETUP))['newest_release']

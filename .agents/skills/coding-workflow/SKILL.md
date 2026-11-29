@@ -1,0 +1,27 @@
+---
+name: coding-workflow
+description: Load before changing code, scripts or executable configuration. Choose a small sound change and verify its actual entrypoint.
+user-invocable: true
+---
+# Code changes
+
+Read the current source and local changes. Identify the outcome, constraints and
+the smallest sound change before editing; no change is an option. For a clear
+fix, proceed; for an ambiguity that changes scope, ask instead of choosing.
+Use established native interfaces before new dependencies or abstractions.
+
+Build a working slice and test the affected entrypoint immediately. Reproduce
+bugs where practical. Check errors, interruption and recovery in proportion to
+risk, using synthetic secrets and throwaway state, never live credentials or
+private data. After repeated failed fixes, reassess the assumptions. Measure
+before claiming a performance improvement.
+
+Review the result against the request: remove unnecessary state and
+indirection, keep unrelated behaviour, prefer readable code. For consequential
+changes get a fresh reviewer when available, giving it the question and the
+artifact, not a defence. Fix what it finds and rerun the affected tests.
+
+Report the changed paths, the checks that ran and their results, and what failed,
+was skipped or is untested. Keep source edits apart from live installation:
+editing a checkout installs nothing. Record a useful correction briefly where
+you work, not as a new process or reporting system.

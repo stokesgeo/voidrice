@@ -6,11 +6,11 @@ be read, or on a first install whose newest release fails.
 
 Steps: npm install into a new generation with install scripts off, npm
 audit signatures (the registry's signatures for every package), then
-check.py (this Pi, with ~/.pi/agent's extensions, against a loopback
+check.py (this Pi, with ~/.config/pi's extensions, against a loopback
 provider), then point ~/.local/share/vertrice-pi/current at it, keeping the
 one before. Vertrice's extensions, skills, themes and AGENTS.md are in
-~/.pi/agent, where Pi looks for them; the first install also writes
-~/.pi/agent/settings.json from ~/.local/share/openbsd/pi/settings.json.
+~/.config/pi, where Pi looks for them; the first install also writes
+~/.config/pi/settings.json from ~/.local/share/openbsd/pi/settings.json.
 If a step fails, current stays as it was and ~/.cache/vertrice/notices/pi
 says why. vertrice-update runs this on every update; `pi update` too."""
 import datetime
@@ -30,7 +30,8 @@ MIN_AGE = datetime.timedelta(days=7)
 home = Path(os.environ['HOME'])
 assets = home / '.local/share/openbsd/pi'
 app = home / '.local/share/vertrice-pi'
-agent = home / '.pi/agent'
+agent = Path(os.environ.get('XDG_CONFIG_HOME', home / '.config')) / 'pi'
+sessions = Path(os.environ.get('XDG_DATA_HOME', home / '.local/share')) / 'pi/sessions'
 notice = home / '.cache/vertrice/notices/pi'
 
 
@@ -119,12 +120,21 @@ def main(argv):
     else:
         sys.exit('usage: vertrice-pi-setup [--version X.Y.Z]')
     agent.mkdir(parents=True, exist_ok=True)
-    # Earlier installs kept sign-in and settings in a profile directory of
-    # their own: bring them to ~/.pi/agent, Pi's place, once.
-    for old, new in ((app / 'profile/auth.json', 'auth.json'), (app / 'profile/settings.json', 'settings.json'),
-                     (home / '.agents/sessions/pi', 'sessions'), (app / 'state/sessions', 'sessions')):
-        if old.exists() and not (agent / new).exists():
-            shutil.move(old, agent / new)
+    # Earlier layouts kept sign-in, settings and sessions elsewhere: move them
+    # once to Pi's places (~/.config/pi, ~/.local/share/pi/sessions).
+    old = home / '.pi/agent'
+    for src, dst in ((old / 'auth.json', agent / 'auth.json'), (old / 'settings.json', agent / 'settings.json'),
+                     (old / 'sessions', sessions), (app / 'profile/auth.json', agent / 'auth.json'),
+                     (app / 'profile/settings.json', agent / 'settings.json'),
+                     (home / '.agents/sessions/pi', sessions), (app / 'state/sessions', sessions)):
+        if src.exists() and not dst.exists():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(src, dst)
+    for empty in (old, home / '.pi'):
+        try:
+            empty.rmdir()
+        except OSError:
+            pass
     settings = agent / 'settings.json'
     if not settings.exists():
         shutil.copy(assets / 'settings.json', settings)

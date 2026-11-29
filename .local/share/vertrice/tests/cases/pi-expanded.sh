@@ -11,7 +11,7 @@ t_pi_expanded_native_cancellation() {
 
 t_pi_work_plaintext_and_context() {
 	command -v node >/dev/null 2>&1 || skip 'Node unavailable for plaintext work checks'
-	node "$REPO/.pi/agent/context-index.mjs" "$REPO/.pi/agent" --check >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+	node "$REPO/.config/pi/context-index.mjs" "$REPO/.config/pi" --check >"$T/out" 2>&1 || fail "$(cat "$T/out")"
 	node "$REPO/.local/share/vertrice/tests/pi-work.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
 }
 
@@ -26,7 +26,7 @@ t_pi_subagent_renderer() {
 	node "$REPO/.local/share/vertrice/tests/pi-render.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
 }
 
-t_pi_workflow_cost() {
-	command -v node >/dev/null 2>&1 || skip 'Node unavailable for workflow cost'
-	node "$REPO/.local/share/vertrice/tests/pi-workflow-cost.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+t_pi_footer() {
+	command -v node >/dev/null 2>&1 || skip 'Node unavailable for the footer'
+	node "$REPO/.local/share/vertrice/tests/pi-footer.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
 }

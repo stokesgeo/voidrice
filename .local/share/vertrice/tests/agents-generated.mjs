@@ -11,7 +11,7 @@ for (const [from, to] of [
   ['adapters/pi/shared-instructions.mjs', 'extensions/shared-instructions.mjs'],
 ]) {
   const source = path.join(root, '.local/share/vertrice-agents', from);
-  const target = path.join(root, '.pi/agent', to);
+  const target = path.join(root, '.config/pi', to);
   if (process.argv[3] === '--write') fs.copyFileSync(source, target);
   assert.deepEqual(fs.readFileSync(target), fs.readFileSync(source), `${to} differs from its source: run with --write`);
 }

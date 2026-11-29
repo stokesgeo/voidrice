@@ -121,7 +121,7 @@ The current public workflow favors scoped changes and actual-entrypoint checks.
 Review should challenge the approach as well as the patch.
 Review counts and temporary trial conventions are working methods, not owner values.
 They should change when concrete evidence shows wasted effort or missed faults.
-Public reference: `.config/crush/skills/coding-workflow/SKILL.md`.
+Public reference: `.agents/skills/coding-workflow/SKILL.md`.
 
 ## Delivery and qualification boundaries
 

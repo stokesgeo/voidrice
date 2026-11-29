@@ -1,5 +1,5 @@
-# ~/.pi/agent also holds your sign-in, settings and sessions: the home
-# repository takes only these files, so nothing private can be committed.
+# ~/.config/pi also holds your sign-in and settings: the home repository
+# takes only these files, so nothing private can be committed.
 *
 !.gitignore
 !AGENTS.md
@@ -40,25 +40,12 @@
 !extensions/subagent/index.ts
 !extensions/terminal-ui.ts
 !extensions/work.ts
-!extensions/workflow-cost.ts
+!extensions/footer.ts
 !ipe-client.mjs
 !native-context.md
 !prompts/
 !prompts/handoff.md
 !prompts/review.md
-!skills/
-!skills/coding-workflow/
-!skills/coding-workflow/SKILL.md
-!skills/maintain/
-!skills/maintain/SKILL.md
-!skills/research/
-!skills/research/SKILL.md
-!skills/self-maintain/
-!skills/self-maintain/SKILL.md
-!skills/web-video/
-!skills/web-video/SKILL.md
-!skills/writing-companion/
-!skills/writing-companion/SKILL.md
 !themes/
 !themes/vertrice-day.json
 !themes/vertrice-night.json

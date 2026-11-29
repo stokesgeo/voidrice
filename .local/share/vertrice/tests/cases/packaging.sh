@@ -11,7 +11,7 @@ t_packaging_user_guidance() {
 
 t_packaging_pi_context() {
 	if grep -REn 'QEMU|rehearsal VM|arm64 VM|fixture reader|Experimental C|/Users/[^/]+/|\.agents/corp-search/' \
-	    "$REPO/.pi/agent/AGENTS.md" "$REPO/.pi/agent/context" "$REPO/.pi/agent/skills"; then
+	    "$REPO/.config/pi/AGENTS.md" "$REPO/.config/pi/context" "$REPO/.agents/skills"; then
 		fail 'development context in installed Pi instructions'
 	fi
 }

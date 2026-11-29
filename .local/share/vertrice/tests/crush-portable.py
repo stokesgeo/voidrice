@@ -147,7 +147,7 @@ def main():
     binary = str(binary)
     os.umask(0o077)
     guide = (SOURCE / '.config/crush/CRUSH.md').read_text()
-    skill = (SOURCE / '.config/crush/skills/coding-workflow/SKILL.md').read_text()
+    skill = (SOURCE / '.agents/skills/coding-workflow/SKILL.md').read_text()
     config = (SOURCE / '.config/crush/crushrc').read_text()
     require(len(guide.splitlines()) < 25 and 'OpenBSD' in guide, 'guide shape')
     require(len(skill.splitlines()) < 35 and 'user-invocable: true' in skill, 'skill shape')

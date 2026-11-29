@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { stripTypeScriptTypes } from 'node:module';
 import { compileFunction } from 'node:vm';
 import { spawnSync } from 'node:child_process';
-const root = process.argv[2], agent = path.join(root, '.pi/agent');
+const root = process.argv[2], agent = path.join(root, '.config/pi');
 const { WorkStore, ContextPack, parse, serialize, digest, directory } = await import(pathToFileURL(path.join(agent, 'work-store.mjs')));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pi-work-test-')));
 let checks = 0;
@@ -72,7 +72,7 @@ try {
   rejects(() => parse(serialize(row.task).replace('schema: 1', 'schema: 2')), /schema/);
   rejects(() => store.create({ ...input, notes: 'x'.repeat(64001) }, 'parent'), /Invalid notes/);
   const pack = new ContextPack(agent);
-  check(() => assert.equal(pack.files.length, 22));
+  check(() => assert.equal(pack.files.length, 16));
   for (const entry of pack.files) check(() => assert.equal(digest(pack.read(entry.path).text), entry.sha256));
   check(() => assert(pack.search('revision').some(hit => hit.path === 'context/tasks.md')));
   check(() => assert.equal(pack.search('zzzz-no-such-word').length, 0));
@@ -95,10 +95,10 @@ try {
   const changed = new ContextPack(clone); fs.appendFileSync(path.join(clone, 'context/usage.md'), '\nchanged\n');
   rejects(() => changed.read('context/usage.md'), /changed since/);
   rejects(() => changed.search('setup'), /changed since/);
-  for (const name of ['.pi/agent/auth.json', '.pi/agent/context/private-extra.md', '.local/share/vertrice-work/tasks/runtime.md']) {
+  for (const name of ['.config/pi/auth.json', '.config/pi/context/private-extra.md', '.local/share/vertrice-work/tasks/runtime.md']) {
     check(() => assert.equal(spawnSync('git', ['-C', root, 'check-ignore', '--no-index', '-q', name]).status, 0, name + ' must not enter dotfiles'));
   }
-  for (const name of ['.pi/agent/work-store.mjs', '.pi/agent/extensions/work.ts', '.pi/agent/context/manifest.json']) {
+  for (const name of ['.config/pi/work-store.mjs', '.config/pi/extensions/work.ts', '.config/pi/context/manifest.json']) {
     check(() => assert.equal(spawnSync('git', ['-C', root, 'check-ignore', '--no-index', '-q', name]).status, 1, name + ' must ship'));
   }
 

@@ -49,7 +49,7 @@ tested; repeat physical checks on each machine rather than assuming parity.
 Once both supported applications are installed, start each from the intended
 working directory. Choose a provider/model and complete sign-in locally in the
 application. Never copy another account's credentials or sign-in state from
-source or transfer media. Pi keeps its sign-in in `~/.pi/agent/auth.json`.
+source or transfer media. Pi keeps its sign-in in `~/.config/pi/auth.json`.
 
 Try a harmless synthetic request, inspect the selected provider/model, and
 resume a disposable session. Check questions, cancellations and native

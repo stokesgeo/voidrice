@@ -1,5 +1,5 @@
 # Pi: the launcher, setup (stub npm), the theme, the shell tools, and the
-# installed stock Pi with ~/.pi/agent's extensions.
+# installed stock Pi with ~/.config/pi's extensions.
 
 pi_app() {
 	app=$HOME/.local/share/vertrice-pi
@@ -27,19 +27,20 @@ t_pi_setup() {
 }
 
 # The installed stock Pi answers a loopback provider with this tree's
-# ~/.pi/agent (its extensions, skills, settings) in place.
+# ~/.config/pi (extensions, settings) and ~/.agents/skills in place.
 t_pi_real() {
 	[ -n "$VT_REAL_PI" ] || skip 'no Pi installed by vertrice-pi-setup'
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
-	mkdir -p "$HOME/.pi"
-	cp -R "$REPO/.pi/agent" "$HOME/.pi/agent"
-	cp "$REPO/.local/share/openbsd/pi/settings.json" "$HOME/.pi/agent/settings.json"
+	mkdir -p "$HOME/.config" "$HOME/.agents"
+	cp -R "$REPO/.config/pi" "$HOME/.config/pi"
+	cp -R "$REPO/.agents/skills" "$HOME/.agents/skills"
+	cp "$REPO/.local/share/openbsd/pi/settings.json" "$HOME/.config/pi/settings.json"
 	python3 "$REPO/.local/share/openbsd/pi/check.py" "$VT_REAL_PI" || fail 'Pi with the extensions'
 }
 
 t_pi_terminal_theme_uses_live_palette() {
 	command -v node >/dev/null 2>&1 || skip 'Node unavailable for theme check'
-	node - "$REPO/.pi/agent/themes/vertrice.json" <<'JS'
+	node - "$REPO/.config/pi/themes/vertrice.json" <<'JS'
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const theme = JSON.parse(fs.readFileSync(process.argv[2]));

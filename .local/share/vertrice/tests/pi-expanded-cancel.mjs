@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { compileFunction } from "node:vm";
 
-const code = stripTypeScriptTypes(readFileSync(process.argv[2] + "/.pi/agent/extensions/subagent/child-policy.ts", "utf8"))
+const code = stripTypeScriptTypes(readFileSync(process.argv[2] + "/.config/pi/extensions/subagent/child-policy.ts", "utf8"))
 	.replace(/^import .*;\n/gm, "").replaceAll("export function", "function");
 const supervise = compileFunction(code + "\nreturn superviseCancellation;", ["setTimeout", "clearTimeout"])(setTimeout, clearTimeout);
 for (const ignoreTerm of [false, true]) {

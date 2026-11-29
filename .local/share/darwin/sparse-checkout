@@ -12,6 +12,7 @@
 # sndio output. theme reads the palettes in x11/themes.
 /.config/
 !/.config/cwm/
+!/.config/pi/
 !/.config/dunst/
 !/.config/fontconfig/
 !/.config/mimeapps.list

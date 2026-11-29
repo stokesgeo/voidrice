@@ -23,30 +23,6 @@
       "sha256": "c1476eacea389a9548d49dadca8671176cfc9e98c63238c31530036a943bc1b8"
     },
     {
-      "path": "skills/coding-workflow/SKILL.md",
-      "sha256": "eb81fb009e92c2f34414fcb2c4778eecf2a43cf3ef63c6e31e89dac822357915"
-    },
-    {
-      "path": "skills/maintain/SKILL.md",
-      "sha256": "3d5535dbbdda0d6ff8b3747a3b65956abb8c8a95d50eb9a66bc8effaaf9a3eaf"
-    },
-    {
-      "path": "skills/research/SKILL.md",
-      "sha256": "43bd1d59422dd764addf0b1a7f10f0f099c61baa7201ca936ae8827418b93a0d"
-    },
-    {
-      "path": "skills/web-video/SKILL.md",
-      "sha256": "bbd10b4d164139dc77f0dbbcdd26ee42e9b43e9092057894b903c1de5459bf02"
-    },
-    {
-      "path": "skills/writing-companion/SKILL.md",
-      "sha256": "d02d60f977fe01c7aee976a7d96a81e401c33c1b910132f7116f029653c68f43"
-    },
-    {
-      "path": "skills/self-maintain/SKILL.md",
-      "sha256": "6303382004193e0cab91f077cab03dfa6f38d265f834bfc41c9d084a37a0a214"
-    },
-    {
       "path": "prompts/review.md",
       "sha256": "81602f9d90c38eba30503e69c3e31ee41bd59487b04aee95ac16d6d699917d39"
     },

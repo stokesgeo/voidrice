@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { compileFunction } from 'node:vm';
-import { summaryInput, cleanSummary, operationLabel } from '../../../../.pi/agent/action-summary.mjs';
-const source = stripTypeScriptTypes(readFileSync(process.argv[2] + '/.pi/agent/extensions/conversation-ui.ts', 'utf8'))
+import { summaryInput, cleanSummary, operationLabel } from '../../../../.config/pi/action-summary.mjs';
+const source = stripTypeScriptTypes(readFileSync(process.argv[2] + '/.config/pi/extensions/conversation-ui.ts', 'utf8'))
   .replace(/^import .*;\n/gm, '').replace('export default function', 'function extension');
 class Text { constructor(text) { this.text = text; } }
 class Container {}

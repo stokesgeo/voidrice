@@ -55,8 +55,8 @@ def main():
                 repr(sorted(selected[machine] & selected['repo'])))
     require(not any(path.startswith(('.local/share/openbsd/', '.local/bin/openbsd/'))
                     for path in selected['mac']), 'Mac installs OpenBSD assets')
-    # Pi loads ~/.pi/agent as a whole: the OpenBSD home takes all of it.
-    pi = {path for path in paths if path.startswith('.pi/agent/')}
+    # Pi loads ~/.config/pi as a whole: the OpenBSD home takes all of it.
+    pi = {path for path in paths if path.startswith(('.config/pi/', '.agents/skills/'))}
     require(pi and pi <= selected['openbsd'], 'Pi resources not installed: ' + repr(sorted(pi - selected['openbsd'])))
     for path in paths:
         if path.startswith(('.local/share/openbsd/crush/', '.local/share/openbsd/pi/')):
