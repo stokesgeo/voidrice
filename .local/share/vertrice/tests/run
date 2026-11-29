@@ -100,8 +100,17 @@ VT_REAL_PS=$(command -v ps) VT_REAL_SLEEP=$(command -v sleep)
 VT_REAL_RM=$(command -v rm) VT_REAL_DATE=$(command -v date)
 VT_REAL_PGREP=$(command -v pgrep) VT_REAL_BASENAME=$(command -v basename)
 VT_REAL_NVIM=$(command -v nvim) VT_REAL_NODE=$(command -v node)
+# Crush for the native cases: the system one, else the generation that
+# vertrice-crush-setup selected, asked of the real HOME before cases get theirs.
+VT_REAL_CRUSH=
+if [ -x /usr/local/bin/crush ]; then
+	VT_REAL_CRUSH=/usr/local/bin/crush
+elif [ -x "$HOME/.local/bin/openbsd/crush" ]; then
+	VT_REAL_CRUSH=$("$HOME/.local/bin/openbsd/crush" --print-executable 2>/dev/null) || VT_REAL_CRUSH=
+	case $VT_REAL_CRUSH in /*) [ -x "$VT_REAL_CRUSH" ] || VT_REAL_CRUSH= ;; *) VT_REAL_CRUSH= ;; esac
+fi
 export VT_REAL_PS VT_REAL_SLEEP VT_REAL_RM VT_REAL_DATE VT_REAL_PGREP \
-	VT_REAL_BASENAME VT_REAL_NVIM VT_REAL_NODE
+	VT_REAL_BASENAME VT_REAL_NVIM VT_REAL_NODE VT_REAL_CRUSH
 
 # The shell and awk the scripts expect. On OpenBSD they are base. Elsewhere,
 # oksh named "sh" runs in sh mode, as OpenBSD's /bin/sh does.

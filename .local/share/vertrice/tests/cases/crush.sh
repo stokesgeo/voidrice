@@ -10,19 +10,19 @@ t_crush_launcher() {
 
 t_crush_context_and_tools() {
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
-	[ -x /usr/local/bin/crush ] || skip 'no Crush at /usr/local/bin/crush'
+	[ -n "$VT_REAL_CRUSH" ] || skip 'no Crush (system or packaged)'
 	python3 "$REPO/.local/share/vertrice/crush/test-fixture.py" "$T/evidence" || fail 'Crush context and tool checks'
 }
 
 t_crush_permissions_normal() {
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
-	[ -x /usr/local/bin/crush ] || skip 'no Crush at /usr/local/bin/crush'
+	[ -n "$VT_REAL_CRUSH" ] || skip 'no Crush (system or packaged)'
 	python3 "$REPO/.local/share/vertrice/crush/test-permissions.py" "$T/evidence" normal || fail 'Crush normal permission checks'
 }
 
 t_crush_permissions_attended() {
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
-	[ -x /usr/local/bin/crush ] || skip 'no Crush at /usr/local/bin/crush'
+	[ -n "$VT_REAL_CRUSH" ] || skip 'no Crush (system or packaged)'
 	python3 "$REPO/.local/share/vertrice/crush/test-permissions.py" "$T/evidence" attended || fail 'Crush attended permission checks'
 }
 
@@ -33,7 +33,7 @@ t_crush_worker_runtime() {
 
 t_crush_worker_lsp() {
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
-	[ -x /usr/local/bin/crush ] || skip 'no Crush at /usr/local/bin/crush'
+	[ -n "$VT_REAL_CRUSH" ] || skip 'no Crush (system or packaged)'
 	python3 "$REPO/.local/share/vertrice/crush/test-worker-lsp.py" "$T/evidence" || fail 'Crush worker LSP checks'
 }
 

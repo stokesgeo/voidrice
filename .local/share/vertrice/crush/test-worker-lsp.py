@@ -13,6 +13,9 @@ import sys
 import threading
 
 
+# The runner's VT_REAL_CRUSH: the system Crush or the packaged generation.
+CRUSH = os.environ.get('VT_REAL_CRUSH') or '/usr/local/bin/crush'
+
 def fake_lsp():
     executable = Path(sys.argv[0]).resolve()
     log = executable.parents[3] / 'lsp.jsonl'
@@ -79,6 +82,10 @@ def main():
     assert not list((profile / 'data/crush').iterdir())
     launcher = binary / 'vertrice-crush'
     shutil.copy2(candidate / '.local/bin/vertrice-crush', launcher)
+    # The default "system" runtime, pointed at the runner's Crush (system or packaged).
+    text = launcher.read_text()
+    assert text.count('system) executable=/usr/local/bin/crush ;;') == 1
+    launcher.write_text(text.replace('system) executable=/usr/local/bin/crush ;;', 'system) executable=' + CRUSH + ' ;;'))
     fake = binary / 'shell-lsp-oksh'
     shutil.copyfile(source, fake)
     fake.chmod(0o700)
@@ -157,8 +164,8 @@ def main():
     env = {'HOME': str(home), 'PATH': '/usr/local/bin:/usr/bin:/bin',
            'TERM': 'xterm-256color', 'VERTRICE_CRUSH_PROFILE': str(profile)}
     command = [str(launcher), 'unattended', str(work), 'lsp-fixture', '-']
-    manifest = {'command': command, 'environment': env, 'installed_binary': '/usr/local/bin/crush',
-                'installed_binary_sha256': hashlib.sha256(Path('/usr/local/bin/crush').read_bytes()).hexdigest(),
+    manifest = {'command': command, 'environment': env, 'installed_binary': CRUSH,
+                'installed_binary_sha256': hashlib.sha256(Path(CRUSH).read_bytes()).hexdigest(),
                 'launcher_sha256': hashlib.sha256(launcher.read_bytes()).hexdigest(),
                 'source_launcher': str(candidate / '.local/bin/vertrice-crush'),
                 'profile_initially_empty': True, 'auto_lsp': False,
@@ -193,7 +200,7 @@ def main():
     assert starts[0]['HOME'] == str(profile / 'home')
     assert starts[0]['shell_lsp'] == str(fake)
     assert starts[0]['client_server'] == 'false'
-    assert '/usr/local/bin/crush' in starts[0]['parent'], starts[0]
+    assert CRUSH in starts[0]['parent'], starts[0]
     methods = [e['request'].get('method') for e in events if e['event'] == 'request']
     assert 'initialize' in methods and 'textDocument/documentSymbol' in methods, methods
     primary = [r for r in records if r['model'] == 'fixture-main']

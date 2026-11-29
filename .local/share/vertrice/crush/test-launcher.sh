@@ -7,7 +7,16 @@ base=$1
 case $base in /*) ;; *) exit 2 ;; esac
 mkdir "$base"
 assets=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
-launcher=$assets/../../../../.local/bin/vertrice-crush
+source=$assets/../../../../.local/bin/vertrice-crush
+# The default "system" runtime is /usr/local/bin/crush, which an OpenBSD install
+# need not have (vertrice-crush-setup makes the packaged one). These checks must
+# fail before any runtime starts, so point "system" at a fake that records a run.
+launcher=$base/vertrice-crush
+sed "s|^system) executable=/usr/local/bin/crush ;;|system) executable=$base/fake-crush ;;|" "$source" > "$launcher"
+grep -q "^system) executable=$base/fake-crush ;;" "$launcher"
+chmod 700 "$launcher"
+printf '#!/bin/sh\n: > "%s"\nexit 97\n' "$base/crush-ran" > "$base/fake-crush"
+chmod 700 "$base/fake-crush"
 # No saved profile or authentication is read, even for setup checks.
 HOME=$base/home
 export HOME
@@ -74,9 +83,10 @@ expect_failure "$launcher" unattended "$base/work" "$name" - --resume
 grep -q 'job already active' "$base/stderr"
 rmdir "$state/lock"
 [ ! -e "$state/data/crush.db" ]
-python3 "$assets/test-cancellation.py" "$base/cancellation" "$launcher"
+[ ! -e "$base/crush-ran" ]
+python3 "$assets/test-cancellation.py" "$base/cancellation" "$source"
 # Disposable fixed-path substitutions only: never launch an owner xterm/Crush.
-python3 - "$base/terminal" "$launcher" <<'PY'
+python3 - "$base/terminal" "$source" <<'PY'
 import json
 import os
 from pathlib import Path

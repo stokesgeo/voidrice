@@ -36,6 +36,9 @@ records = []
 steps = 0
 sequence = []
 
+# The runner's VT_REAL_CRUSH: the system Crush or the packaged generation.
+CRUSH = os.environ.get('VT_REAL_CRUSH') or '/usr/local/bin/crush'
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args): pass
     def do_GET(self): self.send_error(403)
@@ -81,6 +84,10 @@ for case in cases:
         d.mkdir(parents=True, exist_ok=True)
     staged_launcher = home / '.local/bin/vertrice-crush'
     shutil.copy2(launcher, staged_launcher)
+    # The default "system" runtime, pointed at the runner's Crush (system or packaged).
+    text = staged_launcher.read_text()
+    assert text.count('system) executable=/usr/local/bin/crush ;;') == 1
+    staged_launcher.write_text(text.replace('system) executable=/usr/local/bin/crush ;;', 'system) executable=' + CRUSH + ' ;;'))
     process_home = home if case == 'normal' else profile / 'home'
     target_directory = tempfile.TemporaryDirectory(prefix='crush-permission-targets-', dir='/tmp')
     outside = Path(target_directory.name) / 'outside'
@@ -115,7 +122,7 @@ for case in cases:
         cmd = [str(staged_launcher), 'attended', str(work), 'probe']
     else:
         (work / 'crush.json').write_text(json.dumps(cfg))
-        cmd = ['/usr/local/bin/crush', '--cwd', str(work), '--data-dir', str(work / 'data')]
+        cmd = [CRUSH, '--cwd', str(work), '--data-dir', str(work / 'data')]
     assert '--yolo' not in cmd and 'run' not in cmd
     env = {'HOME': str(home), 'VERTRICE_CRUSH_PROFILE': str(profile),
            'PATH': '/usr/local/bin:/usr/bin:/bin', 'TERM': 'xterm-256color', 'LANG': 'C.UTF-8',

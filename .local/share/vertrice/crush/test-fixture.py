@@ -22,6 +22,9 @@ case = ''
 steps = 0
 
 
+# The runner's VT_REAL_CRUSH: the system Crush or the packaged generation.
+CRUSH = os.environ.get('VT_REAL_CRUSH') or '/usr/local/bin/crush'
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -130,7 +133,7 @@ for case in ['unattended', 'attended', 'research']:
            'CRUSH_DISABLE_METRICS': 'true', 'CRUSH_DISABLE_PROVIDER_AUTO_UPDATE': 'true',
            'HTTP_PROXY': f'http://127.0.0.1:{port}', 'HTTPS_PROXY': f'http://127.0.0.1:{port}',
            'NO_PROXY': '127.0.0.1,localhost'}
-    command = ['/usr/local/bin/crush', '--cwd', str(work), '--data-dir', str(base / 'project-data'),
+    command = [CRUSH, '--cwd', str(work), '--data-dir', str(base / 'project-data'),
                'run', '--quiet']
     p = subprocess.Popen(command, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE, start_new_session=True)
