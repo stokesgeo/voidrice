@@ -1,11 +1,9 @@
 #!/bin/sh
 
-# hotplug-watch: notify when /etc/hotplug/attach writes a new disk's name.
+# hotplug-watch: run usb-handler whenever hotplugd rewrites the disk name.
+# entr uses kqueue, so the event arrives as it happens; -p postpones the
+# first run, so a disk already present at login is not mounted.
 
-# vertrice-install makes the file, and it survives a reboot, so it is there
-# at login. entr(1) -p waits for a change before it runs: no notice for the
-# disk it named before.
-
-exec entr -np sh -c 'notify-send "💾 $(cat /var/db/hotplug-disk) attached" "Super+F9 to mount it."' <<EOF
+exec entr -anp "${USB_HANDLER:-$HOME/.local/bin/usb-handler}" <<EOF
 /var/db/hotplug-disk
 EOF

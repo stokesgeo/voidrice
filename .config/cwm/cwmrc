@@ -111,7 +111,7 @@ bind-key 4S-Return	"scratch term"
 bind-key 4-apostrophe	"scratch calc"
 bind-key 4-space	appsearch		# search apps and system actions
 bind-key 4-d		menu-exec
-bind-key 4-a		"sh -c 'exec $TERMINAL -e pi'"
+bind-key 4-a		pi-term			# Pi in a terminal; no middle-button paste into it
 bind-key 4S-d		"sh -c 'ifinstalled pass && exec passmenu'"
 bind-key 4-w		"sh -c 'exec $BROWSER'"
 bind-key 4S-w		dmenuwifi	# join a wireless network (dwm's Shift+w)

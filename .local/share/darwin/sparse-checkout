@@ -42,8 +42,10 @@
 !/.local/bin/dmenurecord
 !/.local/bin/dmenuwifi
 !/.local/bin/hotplug-watch
+!/.local/bin/usb-handler
 !/.local/bin/mounter
 !/.local/bin/nightlight
+!/.local/bin/pi-term
 !/.local/bin/rectoggle
 !/.local/bin/remaps
 !/.local/bin/unmounter

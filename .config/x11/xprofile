@@ -45,7 +45,7 @@ done >/dev/null 2>&1
 remaps &			# once: OpenBSD has no udev to redo it on a new keyboard
 xset dpms 2100 2100 2100
 pgrep -x xidle >/dev/null || xidle -no -timeout 1800 -program "/usr/X11R6/bin/xlock -lockdelay 0" &	# lock at 30m; suspend signal locks without grace
-hotplug-watch & hotplugpid=$!	# a notice when a USB drive is attached
+hotplug-watch & hotplugpid=$!	# mount known USB disks, note unknown ones
 # Backup reminder: dump(8) -w lists file systems due for a dump.
 dump -w 2>/dev/null | grep -q /home && notify-send "💾 Backup due." "Mount the backup disk (Super+F9), then bk incr." &
 rm -f "${XDG_CACHE_HOME:-$HOME/.cache}/nightlight"	# the screen starts neutral
