@@ -32,7 +32,8 @@ try "acpithinkpad attached (Fn keys)" eval 'dmesg | grep -q "^acpithinkpad0 at"'
 
 print "== what vertrice-install set up"
 try "sndiod, apmd, obsdfreqd, hotplugd running" eval 'for d in sndiod apmd obsdfreqd hotplugd; do pgrep -x $d || exit 1; done'
-try "apmd has -z and no -A/-L/-H (obsdfreqd owns the speed)" eval 'pgrep -lf "apmd.* -z" && ! pgrep -lf "apmd.* -[ALH]"'
+apmd=$(ps -o args= -p "$(pgrep -x apmd)" 2>/dev/null)
+try "apmd runs -L -z (manual speed, for obsdfreqd)" eval 'case " $apmd " in *" -A "*|*" -H "*) false ;; *" -L "*) case " $apmd " in *" -z "*) ;; *) false ;; esac ;; *) false ;; esac'
 try "you are in wheel (doas, zzz)" eval 'id -Gn | grep -qw wheel'
 try "doas.conf parses" doas -C /etc/doas.conf
 try "/etc/apm/suspend locks X" grep -q 'pkill -USR1 -x xidle' /etc/apm/suspend
