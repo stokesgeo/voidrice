@@ -10,7 +10,9 @@ const implementation = fs.readFileSync(__filename);
 const registry = 'https://registry.npmjs.org';
 // Qualification of the installed OpenBSD linked-module layout and implementation,
 // including ALL reachable runtime files and links, not just a claimed version.
-// docs/man are nonruntime. Changes require review/requalification, not fallback.
+// docs/man are nonruntime. Changes require review/requalification, not fallback;
+// on OpenBSD, a rebuild of the reviewed versions passes if it is exactly the
+// signed node package's files (packaged() below).
 // One entry per reviewed build: OpenBSD rebuilds the node package between
 // snapshots, so the same versions can ship with different runtime files.
 const qualification = Object.freeze([
@@ -24,13 +26,13 @@ const qualification = Object.freeze([
 function deny(detail) { throw Object.assign(Error('npm admission: ' + detail), { code: 'ENPMADMISSION' }); }
 function json(file) { return JSON.parse(fs.readFileSync(file, 'utf8')); }
 function distribution(root) {
-  const anchor = path.dirname(root), seen = new Set(), entries = new Map(), files = new Set();
+  const anchor = path.dirname(root), seen = new Set(), entries = new Map(), links = new Map(), files = new Set();
   function walk(file) {
     const rel = path.relative(anchor, file), st = fs.lstatSync(file);
     if (st.isSymbolicLink()) {
       const real = fs.realpathSync(file);
       if (!real.startsWith(anchor + path.sep)) deny('npm module link leaves installation');
-      entries.set(rel, 'link:' + path.relative(anchor, real));
+      entries.set(rel, 'link:' + path.relative(anchor, real)); links.set(rel, fs.readlinkSync(file));
       walk(real);
     } else if (st.isDirectory()) {
       if (seen.has(file)) return;
@@ -46,7 +48,35 @@ function distribution(root) {
   const hash = createHash('sha256');
   for (const [name, value] of [...entries].sort((a, b) => a[0] < b[0] ? -1 : 1))
     hash.update(name + '\0' + value + '\n');
-  return { sha256: hash.digest('hex'), entries: entries.size, files };
+  return { sha256: hash.digest('hex'), entries: entries.size, files, map: entries, links };
+}
+// OpenBSD rebuilds the node package between snapshots under the same name, so
+// a reviewed digest goes stale. Accept instead exactly what the installed,
+// signed node package put there: every file and link of the npm closure must
+// match its packing list (pkg_add checked the signify signature on install).
+function packaged(anchor, tree, db = '/var/db/pkg') {
+  let names;
+  try { names = fs.readdirSync(db).filter(n => /^node-[0-9]/.test(n)); } catch { deny('no package database'); }
+  if (names.length !== 1) deny('expected exactly one installed node package');
+  const sums = new Map(), targets = new Map();
+  let cwd = '/', last = null, signed = false;
+  for (const line of fs.readFileSync(path.join(db, names[0], '+CONTENTS'), 'utf8').split('\n')) {
+    const item = /^@(?:bin|man|lib|shell|so|static-lib|info|file) (.+)$/.exec(line);
+    if (line.startsWith('@cwd ')) cwd = line.slice(5);
+    else if (line.startsWith('@digital-signature ')) signed = true;
+    else if (line.startsWith('@sha ') && last) sums.set(last, Buffer.from(line.slice(5), 'base64').toString('hex'));
+    else if (line.startsWith('@symlink ') && last) targets.set(last, line.slice(9));
+    else if (item) last = path.join(cwd, item[1]);
+    else if (line && !line.startsWith('@')) last = path.join(cwd, line);
+    else if (!/^@(size|ts) /.test(line)) last = null;
+  }
+  if (!signed) deny('node package is not signed');
+  for (const [rel, value] of tree.map) {
+    const file = path.join(anchor, rel);
+    if (value.startsWith('link:') ? targets.get(file) !== tree.links.get(rel) : sums.get(file) !== value)
+      deny('npm differs from the signed node package: ' + rel);
+  }
+  return names[0];
 }
 function qualify(npm) {
   const builds = qualification.filter(q => q.node === process.version);
@@ -57,7 +87,8 @@ function qualify(npm) {
   if (cli !== path.join(root, 'bin/npm-cli.js') || !builds.some(q => q.npm === json(path.join(root, 'package.json')).version))
     deny('npm CLI/layout/version needs requalification');
   const tree = distribution(root);
-  if (!builds.some(q => q.sha256 === tree.sha256 && q.entries === tree.entries))
+  if (!builds.some(q => q.sha256 === tree.sha256 && q.entries === tree.entries) &&
+      !(process.platform === 'openbsd' && packaged(path.dirname(root), tree)))
     deny('npm implementation/layout changed; requalification required');
   for (const file of tree.files) if (require.cache[file]) deny('npm loaded before admission binding');
   const from = file => createRequire(path.join(root, file));
@@ -244,7 +275,7 @@ function invocation(file, npm, phase, dir, input = '') {
   return { command: process.execPath, args: [file, npm, phase, dir, input] };
 }
 module.exports = { identity: () => digest(implementation), snapshot, invocation,
-  qualification, qualify, distribution, publicURL, registrySpec, declarations, project, guardedFetch, bind, cliArgs };
+  qualification, qualify, distribution, packaged, publicURL, registrySpec, declarations, project, guardedFetch, bind, cliArgs };
 if (require.main === module) {
   try { main(process.argv.slice(2)); }
   catch (e) { console.error(e.code === 'ENPMADMISSION' ? e.message : 'npm admission: unrecognized installation or project input; blocked'); process.exitCode = 1; }

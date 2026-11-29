@@ -125,3 +125,35 @@ test('inventory binds bytes, modes, and links and refuses escaping links', () =>
   fs.symlinkSync('/etc/passwd', path.join(root, 'escape'));
   assert.throws(() => inventory(root), /leaves project/);
 });
+test('npm admission accepts exactly the signed node package and refuses drift', async () => {
+  const { default: admission } = await import('../../npm-admission.cjs');
+  const crypto = await import('node:crypto');
+  const base = fs.mkdtempSync(path.join(scratch, 'pkg-')), local = path.join(base, 'usr/local');
+  const mods = path.join(local, 'lib/node_modules'), npm = path.join(mods, 'npm'), db = path.join(base, 'db');
+  fs.mkdirSync(path.join(npm, 'bin'), { recursive: true }); fs.mkdirSync(path.join(mods, 'abbrev'));
+  fs.mkdirSync(path.join(npm, 'node_modules')); fs.mkdirSync(path.join(npm, 'man'));
+  const files = { 'npm/package.json': '{"version":"11.19.1"}', 'npm/bin/npm-cli.js': '// cli', 'abbrev/index.js': 'module.exports=1' };
+  for (const [f, s] of Object.entries(files)) fs.writeFileSync(path.join(mods, f), s);
+  fs.writeFileSync(path.join(npm, 'man/npm.1'), 'not runtime');
+  fs.symlinkSync('../../abbrev', path.join(npm, 'node_modules/abbrev'));
+  const sha = s => crypto.createHash('sha256').update(s).digest('base64');
+  const contents = (extra = '') => ['@name node-24.22.3p0v0', '@signer openbsd-80-pkg', extra,
+    '@cwd ' + local, ...Object.entries(files).flatMap(([f, s]) => ['lib/node_modules/' + f, '@sha ' + sha(s), '@size 1', '@ts 1']),
+    'lib/node_modules/npm/node_modules/abbrev', '@symlink ../../abbrev', ''].join('\n');
+  const install = extra => { fs.rmSync(db, { recursive: true, force: true }); fs.mkdirSync(path.join(db, 'node-24.22.3p0v0'), { recursive: true });
+    fs.writeFileSync(path.join(db, 'node-24.22.3p0v0/+CONTENTS'), contents(extra)); };
+  const check = () => admission.packaged(mods, admission.distribution(npm), db);
+  install('@digital-signature signify2:2026-11-28T20:50:20Z:external');
+  assert.equal(check(), 'node-24.22.3p0v0');
+  install('');
+  assert.throws(check, /not signed/);
+  install('@digital-signature signify2:2026-11-28T20:50:20Z:external');
+  fs.writeFileSync(path.join(mods, 'abbrev/index.js'), 'module.exports=2');
+  assert.throws(check, /differs from the signed node package: abbrev\/index.js/);
+  fs.writeFileSync(path.join(mods, 'abbrev/index.js'), files['abbrev/index.js']);
+  fs.writeFileSync(path.join(npm, 'extra.js'), 'unexpected');
+  assert.throws(check, /differs from the signed node package: npm\/extra.js/);
+  fs.rmSync(path.join(npm, 'extra.js'));
+  fs.rmSync(path.join(npm, 'node_modules/abbrev')); fs.symlinkSync('../../abbrev/', path.join(npm, 'node_modules/abbrev'));
+  assert.throws(check, /differs from the signed node package: npm\/node_modules\/abbrev/);
+});
