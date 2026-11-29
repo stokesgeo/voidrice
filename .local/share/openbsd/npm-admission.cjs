@@ -11,8 +11,16 @@ const registry = 'https://registry.npmjs.org';
 // Qualification of the installed OpenBSD linked-module layout and implementation,
 // including ALL reachable runtime files and links, not just a claimed version.
 // docs/man are nonruntime. Changes require review/requalification, not fallback.
-const qualification = Object.freeze({ node: 'v24.22.3', npm: '11.19.1', entries: 1849,
-  sha256: '61bbff7bd8a4ede4e0c56d81720362651f5adbf8cee94ed9cb11fce519694ee5' });
+// One entry per reviewed build: OpenBSD rebuilds the node package between
+// snapshots, so the same versions can ship with different runtime files.
+const qualification = Object.freeze([
+  Object.freeze({ node: 'v24.22.3', npm: '11.19.1', entries: 1849,
+    sha256: '61bbff7bd8a4ede4e0c56d81720362651f5adbf8cee94ed9cb11fce519694ee5' }),
+  // node-24.22.3p0v0 from the -current snapshot of 2026-11-23 (amd64), reviewed
+  // on the X210AI: same versions and file count, rebuilt package.
+  Object.freeze({ node: 'v24.22.3', npm: '11.19.1', entries: 1849,
+    sha256: 'f5990b31b9e18706d0a3d02faf4d0f99fffacdda7bce26f7efc55485f115f2f5' }),
+]);
 function deny(detail) { throw Object.assign(Error('npm admission: ' + detail), { code: 'ENPMADMISSION' }); }
 function json(file) { return JSON.parse(fs.readFileSync(file, 'utf8')); }
 function distribution(root) {
@@ -41,14 +49,15 @@ function distribution(root) {
   return { sha256: hash.digest('hex'), entries: entries.size, files };
 }
 function qualify(npm) {
-  if (process.version !== qualification.node) deny('Node implementation needs requalification');
+  const builds = qualification.filter(q => q.node === process.version);
+  if (!builds.length) deny('Node implementation needs requalification');
   let cli;
   try { cli = fs.realpathSync(npm); } catch { deny('npm unavailable'); }
   const root = path.dirname(path.dirname(cli));
-  if (cli !== path.join(root, 'bin/npm-cli.js') || json(path.join(root, 'package.json')).version !== qualification.npm)
+  if (cli !== path.join(root, 'bin/npm-cli.js') || !builds.some(q => q.npm === json(path.join(root, 'package.json')).version))
     deny('npm CLI/layout/version needs requalification');
   const tree = distribution(root);
-  if (tree.sha256 !== qualification.sha256 || tree.entries !== qualification.entries)
+  if (!builds.some(q => q.sha256 === tree.sha256 && q.entries === tree.entries))
     deny('npm implementation/layout changed; requalification required');
   for (const file of tree.files) if (require.cache[file]) deny('npm loaded before admission binding');
   const from = file => createRequire(path.join(root, file));

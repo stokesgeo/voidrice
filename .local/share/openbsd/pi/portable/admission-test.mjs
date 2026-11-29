@@ -20,7 +20,7 @@ try {
  run('missing admission implementation refuses',r=>delete r.admissionSha256);
  run('wrong admission implementation refuses',r=>r.admissionSha256='0'.repeat(64));
  run('missing distribution qualification refuses',r=>delete r.qualification);
- run('wrong distribution qualification refuses',r=>r.qualification.npm='0.0.0');
+ run('wrong distribution qualification refuses',r=>r.qualification[0].npm='0.0.0');
  run('unbound clean gate refuses',r=>delete r.gates);
  run('swapped clean gate digest refuses',r=>r.gates.graph.sha256=r.gates.scan.sha256);
  run('wrong gate project scope refuses',r=>r.gates.scan.project=root);
