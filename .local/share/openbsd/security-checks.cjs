@@ -366,7 +366,8 @@ function scan(paths, options = {}) {
 }
 function scanRoots(roots, options) {
   try {
-    const days = positive(options.days, 3, 30), seconds = positive(options.seconds, 1800, 3600);
+    // ClamAV's daily database can go several days between releases; 3 refused fresh installs.
+    const days = positive(options.days, 7, 30), seconds = positive(options.seconds, 1800, 3600);
     if (!roots.length) return unknown('no explicit scan paths');
     let entries = 0;
     const deadline = performance.now() + 10000;
