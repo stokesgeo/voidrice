@@ -338,15 +338,15 @@ the keyboard and TrackPoint settings again.
 .El
 .Ss Pi, Crush and live writing
 Pi and Crush are both required supported assistants.
-After system provisioning, run both first-only setup commands as the ordinary
-user:
+After system provisioning, run both setup commands as the ordinary user:
 .Bd -literal -offset indent
 $ vertrice-pi-setup
 $ vertrice-crush-setup
 .Ed
 They acquire pinned public inputs and build without root.
-Existing installations are retained, not overwritten or migrated.
-Do not substitute a stock upstream build for the supported safety behavior.
+Pi setup keeps an existing installation;
+.Ic vertrice-crush-setup
+builds a new pin when there is one and keeps the previous build.
 Provider sign-in happens locally in each application, not in agent
 conversations.
 Pi application generations and the account-local profile are separate.
@@ -356,16 +356,37 @@ object with mode 0600, not credentials; existing profiles are not overwritten.
 .Pp
 Run
 .Ic crush
-in a terminal from the intended working directory once the supported build is
-installed.
-The shipped Crush defaults allow
+in a terminal, in the project's directory (or name it with
+.Fl c Ar dir ) .
+It runs in a box made with
+.Xr unveil 2
+and
+.Xr pledge 2 ,
+which holds Crush and everything it starts: the project is writable; its
+settings
+.Pq Pa ~/.config/crush ,
+read-only, its data and cache
+.Pq Pa ~/.local/share/crush , ~/.cache/crush
+and the shared agent state
+.Pa ~/.agents ;
+the system and
+.Pa ~/.local/bin
+can be read and run.
+The rest of home is not there, and
+.Ic doas
+and
+.Ic su
+cannot run.
+The network stays open for the model provider.
+It refuses to start in home itself or a folder above it.
+The box is built from
+.Pa ~/.local/src/box
+on first use.
+The shipped defaults allow
 .Ic view , ls , glob
 and
-.Ic grep ;
-other operations retain native fresh approval prompts.
-Read grants do not authorize commands, writes or administrator work.
-Optional LSP servers and remote services are not configured automatically.
-Roles and prompts are not OS sandboxes.
+.Ic grep
+without asking; other tools ask first.
 .Pp
 Super+a opens Pi.
 From the intended work directory,

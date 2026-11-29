@@ -53,16 +53,13 @@ retains an existing installation rather than overwriting it. Its new private pro
 contains generic settings and an empty `auth.json` (`{}`, mode 0600), not copied
 credentials. Provider sign-in happens locally in the application.
 
-For first-only Crush installation, run `vertrice-crush-setup` as the ordinary
-user. It acquires pinned public source, Go and modules, then builds and installs
-under `~/.local/share/vertrice-crush/generations`. It creates `current`
-exclusively; an existing selector is retained without migration or overwrite.
-Failed work is retained for review. If cleanup fails after activation, setup
-reports installation success separately and retains the diagnostic workspace;
-do not mistake that warning for a failed activation or force a replacement.
-The `crush` launcher validates the selected private generation and refuses
-missing or invalid state, with no system-binary fallback. Native HOME/XDG configuration and local provider sign-in are unchanged;
-no root build or historical runtime is required.
+To install or update Crush, run `vertrice-crush-setup` as the ordinary user.
+It acquires the pinned public source, Go and modules, builds under
+`~/.local/share/vertrice-crush/generations` and points `current` at the new
+build, unless `current` already is that build. The previous build stays, so
+pointing `current` back at it undoes an update; older ones are removed. A failed
+build leaves `current` as it was and keeps its workspace (`setup-*`) for review.
+The `crush` launcher runs `current/crush` in its unveil(2) box (see vertrice(7)).
 
 The [Crush source-build guide](../openbsd/crush/README.md) describes acquisition
 and an alternative offline build using explicitly pre-acquired inputs. Those

@@ -41,7 +41,7 @@ Status: proposals for future review, not active assignments or approved implemen
 
 **Current boundary:** source-owned Pi and Crush preparation and optional Hermes external-runtime support have bounded qualification. Native fixtures do not imply every provider, platform or future version is supported. Optional retained OpenCode handoff is not a clean rebuild or updater.
 
-**Smallest next slices:** qualify a new Pi version against existing transforms before selection; validate actual packaged Crush workers as well as the accepted system route; complete reproducible native Python/toolchain closure where exact retained Hermes artifacts remain host-bound. Keep builds isolated, offline where promised and free of automatic startup installation.
+**Smallest next slices:** qualify a new Pi version against existing transforms before selection; complete reproducible native Python/toolchain closure where exact retained Hermes artifacts remain host-bound. Keep builds isolated, offline where promised and free of automatic startup installation.
 
 **Hermes latency:** the functional tool, restart/resume, timeout, interrupt, recovery, shutdown and database slice passed, while whole fresh-CLI timeout-flow latency exceeded its inherited 30-second fixture budget. That limitation was accepted for the base integration, not erased from test results. Cold startup and repeated verification remain performance work. Measure the full entrypoint and its phase costs on comparable workloads before changing validation lifecycle, adding cache mechanisms or claiming a speedup.
 

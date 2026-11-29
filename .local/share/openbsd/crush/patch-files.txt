@@ -71,3 +71,7 @@ third_party/vimbubble/vim.go
 third_party/vimbubble/vim_test.go
 third_party/vimbubble/visual.go
 third_party/vimbubble/visual_test.go
+internal/db/connect_ncruces.go
+internal/agent/tools/view.go
+internal/db/vfs_unveil.go
+internal/db/vfs_unveil_test.go

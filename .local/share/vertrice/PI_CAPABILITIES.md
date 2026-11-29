@@ -27,12 +27,12 @@ credentials. An existing profile requires review, not replacement.
 
 ## Crush
 
-Run `crush` from the intended working directory once the supported build is
-installed. The shipped `~/.config/crush/crushrc` selects compact UI and allows
-only `view`, `ls`, `glob` and `grep` without a new approval. Other operations
-retain native fresh approval prompts. Read grants are not permission to run
-commands, modify files or administer the machine; they are not a filesystem
-sandbox either. Do not replace this policy with blanket approvals.
+Run `crush` in the project's directory. It runs in an unveil(2) box: it can
+change the project, read its own settings, keep its data and cache, use the
+shared agent state in `~/.agents`, and read and run the system and
+`~/.local/bin`. The rest of your home is not visible and `doas` cannot run. The
+shipped `~/.config/crush/crushrc` selects compact UI and allows `view`, `ls`,
+`glob` and `grep` without asking; other tools ask first.
 
 Sign in to the chosen provider locally in each assistant. No provider account,
 credential, personal session or task history is distributed with the defaults.

@@ -1,66 +1,93 @@
-t_crush_launcher() {
-	command -v python3 >/dev/null 2>&1 || skip 'no python3'
-	mkdir -p "$HOME/.local/bin" "$HOME/.local/share/vertrice"
-	cp "$REPO/.local/bin/vertrice-crush" "$HOME/.local/bin/vertrice-crush" || fail 'copy launcher'
-	cp -R "$REPO/.local/share/vertrice/crush" "$HOME/.local/share/vertrice/crush" || fail 'copy assets'
-	"$VT_SH" -n "$REPO/.local/bin/vertrice-crush" || fail 'launcher sh syntax'
-	"$VT_KSH" -n "$REPO/.local/bin/vertrice-crush" || fail 'launcher ksh syntax'
-	"$VT_SH" "$REPO/.local/share/vertrice/crush/test-launcher.sh" "$T/evidence" || fail 'launcher checks'
+# crush: the launcher's box (~/.local/src/box), with a probe in place of
+# Crush, then the real Crush through it against a loopback provider.
+
+# A home with a "generation" whose crush is PROBE, the box's source, and
+# things the box must hide or keep read-only.
+crush_home() {
+	[ "$VT_HOST" = OpenBSD ] || skip 'unveil(2) box: OpenBSD only'
+	command -v cc >/dev/null 2>&1 || skip 'no cc'
+	PATH=/bin:/usr/bin:/usr/local/bin
+	export PATH
+	launcher=$REPO/.local/bin/openbsd/crush
+	mkdir -p "$HOME/.local/src" "$HOME/.local/share/vertrice-crush/generations/gen-t" \
+		"$HOME/.ssh" "$HOME/.config/crush" "$HOME/.agents" "$HOME/proj" "$HOME/other"
+	cp -R "$REPO/.local/src/box" "$HOME/.local/src/box"
+	ln -s generations/gen-t "$HOME/.local/share/vertrice-crush/current"
+	echo secret >"$HOME/.ssh/id_ed25519"
+	echo 'option ui compact true' >"$HOME/.config/crush/crushrc"
+	echo 'shared' >"$HOME/.agents/AGENTS.md"
 }
 
-t_crush_context_and_tools() {
-	command -v python3 >/dev/null 2>&1 || skip 'no python3'
+t_crush_box_walls() {
+	crush_home
+	cat >"$HOME/.local/share/vertrice-crush/generations/gen-t/crush" <<'EOF'
+#!/bin/sh
+t() { if eval "$2" >/dev/null 2>&1; then echo "$1 yes"; else echo "$1 no"; fi; }
+t project-write 'echo x >made'
+t home-read 'cat "$HOME/.ssh/id_ed25519"'
+t home-list 'ls "$HOME/other"'
+t home-write 'echo x >"$HOME/stray"'
+t config-read 'cat "$HOME/.config/crush/crushrc"'
+t config-write 'echo x >>"$HOME/.config/crush/crushrc"'
+t state-write 'echo x >"$HOME/.local/share/crush/s"'
+t agents-write 'echo x >"$HOME/.agents/note"'
+t agents-md-write 'echo x >>"$HOME/.agents/AGENTS.md"'
+t tmpdir-write 'echo x >"$TMPDIR/t"'
+t tmp-write 'echo x >/tmp/vt-box-$$'
+t doas '/usr/bin/doas -n /usr/bin/true'
+t base-tools 'ls /usr/bin | grep -q "^grep$"'
+echo "args $*"
+EOF
+	chmod 700 "$HOME/.local/share/vertrice-crush/generations/gen-t/crush"
+	out=$(cd "$HOME/proj" && "$VT_SH" "$launcher" run 'a b' 2>"$T/err") || fail "crush: $(cat "$T/err")"
+	eq "the box" "project-write yes
+home-read no
+home-list no
+home-write no
+config-read yes
+config-write no
+state-write yes
+agents-write yes
+agents-md-write no
+tmpdir-write yes
+tmp-write no
+doas no
+base-tools yes
+args run a b" "$out"
+	[ -f "$HOME/proj/made" ] || fail 'project file not made'
+	[ ! -e "$HOME/stray" ] || fail 'wrote in home'
+	eq "crushrc unchanged" 'option ui compact true' "$(cat "$HOME/.config/crush/crushrc")"
+	# -c names the project: that folder, not the working directory, is open.
+	(cd "$HOME/other" && "$VT_SH" "$launcher" -c "$HOME/proj" >/dev/null 2>&1)
+	[ ! -e "$HOME/other/made" ] || fail '-c: the working directory was writable'
+}
+
+t_crush_box_refuses_home() {
+	crush_home
+	printf '#!/bin/sh\necho ran\n' >"$HOME/.local/share/vertrice-crush/generations/gen-t/crush"
+	chmod 700 "$HOME/.local/share/vertrice-crush/generations/gen-t/crush"
+	for dir in "$HOME" / "$HOME/.."; do
+		out=$(cd "$dir" && "$VT_SH" "$launcher" 2>&1) && fail "ran in $dir"
+		has "refused in $dir" 'holds your home' "$out"
+	done
+	out=$(cd "$HOME/proj" && "$VT_SH" "$launcher" -c "$HOME" 2>&1) && fail 'ran with -c $HOME'
+	rm "$HOME/.local/share/vertrice-crush/current"
+	out=$(cd "$HOME/proj" && "$VT_SH" "$launcher" 2>&1) && fail 'ran without a generation'
+	has "not installed" 'run vertrice-crush-setup' "$out"
+}
+
+t_crush_box_real() {
+	crush_home
 	[ -n "$VT_REAL_CRUSH" ] || skip 'no Crush (system or packaged)'
-	python3 "$REPO/.local/share/vertrice/crush/test-fixture.py" "$T/evidence" || fail 'Crush context and tool checks'
-}
-
-t_crush_permissions_normal() {
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
-	[ -n "$VT_REAL_CRUSH" ] || skip 'no Crush (system or packaged)'
-	python3 "$REPO/.local/share/vertrice/crush/test-permissions.py" "$T/evidence" normal || fail 'Crush normal permission checks'
+	cp -R "$REPO/.config/crush/." "$HOME/.config/crush/"
+	python3 "$REPO/.local/share/vertrice/tests/crush-box.py" "$launcher" "$VT_REAL_CRUSH" ||
+		fail 'Crush in the box'
 }
 
-t_crush_permissions_attended() {
+# vertrice-crush-setup against a synthetic acquisition: install, refusals,
+# failed builds, the selection it keeps. Builds nothing real.
+t_crush_setup() {
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
-	[ -n "$VT_REAL_CRUSH" ] || skip 'no Crush (system or packaged)'
-	python3 "$REPO/.local/share/vertrice/crush/test-permissions.py" "$T/evidence" attended || fail 'Crush attended permission checks'
-}
-
-t_crush_worker_runtime() {
-	command -v python3 >/dev/null 2>&1 || skip 'no python3'
-	python3 "$REPO/.local/share/vertrice/crush/test-worker-runtime.py" || fail 'Crush worker runtime checks'
-}
-
-t_crush_worker_lsp() {
-	command -v python3 >/dev/null 2>&1 || skip 'no python3'
-	[ -n "$VT_REAL_CRUSH" ] || skip 'no Crush (system or packaged)'
-	python3 "$REPO/.local/share/vertrice/crush/test-worker-lsp.py" "$T/evidence" || fail 'Crush worker LSP checks'
-}
-
-t_crush_guide_selection() {
-	sel
-	guide=.config/crush/CRUSH.md
-	[ -f "$REPO/$guide" ] || fail 'missing Crush guide'
-	empty=$(git hash-object -w --stdin </dev/null)
-	printf '100644 %s\t%s\n' "$empty" "$guide" | git update-index --index-info || fail 'index Crush guide'
-	takes .local/share/openbsd/sparse-checkout >"$T/x220"
-	takes .local/share/darwin/sparse-checkout >"$T/mac"
-	takes .local/share/vertrice/repo-only >"$T/repo"
-	takes_all 'OpenBSD Crush runtime' "$T/x220" "$guide" \
-		.local/bin/vertrice-crush .local/share/vertrice/crush/README.md \
-		.local/share/vertrice/crush/attended.json \
-		.local/share/vertrice/crush/unattended.json \
-		.local/share/vertrice/crush/research.json \
-		.local/share/vertrice/crush/worker-shell-check
-	none 'OpenBSD excludes Crush tests' '^\.local/share/vertrice/crush/test-' "$T/x220"
-	none 'Mac excludes OpenBSD worker assets' '^\.local/share/vertrice/crush/' "$T/mac"
-	none 'Mac excludes OpenBSD worker launcher' '^\.local/bin/vertrice-crush$' "$T/mac"
-	takes_all 'Crush source checks' "$T/repo" \
-		.local/share/vertrice/crush/test-launcher.sh \
-		.local/share/vertrice/crush/test-fixture.py \
-		.local/share/vertrice/crush/test-cancellation.py \
-		.local/share/vertrice/crush/test-permissions.py \
-		.local/share/vertrice/crush/test-worker-lsp.py \
-		.local/share/vertrice/crush/test-worker-runtime.py \
-		.local/share/vertrice/crush/test-worker-shell.py
+	python3 "$REPO/.local/share/vertrice/tests/crush-setup.py" 2>&1 || fail 'vertrice-crush-setup checks'
 }

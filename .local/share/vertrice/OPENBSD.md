@@ -16,7 +16,7 @@ Super+F1 lists the actual cwm bindings. The default wallpaper is a hotkey guide;
 - Super+Return opens a terminal; Super+d opens the application menu.
 - Super+w opens qutebrowser; Super+Shift+w opens the wireless menu.
   Chromium is available separately as `chrome`.
-- Super+a opens Pi; `crush` starts Crush in a terminal.
+- Super+a opens Pi; `crush` starts Crush, boxed to the project folder it runs in.
 - `ipe-pi FILE` opens a live writing seat. Reading the live buffer, editing and
   explicitly saving it are separate actions.
 - Super+F2 locks, Super+F5 opens the sndio mixer, Super+F7 selects displays,

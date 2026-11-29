@@ -143,10 +143,10 @@ Native loader and PTY checks strengthened the evidence beyond extracted fixtures
 Physical emulator history, complete onboarding and deployment remained distinct.
 An abandoned history-clearing workaround was not revived to satisfy stale tests.
 
-Crush worker integration made profile selection explicit and retained distinct
-permission contracts rather than silently borrowing a personal evaluation profile.
-Configured state, loaded runtime state and observed behavior remained separate.
-Public worker contract: `.local/share/vertrice/crush/README.md`.
+A separate Crush worker launcher (profiles, job modes, permission templates)
+grew beside the normal `crush` and was used by nothing; it was removed. Crush
+now has one entry point, `crush`, whose isolation comes from the OS (an unveil(2)
+box) rather than from prompts and conventions.
 
 Hermes reached bounded native functional coverage, including tools, persistence,
 timeouts and cancellation recovery, while retaining a failed whole-invocation

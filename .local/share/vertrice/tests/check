@@ -51,6 +51,17 @@ for b in sb-battery sb-brightness sb-cpu sb-memory sb-nettraf sb-internet sb-vol
 	try "$b prints" eval "[ -n \"\$($b)\" ]"
 done
 
+print "== Crush box"
+src=~/.local/src/box box=~/.local/src/box/box
+sys="-u rx:/bin -u rx:/usr -u r:/var/run/ld.so.hints -u rwc:/dev/null"	# split on purpose
+try "box builds" eval "(cd $src && make)"
+try "box: unveil survives exec" eval "$box $sys -- /bin/ls /usr"
+try "box: home hidden" eval "! $box $sys -- /bin/ls ~"
+try "box: setuid refused" eval "$box $sys -- /usr/bin/doas -C /etc/doas.conf 2>&1 | grep -q 'Permission denied'"
+d=$(mktemp -d)
+try "crush starts in the box" eval "(cd $d && crush --version)"
+rm -rf $d
+
 print "== sd"
 try "proc-cwd builds and reads this shell's folder" eval '(cd ~/.local/src/sd && make) && [ "$(~/.local/src/sd/proc-cwd $$)" = "$(pwd -P)" ]'
 try "xterm sets _NET_WM_PID (run check in an xterm)" eval 'xprop -id "$WINDOWID" _NET_WM_PID | grep -q "= [0-9]"'

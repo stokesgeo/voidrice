@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 import ast
+import hashlib
 import json
 import os
 from pathlib import Path
-import runpy
+import re
 import shutil
 import stat
 import subprocess
@@ -11,17 +12,77 @@ import sys
 import tempfile
 
 
+def directory(path, private=False):
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+        raise ValueError("untrusted directory: " + str(path))
+    if private and stat.S_IMODE(info.st_mode) != 0o700:
+        raise ValueError("directory must have mode 0700: " + str(path))
+
+
+def regular(path, executable=False):
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1 or info.st_mode & 0o022:
+        raise ValueError("untrusted file: " + str(path))
+    if executable and (not info.st_mode & 0o100 or not os.access(path, os.X_OK)):
+        raise ValueError("not executable: " + str(path))
+    return path.read_bytes()
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def app_root(create=False):
+    home = Path(os.environ["HOME"])
+    if not home.is_absolute() or home.resolve() != home:
+        raise ValueError("HOME must be an absolute path without symlinks")
+    directory(home)
+    path = home
+    for name in (".local", "share", "vertrice-crush", "generations"):
+        path = path / name
+        if create and not os.path.lexists(path):
+            path.mkdir(mode=0o700)
+        directory(path, name in ("vertrice-crush", "generations"))
+    return path.parent
+
+
+def validate(generation):
+    directory(generation, True)
+    receipt = json.loads(regular(generation / "installation.json"))
+    if receipt.get("schema") != 1:
+        raise ValueError("unsupported installation receipt")
+    acquisition = regular(generation / "acquisition.json")
+    if digest(acquisition) != receipt["acquisition_sha256"]:
+        raise ValueError("acquisition receipt mismatch")
+    identity = json.loads(acquisition)
+    for key in ("upstream", "commit", "patch_sha256", "source_manifest_sha256"):
+        if receipt["source"][key] != identity[key]:
+            raise ValueError("source identity mismatch")
+    if identity.get("source_unchanged_after_acquisition") is not True:
+        raise ValueError("source acquisition was not verified")
+    if not re.fullmatch(r"[0-9a-f]{40}", identity["commit"]):
+        raise ValueError("invalid source commit")
+    for key in ("patch_sha256", "source_manifest_sha256"):
+        if not re.fullmatch(r"[0-9a-f]{64}", identity[key]):
+            raise ValueError("invalid source digest")
+    directory(generation / "notices", True)
+    for name in ("LICENSE.md", "vimbubble-LICENSE"):
+        data = regular(generation / "notices" / name)
+        if not data.strip() or digest(data) != receipt["notices"][name]:
+            raise ValueError("license notice mismatch")
+    binary = generation / "crush"
+    if digest(regular(binary, True)) != receipt["binary_sha256"]:
+        raise ValueError("binary checksum mismatch")
+    return binary
+
+
 def main():
     if os.getuid() == 0 or os.geteuid() != os.getuid():
         raise ValueError("run as the ordinary laptop user, not root")
     home = Path(os.environ["HOME"])
-    current = home / ".local/share/vertrice-crush/current"
-    if os.path.lexists(current):
-        print("vertrice-crush-setup: existing selector retained; no overwrite or migration")
-        return
-    helpers = runpy.run_path(str(Path(__file__).with_name("crush")))
-    directory, regular, digest = (helpers[key] for key in ("directory", "regular", "digest"))
-    app = helpers["app_root"](True)
+    app = app_root(True)
+    current = app / "current"
     assets = home / ".local/share/openbsd/crush"
     for path in (assets.parent, assets):
         directory(path)
@@ -38,6 +99,20 @@ def main():
     if digest(regular(assets / "crush.patch")) != constants["PATCH_SHA256"]:
         raise ValueError("installed patch checksum mismatch")
     manifest = json.loads(manifest_data)
+    expected = {"upstream": constants["ORIGIN"], "commit": constants["COMMIT"], "patch_sha256": constants["PATCH_SHA256"], "source_manifest_sha256": constants["MANIFEST_SHA256"]}
+    # The selected generation, if it is a valid one of ours: kept when it is
+    # already this build; otherwise it stays beside the new one, to go back to.
+    before = os.readlink(current) if os.path.lexists(current) else None
+    previous = None
+    if before is not None and re.fullmatch(r"generations/gen-[a-zA-Z0-9_-]+", before):
+        try:
+            validate(app / before)
+            previous = before
+            if json.loads(regular(app / before / "installation.json"))["source"] == expected:
+                print("vertrice-crush-setup: Crush is up to date")
+                return
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
     parent = Path(tempfile.mkdtemp(prefix="setup-", dir=app))
     try:
         directory(parent, True)
@@ -48,7 +123,6 @@ def main():
         directory(work, True)
         acquisition = regular(work / "acquisition.json")
         identity = json.loads(acquisition)
-        expected = {"upstream": constants["ORIGIN"], "commit": constants["COMMIT"], "patch_sha256": constants["PATCH_SHA256"], "source_manifest_sha256": constants["MANIFEST_SHA256"]}
         if any(identity.get(key) != value for key, value in expected.items()) or identity.get("source_unchanged_after_acquisition") is not True:
             raise ValueError("acquisition source identity mismatch")
         directory(work / "build", True)
@@ -78,8 +152,14 @@ def main():
             with (generation / name).open("xb") as output:
                 output.write(data)
             (generation / name).chmod(0o500 if name == "crush" else 0o400)
-        helpers["validate"](generation)
-        os.symlink("generations/" + generation.name, app / "current")
+        validate(generation)
+        # Switch only if nothing changed the selection meanwhile; the rename
+        # replaces the link in one step.
+        if (os.readlink(current) if os.path.lexists(current) else None) != before:
+            raise ValueError("current changed during setup; left as it is")
+        staged = app / ("current." + generation.name)
+        os.symlink("generations/" + generation.name, staged)
+        os.rename(staged, current)
     except BaseException:
         print("vertrice-crush-setup: retained diagnostic workspace: " + str(parent), file=sys.stderr)
         raise
@@ -91,7 +171,16 @@ def main():
         shutil.rmtree(parent)
     except (OSError, ValueError) as error:
         print("vertrice-crush-setup: installed successfully; retained workspace after cleanup failure: " + str(parent) + ": " + str(error), file=sys.stderr)
-    print("vertrice-crush-setup: installed private Crush generation")
+    # Keep the new generation and the one before it; drop older ones.
+    for old in (app / "generations").glob("gen-*"):
+        if "generations/" + old.name not in ("generations/" + generation.name, previous):
+            try:
+                for root, dirs, files in os.walk(old):
+                    os.chmod(root, 0o700)
+                shutil.rmtree(old)
+            except OSError as error:
+                print("vertrice-crush-setup: could not remove " + str(old) + ": " + str(error), file=sys.stderr)
+    print("vertrice-crush-setup: installed Crush " + generation.name + (" (the previous one is kept)" if previous else ""))
 
 
 if __name__ == "__main__":

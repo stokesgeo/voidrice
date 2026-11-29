@@ -1001,7 +1001,7 @@
   },
   "internal/agent/tools/view.go": {
     "mode": "100644",
-    "sha256": "1b87744b5892a184a3a9bc344e0de46f09dfccf727f0a8f5c3d2fc1657848310"
+    "sha256": "f0a508507ffe57a8cc8b611ec40e7c4123538dccf6da543971f9f766c23315ad"
   },
   "internal/agent/tools/view.md.tpl": {
     "mode": "100644",
@@ -1937,7 +1937,7 @@
   },
   "internal/db/connect_ncruces.go": {
     "mode": "100644",
-    "sha256": "4641f6f223fe74a0b64b1702975f009c3e75787fea3f7e82ae662cac6fcbf47d"
+    "sha256": "1a968e47721a512fc8faf26d3d3eb404a727bd385ac973b143482fc1432a4e09"
   },
   "internal/db/connect_test.go": {
     "mode": "100644",
@@ -2086,6 +2086,14 @@
   "internal/db/stats.sql.go": {
     "mode": "100644",
     "sha256": "3dd1341223bccbb414d86077a5786078905fc85e4d81222eabae76913c40ed75"
+  },
+  "internal/db/vfs_unveil.go": {
+    "mode": "100644",
+    "sha256": "80020a843fdc7a0a4a9b93faa36c0786ffab901eb902e67167b606f88d86adbf"
+  },
+  "internal/db/vfs_unveil_test.go": {
+    "mode": "100644",
+    "sha256": "953c689583efd1a584f91ec28918fa4172303356962a00e4192641a56735d753"
   },
   "internal/diff/diff.go": {
     "mode": "100644",

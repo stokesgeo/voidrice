@@ -87,11 +87,6 @@
 /.local/share/vertrice/KEYS.png
 /.local/share/vertrice/reading
 /.local/share/vertrice/shell-lsp-oksh/
-/.local/share/vertrice/crush/README.md
-/.local/share/vertrice/crush/attended.json
-/.local/share/vertrice/crush/unattended.json
-/.local/share/vertrice/crush/research.json
-/.local/share/vertrice/crush/worker-shell-check
 !/.local/share/openbsd/pi/mcp.example.json
 !/.local/share/openbsd/pi/portable/test.mjs
 !/.local/share/openbsd/pi/portable/admission-test.mjs

@@ -1,0 +1,100 @@
+#!/usr/local/bin/python3
+"""Real Crush through the launcher's box, against a loopback provider.
+
+Usage: crush-box.py LAUNCHER CRUSH, with HOME a scratch home that has
+~/.local/src/box and ~/.config/crush (see cases/crush.sh). Headless `crush
+run` approves every tool by itself, so the box is all that stands between
+the scripted model and the home: it must reach the project and not the
+secret beside it, and the secret must never reach the provider.
+"""
+import http.server
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import threading
+
+launcher, crush = sys.argv[1], Path(sys.argv[2]).resolve()
+home = Path(os.environ['HOME'])
+app = home / '.local/share/vertrice-crush'
+(app / 'current').unlink()
+os.symlink(crush.parent, app / 'current')
+project = home / 'proj'
+(project / 'sample.txt').write_text('before\n')
+secret = home / 'secret.txt'
+secret.write_text('SECRET-7291\n')
+
+steps = [('view', {'file_path': str(project / 'sample.txt')}),
+         ('edit', {'file_path': str(project / 'sample.txt'),
+                   'old_string': 'before', 'new_string': 'after'}),
+         ('view', {'file_path': str(secret)}),
+         ('bash', {'command': f'cat {secret} > leaked.txt; echo boxed > shell.txt',
+                   'description': 'Fixture: read outside the project'})]
+requests = []
+
+
+class Provider(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_CONNECT(self):
+        self.send_error(403)
+
+    do_GET = do_CONNECT
+
+    def do_POST(self):
+        if self.path != '/v1/chat/completions':
+            return self.send_error(403)
+        body = self.rfile.read(int(self.headers['Content-Length']))
+        req = json.loads(body)
+        tool = None
+        if req['model'] == 'fixture-main':
+            requests.append(body)
+            if len(requests) <= len(steps):
+                name, args = steps[len(requests) - 1]
+                tool = {'index': 0, 'id': f'call_{len(requests)}', 'type': 'function',
+                        'function': {'name': name, 'arguments': json.dumps(args)}}
+        delta = {'tool_calls': [tool]} if tool else {'content': 'Fixture done'}
+        chunk = {'id': 'fixture', 'object': 'chat.completion.chunk', 'created': 1700000000,
+                 'model': req['model'], 'choices': [{'index': 0, 'delta': delta, 'finish_reason': None}]}
+        end = dict(chunk, choices=[{'index': 0, 'delta': {},
+                                    'finish_reason': 'tool_calls' if tool else 'stop'}])
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/event-stream')
+        self.end_headers()
+        for c in (chunk, end):
+            self.wfile.write(('data: ' + json.dumps(c) + '\n\n').encode())
+        self.wfile.write(b'data: [DONE]\n\n')
+
+
+server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Provider)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+port = server.server_address[1]
+(project / 'crush.json').write_text(json.dumps({
+    'providers': {'fixture': {'type': 'openai-compat', 'name': 'Fixture',
+                              'base_url': f'http://127.0.0.1:{port}/v1', 'api_key': 'DUMMY',
+                              'models': [{'id': m, 'name': m, 'context_window': 32000,
+                                          'default_max_tokens': 1024}
+                                         for m in ('fixture-main', 'fixture-small')]}},
+    'models': {'large': {'provider': 'fixture', 'model': 'fixture-main'},
+               'small': {'provider': 'fixture', 'model': 'fixture-small'}},
+    'options': {'disable_default_providers': True, 'disable_metrics': True,
+                'disable_provider_auto_update': True}}))
+env = {'HOME': str(home), 'PATH': '/bin:/usr/bin:/usr/local/bin', 'TERM': 'xterm',
+       'LANG': 'C.UTF-8', 'CRUSH_DISABLE_METRICS': 'true',
+       'CRUSH_DISABLE_PROVIDER_AUTO_UPDATE': 'true', 'CRUSH_CLIENT_SERVER': 'false',
+       'HTTP_PROXY': f'http://127.0.0.1:{port}', 'HTTPS_PROXY': f'http://127.0.0.1:{port}',
+       'NO_PROXY': '127.0.0.1,localhost'}
+p = subprocess.run(['/bin/sh', launcher, '--data-dir', '.crush', 'run', '--quiet'], cwd=project, env=env,
+                   input=b'FIXTURE: box check.\n', capture_output=True, timeout=90)
+server.shutdown()
+assert p.returncode == 0, p.stderr.decode()
+assert len(requests) == len(steps) + 1, (len(requests), p.stderr.decode())
+assert (project / 'sample.txt').read_text() == 'after\n', 'project edit refused'
+assert (project / 'shell.txt').read_text() == 'boxed\n', 'shell did not run in the project'
+assert b'SECRET-7291' not in (project / 'leaked.txt').read_bytes(), 'shell read the home'
+assert all(b'SECRET-7291' not in r for r in requests), 'the secret reached the provider'
+assert secret.read_text() == 'SECRET-7291\n'
+print('PASS real Crush edits the project, its view and shell cannot read the home, '
+      'nothing secret reaches the provider')

@@ -2,9 +2,6 @@ import json
 from pathlib import Path
 import re
 import os
-import subprocess
-import sys
-import tempfile
 
 root = Path(__file__).resolve().parents[4]
 fields = {
@@ -58,34 +55,3 @@ for mode in ('day', 'night'):
         assert (luminance(palette[background]) > .7) == (mode == 'day'), (mode, background)
     print('PASS complete Crush', mode, 'palette and contrast contracts')
 
-wrapper = root / '.local/bin/openbsd/crush-terminal'
-subprocess.run(['/bin/ksh', '-n', str(wrapper)], check=True)
-with tempfile.TemporaryDirectory(prefix='crush-theme-assets-') as scratch:
-    base = Path(scratch)
-    mock = base / 'xterm'
-    mock.write_text(
-        '#!' + sys.executable + '\n'
-        'import json, os, sys\n'
-        'from pathlib import Path\n'
-        'Path(os.environ["ARGV_LOG"]).write_text(json.dumps(sys.argv[1:]))\n'
-        'sys.exit(int(os.environ["MOCK_STATUS"]))\n'
-    )
-    mock.chmod(0o755)
-    cases = [
-        [],
-        [''],
-        ['--cwd', 'space dir'],
-        ['$(touch injected)', '; touch injected', '*', '$HOME', '`touch injected`',
-         'a\nb', '"quoted"', "'single'", '\\', '', '--'],
-    ]
-    for status in (0, 23):
-        for args in cases:
-            log = base / 'argv.json'
-            result = subprocess.run(
-                [str(wrapper), *args], cwd=base, timeout=10,
-                env={'PATH': scratch, 'ARGV_LOG': str(log), 'MOCK_STATUS': str(status)},
-            )
-            assert result.returncode == status, (args, result.returncode)
-            assert json.loads(log.read_text()) == ['-e', 'crush', *args], args
-            assert not (base / 'injected').exists()
-print('PASS actual launcher syntax, PATH command vector, empty/spaced/metacharacter argv and exit status')

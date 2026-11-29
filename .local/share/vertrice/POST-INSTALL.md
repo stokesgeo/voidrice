@@ -4,9 +4,9 @@ Use this guide to begin useful work on an existing OpenBSD system. It is not
 an acceptance log or proof that setup succeeded. Keep private account details
 and any troubleshooting notes locally, outside the public source tree. Pi and
 Crush are both required supported assistants; optional applications are chosen
-workflows. First-only assistant installation uses `vertrice-pi-setup` and
-`vertrice-crush-setup`, both as the ordinary user. Existing installations are
-retained, not overwritten.
+workflows. Install them with `vertrice-pi-setup` and `vertrice-crush-setup`,
+both as the ordinary user. Pi setup keeps an existing installation; Crush setup
+builds a new pin when there is one and keeps the previous build.
 
 ## First login and recovery
 
@@ -35,7 +35,7 @@ failed scan is a prerequisite failure, not an optional feature to disable.
 
 Super+F1 shows actual bindings. Practice a terminal, application menu, file
 manager, window switching and workspaces. Super+a opens Pi; `crush` runs Crush
-in a terminal. Super+w opens qutebrowser; Super+Shift+w is wireless selection,
+in a terminal, boxed to the project you start it in. Super+w opens qutebrowser; Super+Shift+w is wireless selection,
 not an agent-browser binding. Chromium remains available as `chrome`.
 
 Check keyboard/TrackPoint behavior, brightness, display selection, audio and
@@ -58,7 +58,8 @@ Try a harmless synthetic request, inspect the selected provider/model, and
 resume a disposable session. Check questions, cancellations and native
 permission prompts before using private work. Crush's default read grants are
 `view`, `ls`, `glob` and `grep`; commands and changes still need native approvals.
-Administrator approval and subagent roles do not create OS isolation.
+Crush runs in an unveil(2) box limited to the project; Pi's roles and prompts
+are not OS isolation.
 Optional LSP servers and remote services are not configured automatically.
 See [capabilities and boundaries](PI_CAPABILITIES.md).
 

@@ -46,7 +46,7 @@ required scanner, certificate and signature database, runs the initial
 foreground signature refresh, and schedules daily refreshes. A missing or stale
 database is a failed prerequisite, not permission to skip scanning.
 
-Return to the ordinary user for first-only assistant setup:
+Return to the ordinary user for assistant setup:
 
     vertrice-pi-setup
 
@@ -56,12 +56,13 @@ migrating or overwriting it. Then install Crush:
 
     vertrice-crush-setup
 
-It acquires pinned public source, compiler and modules, builds without root,
-and installs a private generation. Existing activation is retained, not replaced.
-The `crush` launcher validates that private generation and fails closed rather
-than using a system fallback. Provider sign-in remains local under native
-HOME/XDG paths. See the [source-build guide](.local/share/openbsd/crush/README.md)
-for inputs, network use, offline builds and component license notices.
+It fetches the pinned Crush source, Go and modules, builds without root and
+selects the new build; run it again after an update to build a new pin (the
+previous build is kept). `crush` runs it boxed with unveil(2): it sees the
+project you start it in, its own settings and the system, not the rest of your
+home. Sign in to the provider inside Crush. See the
+[source-build guide](.local/share/openbsd/crush/README.md) for inputs, network
+use, offline builds and license notices.
 
 A build output alone is not an installation. Check both assistants locally,
 including provider sign-in and a harmless request. Software checks do not establish

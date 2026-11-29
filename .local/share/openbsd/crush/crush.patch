@@ -7682,3 +7682,161 @@ index 0000000..6acd67f
 +		t.Fatal("punctuation must use FgSubtle")
 +	}
 +}
+diff --git a/internal/agent/tools/view.go b/internal/agent/tools/view.go
+index 544cd25..9db9346 100644
+--- a/internal/agent/tools/view.go
++++ b/internal/agent/tools/view.go
+@@ -409,23 +409,13 @@ func isInSkillsPath(filePath string, skillsPaths []string) bool {
+ 		return false
+ 	}
+ 
+-	absFilePath, err := filepath.Abs(filePath)
+-	if err != nil {
+-		return false
+-	}
+-
+-	evalFilePath, err := filepath.EvalSymlinks(absFilePath)
++	evalFilePath, err := resolvePath(filePath)
+ 	if err != nil {
+ 		return false
+ 	}
+ 
+ 	for _, skillsPath := range skillsPaths {
+-		absSkillsPath, err := filepath.Abs(skillsPath)
+-		if err != nil {
+-			continue
+-		}
+-
+-		evalSkillsPath, err := filepath.EvalSymlinks(absSkillsPath)
++		evalSkillsPath, err := resolvePath(skillsPath)
+ 		if err != nil {
+ 			continue
+ 		}
+@@ -439,6 +429,24 @@ func isInSkillsPath(filePath string, skillsPaths []string) bool {
+ 	return false
+ }
+ 
++// resolvePath makes path absolute and resolves its symlinks. Where that
++// fails only because a folder above it is hidden (Vertrice runs Crush in an
++// unveil(2) box), the path itself still exists: use it as written.
++func resolvePath(path string) (string, error) {
++	abs, err := filepath.Abs(path)
++	if err != nil {
++		return "", err
++	}
++	resolved, err := filepath.EvalSymlinks(abs)
++	if err == nil {
++		return resolved, nil
++	}
++	if _, serr := os.Lstat(abs); serr == nil {
++		return filepath.Clean(abs), nil
++	}
++	return "", err
++}
++
+ // readBuiltinFile reads a file from the embedded builtin skills filesystem.
+ func readBuiltinFile(params ViewParams, skillTracker *skills.Tracker) (fantasy.ToolResponse, error) {
+ 	embeddedPath := "builtin/" + strings.TrimPrefix(params.FilePath, skills.BuiltinPrefix)
+diff --git a/internal/db/connect_ncruces.go b/internal/db/connect_ncruces.go
+index 35176b5..d653abc 100644
+--- a/internal/db/connect_ncruces.go
++++ b/internal/db/connect_ncruces.go
+@@ -11,7 +11,7 @@ import (
+ )
+ 
+ func openDBReadOnly(dbPath string) (*sql.DB, error) {
+-	dsn := fmt.Sprintf("file:%s?mode=ro&_txlock=immediate", dsnPathReplacer.Replace(dbPath))
++	dsn := fmt.Sprintf("file:%s?mode=ro&_txlock=immediate&vfs=%s", dsnPathReplacer.Replace(dbPath), unveilVFSName)
+ 	db, err := driver.Open(dsn, nil)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("failed to open database: %w", err)
+@@ -24,7 +24,7 @@ func openDB(dbPath string) (*sql.DB, error) {
+ 	// Use BEGIN IMMEDIATE so writers acquire the reserved lock up front,
+ 	// preventing deferred-to-writer upgrade deadlocks. The "file:" prefix
+ 	// is required for the ncruces driver to parse query parameters.
+-	dsn := fmt.Sprintf("file:%s?_txlock=immediate", dsnPathReplacer.Replace(dbPath))
++	dsn := fmt.Sprintf("file:%s?_txlock=immediate&vfs=%s", dsnPathReplacer.Replace(dbPath), unveilVFSName)
+ 	db, err := driver.Open(dsn, func(c *sqlite3.Conn) error {
+ 		// Set pragmas for better performance via _pragma query params.
+ 		// Format: PRAGMA name = value;
+diff --git a/internal/db/vfs_unveil.go b/internal/db/vfs_unveil.go
+new file mode 100644
+index 0000000..f332563
+--- /dev/null
++++ b/internal/db/vfs_unveil.go
+@@ -0,0 +1,30 @@
++//go:build !((darwin && (amd64 || arm64)) || (freebsd && (amd64 || arm64)) || (linux && (386 || amd64 || arm || arm64 || loong64 || ppc64le || riscv64 || s390x)) || (windows && (386 || amd64 || arm64)))
++
++package db
++
++import (
++	"errors"
++	"io/fs"
++	"path/filepath"
++
++	"github.com/ncruces/go-sqlite3/vfs"
++)
++
++// unveilVFS is SQLite's own "os" VFS, except where it resolves symlinks
++// through the folders above the database. In an unveil(2) box (Vertrice
++// runs Crush in one) those folders are hidden, lstat on them fails, and so
++// would every open: take the path as given, made absolute, instead.
++// It embeds VFSFilename: the "os" VFS opens files through OpenFilename.
++type unveilVFS struct{ vfs.VFSFilename }
++
++const unveilVFSName = "crush-unveil"
++
++func (v unveilVFS) FullPathname(name string) (string, error) {
++	full, err := v.VFSFilename.FullPathname(name)
++	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
++		return filepath.Abs(name)
++	}
++	return full, err
++}
++
++func init() { vfs.Register(unveilVFSName, unveilVFS{vfs.Find("os").(vfs.VFSFilename)}) }
+diff --git a/internal/db/vfs_unveil_test.go b/internal/db/vfs_unveil_test.go
+new file mode 100644
+index 0000000..0695684
+--- /dev/null
++++ b/internal/db/vfs_unveil_test.go
+@@ -0,0 +1,39 @@
++//go:build !((darwin && (amd64 || arm64)) || (freebsd && (amd64 || arm64)) || (linux && (386 || amd64 || arm || arm64 || loong64 || ppc64le || riscv64 || s390x)) || (windows && (386 || amd64 || arm64)))
++
++package db
++
++import (
++	"errors"
++	"io/fs"
++	"path/filepath"
++	"testing"
++
++	"github.com/ncruces/go-sqlite3/vfs"
++	"github.com/stretchr/testify/require"
++)
++
++type hiddenAncestors struct{ vfs.VFSFilename }
++
++func (hiddenAncestors) FullPathname(string) (string, error) {
++	return "", &fs.PathError{Op: "lstat", Path: "/hidden", Err: fs.ErrNotExist}
++}
++
++type failingFullPathname struct{ vfs.VFSFilename }
++
++var errFullPathname = errors.New("other failure")
++
++func (failingFullPathname) FullPathname(string) (string, error) { return "", errFullPathname }
++
++func TestUnveilVFS(t *testing.T) {
++	require.NotNil(t, vfs.Find(unveilVFSName))
++	got, err := unveilVFS{hiddenAncestors{}}.FullPathname("rel/crush.db")
++	require.NoError(t, err)
++	want, _ := filepath.Abs("rel/crush.db")
++	require.Equal(t, want, got)
++	_, err = unveilVFS{failingFullPathname{}}.FullPathname("x")
++	require.ErrorIs(t, err, errFullPathname)
++	// Opened through it, a database works as with the default VFS.
++	conn, err := Connect(t.Context(), t.TempDir())
++	require.NoError(t, err)
++	require.NoError(t, conn.Close())
++}
