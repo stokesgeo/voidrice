@@ -16,6 +16,11 @@
 set -eu
 
 die() { echo "usbctl: $*" >&2; exit 1; }
+# target DIR: one plain name under /mnt (no "..", no deeper path).
+target() {
+	case $1 in /mnt/*) ;; *) die "target must be under /mnt" ;; esac
+	case ${1#/mnt/} in ''|.*|*[!A-Za-z0-9_.-]*) die "bad target $1" ;; esac
+}
 
 user=${DOAS_USER:?usbctl must be run through doas}
 
@@ -37,8 +42,7 @@ mount)
 	[ $# -eq 4 ] || die "usage: mount DEV DIR TYPE"
 	dev=$2 dir=$3 type=$4
 	case $dev in /dev/sd[0-9][a-p]|/dev/sd[0-9][0-9][a-p]) ;; *) die "bad device" ;; esac
-	case $dir in /mnt/?*) ;; *) die "target must be under /mnt" ;; esac
-	case $dir in *[!A-Za-z0-9._/-]*) die "bad target" ;; esac
+	target "$dir"
 	root=$(mount | awk '$3 == "/" {sub("/dev/", "", $1); sub("[a-p]$", "", $1); print $1}')
 	case $dev in /dev/"$root"[a-p]) die "refusing the root disk" ;; esac
 	uid=$(id -u "$user") gid=$(id -g "$user")
@@ -60,7 +64,7 @@ mount)
 	;;
 umount)
 	[ $# -eq 2 ] || die "usage: umount DIR"
-	case $2 in /mnt/?*) ;; *) die "target must be under /mnt" ;; esac
+	target "$2"
 	umount "$2" || die "cannot unmount $2"
 	;;
 unlock)
