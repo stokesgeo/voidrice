@@ -74,11 +74,10 @@ def main():
     for path in paths:
         if path.startswith(('.local/share/openbsd/pi/acquire/',
                             '.local/share/openbsd/pi/portable/')):
-            target = 'repo' if path in {
-                '.local/share/openbsd/pi/portable/test.mjs',
-                '.local/share/openbsd/pi/portable/admission-test.mjs',
-                '.local/share/openbsd/pi/acquire/test.mjs',
-            } or path.startswith((
+            name = PurePosixPath(path)
+            target = 'repo' if (
+                str(name.parent) == '.local/share/openbsd/pi/portable' and name.name.endswith('test.mjs')
+            ) or path == '.local/share/openbsd/pi/acquire/test.mjs' or path.startswith((
                 '.local/share/openbsd/pi/portable/messenger/tests/',
                 '.local/share/openbsd/pi/portable/tests/',
             )) else 'openbsd'

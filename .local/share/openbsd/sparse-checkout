@@ -88,8 +88,7 @@
 /.local/share/vertrice/reading
 /.local/share/vertrice/shell-lsp-oksh/
 !/.local/share/openbsd/pi/mcp.example.json
-!/.local/share/openbsd/pi/portable/test.mjs
-!/.local/share/openbsd/pi/portable/admission-test.mjs
+!/.local/share/openbsd/pi/portable/*test.mjs
 !/.local/share/openbsd/pi/acquire/test.mjs
 !/.local/share/openbsd/pi/portable/messenger/tests/
 !/.local/share/openbsd/pi/portable/tests/
