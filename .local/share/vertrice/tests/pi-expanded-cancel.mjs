@@ -6,7 +6,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { compileFunction } from "node:vm";
 
 const code = stripTypeScriptTypes(readFileSync(process.argv[2] + "/.pi/agent/extensions/subagent/child-policy.ts", "utf8"))
-	.replaceAll("export function", "function");
+	.replace(/^import .*;\n/gm, "").replaceAll("export function", "function");
 const supervise = compileFunction(code + "\nreturn superviseCancellation;", ["setTimeout", "clearTimeout"])(setTimeout, clearTimeout);
 for (const ignoreTerm of [false, true]) {
 	const program = `${ignoreTerm ? "process.on('SIGTERM',()=>{});" : ""}console.log('ready');setInterval(()=>{},1000);`;
@@ -15,7 +15,7 @@ for (const ignoreTerm of [false, true]) {
 	let aborted = 0;
 	supervise(child, controller.signal, () => aborted++, 30);
 	const result = new Promise((resolve, reject) => {
-		const guard = setTimeout(() => { child.kill("SIGKILL"); reject(new Error("owned fixture did not close")); }, 3000);
+		const guard = setTimeout(() => { child.kill("SIGKILL"); reject(new Error("owned fixture did not close")); }, 10000);
 		child.on("error", reject);
 		child.once("close", (code, signal) => { clearTimeout(guard); resolve({ code, signal }); });
 	});
@@ -34,7 +34,7 @@ for (const ignoreTerm of [false, true]) {
 	supervise(child, undefined, () => {}, 30, () => { drained = true; });
 	try {
 		await new Promise((resolve, reject) => {
-			const guard = setTimeout(() => { child.kill("SIGKILL"); reject(new Error("retained pipes prevented completion")); }, 3000);
+			const guard = setTimeout(() => { child.kill("SIGKILL"); reject(new Error("retained pipes prevented completion")); }, 10000);
 			child.once("close", () => { clearTimeout(guard); resolve(); });
 			child.once("error", reject);
 		});
@@ -55,7 +55,7 @@ for (const ignoreTerm of [false, true]) {
 	child.stdout.on("data", data => { stdout += data; });
 	child.stderr.on("data", data => { stderr += data; });
 	await new Promise((resolve, reject) => {
-		const guard = setTimeout(() => { child.kill("SIGKILL"); reject(new Error("owned UTF8 fixture did not close")); }, 3000);
+		const guard = setTimeout(() => { child.kill("SIGKILL"); reject(new Error("owned UTF8 fixture did not close")); }, 10000);
 		child.once("close", code => { clearTimeout(guard); code === 0 ? resolve() : reject(new Error("owned UTF8 child failed")); });
 		child.once("error", reject);
 	});

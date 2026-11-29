@@ -134,3 +134,8 @@ t_pi_launch_native_general_user() {
 	logged '^pi --continue$'
 	notlogged '^npm |^doas |^codex-box '
 }
+
+t_pi_shell_tools_registered_extension() {
+	[ -n "${VT_REAL_NODE:-}" ] || skip 'Node unavailable for shell extension checks'
+	"$VT_REAL_NODE" "$REPO/.local/share/vertrice/tests/pi-shell-tools.mjs" "$REPO" || fail 'registered shell extension and admission'
+}

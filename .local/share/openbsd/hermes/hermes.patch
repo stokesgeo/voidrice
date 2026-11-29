@@ -1,0 +1,1010 @@
+diff --git a/cli.py b/cli.py
+index 38c072ba..9d067690 100644
+--- a/cli.py
++++ b/cli.py
+@@ -596,11 +596,28 @@ def _cleanup_worktree(info: dict[str, str] | None = None) -> None:
+ 
+ 
+ # Light/dark terminal detection (mirrors ui-tui/src/theme.ts detectLightMode()). Priority:
+-# HERMES_LIGHT/HERMES_TUI_LIGHT env, HERMES_TUI_THEME, HERMES_TUI_BACKGROUND, COLORFGBG
+-# (bg slot 7/15 = light), OSC 11 query, default dark. Cached so the terminal is queried once.
++# Explicit env overrides, opt-in HERMES_TERMINAL_THEME_FILE, COLORFGBG, OSC 11, fallback.
++# Never query OSC 11 again after prompt_toolkit takes over stdin.
+ _LIGHT_MODE_CACHE: bool | None = None
+ 
+ 
++def _theme_file_light_mode() -> bool | None:
++    """Read an opt-in desktop theme marker; ignore missing/unknown values (e.g. wal)."""
++    path = os.environ.get("HERMES_TERMINAL_THEME_FILE")
++    if not path:
++        return None
++    try:
++        with open(path, "rb") as marker:
++            mode = marker.read(32).strip().lower()
++    except (OSError, ValueError):
++        return None
++    if mode in (b"day", b"light"):
++        return True
++    if mode in (b"night", b"dark"):
++        return False
++    return None
++
++
+ def _detect_light_mode() -> bool:
+     global _LIGHT_MODE_CACHE
+     if _LIGHT_MODE_CACHE is not None:
+@@ -613,6 +630,30 @@ def _detect_light_mode() -> bool:
+     return result
+ 
+ 
++def _refresh_terminal_theme(apply_style) -> bool:
++    """Rebuild app colors when the desktop marker changes; do not touch tty input."""
++    from hermes_cli.cli_render import _explicit_light_mode
++
++    global _LIGHT_MODE_CACHE
++    if _explicit_light_mode() is not None:
++        return False
++    mode = _theme_file_light_mode()
++    if mode is None or mode == _LIGHT_MODE_CACHE:
++        return False
++    _LIGHT_MODE_CACHE = mode
++    _ACCENT.reset()
++    apply_style()
++    return True
++
++
++async def _watch_terminal_theme(apply_style) -> None:
++    import asyncio
++
++    while True:
++        _refresh_terminal_theme(apply_style)
++        await asyncio.sleep(2)
++
++
+ _install_skin_light_mode_hook()
+ 
+ 
+@@ -1490,7 +1531,12 @@ class HermesCLI(CLIBacktrackMixin, CLIInitMixin, CLITuiRuntimeMixin, CLIProcessN
+                 if self._tui_multiline_shortcuts:
+                     _enable_extended_enter_keys(app.output)
+                 self._pet_start_anim()
+-                app.run()
++                if os.environ.get("HERMES_TERMINAL_THEME_FILE"):
++                    app.run(pre_run=lambda: app.create_background_task(
++                        _watch_terminal_theme(self._apply_tui_skin_style)
++                    ))
++                else:
++                    app.run()
+         except (EOFError, KeyboardInterrupt, BrokenPipeError):
+             pass
+         except (KeyError, OSError) as _stdin_err:
+diff --git a/gateway/run_bootstrap.py b/gateway/run_bootstrap.py
+index 556773a0..a387aa4a 100644
+--- a/gateway/run_bootstrap.py
++++ b/gateway/run_bootstrap.py
+@@ -2,6 +2,7 @@
+ from __future__ import annotations
+ 
+ import logging
++import sys
+ import threading
+ import time
+ from pathlib import Path
+@@ -897,7 +898,7 @@ async def _start_gateway_runtime(config: Optional[GatewayConfig] = None, replace
+         from gateway.run_runtime import start_gateway_runtime_api
+         await start_gateway_runtime_api(runner)
+         from gateway.run_api import await_session_socket_preload, preload_session_socket
+-        ws_preload = preload_session_socket() if idle_exit else None  # overlaps the adapter/cron start
++        ws_preload = preload_session_socket() if idle_exit or sys.platform.startswith("openbsd") else None
+ 
+         def _lifecycle_record_startup() -> Optional[dict]:
+             # Report if the previous life died uncleanly (SIGKILL / OOM / VM death), then claim the
+diff --git a/hermes_cli/cli_render.py b/hermes_cli/cli_render.py
+index 909a49e0..b60f3a6d 100644
+--- a/hermes_cli/cli_render.py
++++ b/hermes_cli/cli_render.py
+@@ -237,9 +237,9 @@ def _heal_cooked_mode_drift(fd: int) -> bool:
+     return True
+ 
+ 
+-def _detect_light_mode_uncached() -> bool:
+-    """The detection ladder documented above; may raise (caller maps errors to dark)."""
+-    from cli import _FALSE_RE, _LIGHT_DEFAULT_TERM_PROGRAMS, _TRUE_RE, _luminance_from_hex, _query_osc11_background
++def _explicit_light_mode() -> bool | None:
++    """Return a user-supplied override, not a terminal-derived hint."""
++    from cli import _FALSE_RE, _TRUE_RE, _luminance_from_hex
+     for var in ("HERMES_LIGHT", "HERMES_TUI_LIGHT"):
+         v = (os.environ.get(var) or "").strip().lower()
+         if _TRUE_RE.match(v):
+@@ -254,6 +254,18 @@ def _detect_light_mode_uncached() -> bool:
+     bg_lum = _luminance_from_hex(os.environ.get("HERMES_TUI_BACKGROUND") or "")
+     if bg_lum is not None:
+         return bg_lum >= 0.5
++    return None
++
++
++def _detect_light_mode_uncached() -> bool:
++    """The detection ladder documented in cli.py; may raise."""
++    from cli import _LIGHT_DEFAULT_TERM_PROGRAMS, _luminance_from_hex, _query_osc11_background, _theme_file_light_mode
++    explicit = _explicit_light_mode()
++    if explicit is not None:
++        return explicit
++    file_mode = _theme_file_light_mode()
++    if file_mode is not None:
++        return file_mode
+     last = (os.environ.get("COLORFGBG") or "").strip().split(";")[-1]
+     if last.isdigit() and 0 <= int(last) < 16:
+         return int(last) in {7, 15}
+@@ -450,7 +462,8 @@ def _render_final_assistant_content(text: str, mode: str = "render"):
+     plain = _rich_text_from_ansi(text or "").plain
+     plain = _preserve_windows_dot_segments_for_markdown(plain)
+     plain = realign_markdown_tables(plain, panel_width)
+-    return Markdown(plain)
++    from cli import _detect_light_mode
++    return Markdown(plain, code_theme="friendly" if _detect_light_mode() else "monokai")
+ 
+ 
+ def _post_stream_transform_output(response: str, result: dict | None) -> str:
+diff --git a/hermes_cli/doctor_tools.py b/hermes_cli/doctor_tools.py
+index b463586d..8f27f5ea 100644
+--- a/hermes_cli/doctor_tools.py
++++ b/hermes_cli/doctor_tools.py
+@@ -375,6 +375,12 @@ def _check_node_and_browser(should_fix: bool, f: Finding) -> None:
+     # Only PM's Node counts; Termux's APT distribution is the one that relies on `pkg install nodejs`.
+     if _pm_tool_path("node") or (_is_termux() and _safe_which("node")):
+         check_ok("Node.js")
++    elif sys.platform.startswith("openbsd"):
++        native = _safe_which("node")
++        if native:
++            check_info(f"System Node.js: {native} (not PM-managed; managed Node tools remain unavailable)")
++        else:
++            check_info("System Node.js not found (optional; native OpenBSD runtime is externally managed)")
+     elif _is_termux():
+         check_info("Node.js not found (optional; install on Termux with: pkg install nodejs)")
+     else:
+diff --git a/hermes_cli/gateway_runtime_service.py b/hermes_cli/gateway_runtime_service.py
+index 6d2e5c35..aaa57d73 100644
+--- a/hermes_cli/gateway_runtime_service.py
++++ b/hermes_cli/gateway_runtime_service.py
+@@ -300,8 +300,11 @@ def _no_supervisor(home: Path, deadline: float) -> None:
+ def discover_existing_gateway_service(home: Path, *, deadline: float) -> ExistingService | None:
+     from hermes_cli.service_manager import _s6_running
+ 
+-    backend = _s6 if _s6_running() else {"linux": _systemd, "darwin": _launchd, "win32": _windows,
+-                                         "android": _no_supervisor}.get(sys.platform)
++    backend = _s6 if _s6_running() else (
++        _no_supervisor if sys.platform.startswith("openbsd") else
++        {"linux": _systemd, "darwin": _launchd, "win32": _windows,
++         "android": _no_supervisor}.get(sys.platform)
++    )
+     if backend is None:
+         raise RuntimeStartError("unsupported_supervisor_platform")
+     try:
+diff --git a/hermes_cli/gateway_runtime_start.py b/hermes_cli/gateway_runtime_start.py
+index 75595fd3..c5bf6188 100644
+--- a/hermes_cli/gateway_runtime_start.py
++++ b/hermes_cli/gateway_runtime_start.py
+@@ -90,7 +90,8 @@ def spawn_unmanaged_gateway(profile_home: Path, *, deadline: float, idle_exit: b
+     # _apply_profile_override follows the sticky active_profile and boots the wrong
+     # profile's daemon. A <root>/profiles/<name> home is already trusted as-is.
+     selector = [] if home.parent.name == "profiles" else ["--profile", "default"]
+-    command = [sys.executable, "-m", "hermes_cli.main", *selector, "gateway", "run", "--quiet",
++    python_args = ["-X", "pycache_prefix=" + sys.pycache_prefix] if sys.pycache_prefix is not None else []
++    command = [sys.executable, *python_args, "-m", "hermes_cli.main", *selector, "gateway", "run", "--quiet",
+                *(["--idle-exit"] if idle_exit else []), *(["--force"] if force else [])]
+     # The target profile's own secrets, never the launching client's: a `hermes -p work` client's
+     # dotenv would otherwise become the default daemon's frozen launch env (host_gateway_child_env).
+diff --git a/hermes_cli/main.py b/hermes_cli/main.py
+index c3ca600c..205817d9 100644
+--- a/hermes_cli/main.py
++++ b/hermes_cli/main.py
+@@ -3120,7 +3120,7 @@ def _build_cli_parser():
+     from hermes_cli.portal_cli import add_parser as _add_portal_parser
+     _add_portal_parser(subparsers)
+ 
+-    from hermes_cli.kanban import build_parser as _build_kanban_parser
++    from hermes_cli.kanban_parser import build_parser as _build_kanban_parser
+     _build_kanban_parser(subparsers).set_defaults(func=cmd_kanban)
+ 
+     from hermes_cli.projects_cmd import build_parser as _build_project_parser
+diff --git a/hermes_cli/skin_engine.py b/hermes_cli/skin_engine.py
+index 1a48919b..e7b2f1ac 100644
+--- a/hermes_cli/skin_engine.py
++++ b/hermes_cli/skin_engine.py
+@@ -549,10 +549,14 @@ def get_prompt_toolkit_style_overrides() -> dict[str, str]:
+     # on light and dark schemes); skins opt into a colored prompt symbol via `prompt` in YAML.
+     # Every read goes through skin.get_color (cli.py wraps it for light-mode remapping).
+     palette: dict[str, str] = {}
++    surface: dict[str, str] = {}
+     for name, key, fallback in _STYLE_PALETTE:
+         palette[name] = skin.get_color(key, palette[fallback[1:]] if fallback.startswith("@") else fallback)
++        surface[name] = skin.colors.get(key, surface[fallback[1:]] if fallback.startswith("@") else fallback)
+     # This badge paints both sides; foreground-only light remapping destroys its contrast.
+     palette["badge_bg"] = skin.colors.get(
+         "status_bar_strong", skin.colors.get("banner_title", "#FFD700"))
+     palette["badge_fg"] = skin.colors.get("status_bar_bg", "#1a1a2e")
+-    return {cls: tpl.format(**palette) for cls, tpl in _STYLE_TEMPLATES.items()}
++    surface.update(badge_bg=palette["badge_bg"], badge_fg=palette["badge_fg"])
++    return {cls: tpl.format(**(surface if "bg:" in tpl else palette))
++            for cls, tpl in _STYLE_TEMPLATES.items()}
+diff --git a/hermes_cli/update_contract.py b/hermes_cli/update_contract.py
+index 18c64ade..4b212f9d 100644
+--- a/hermes_cli/update_contract.py
++++ b/hermes_cli/update_contract.py
+@@ -8,6 +8,7 @@ use <command>" instead of a silent non-update), and exits 2 on CLI surfaces.
+ from __future__ import annotations
+ 
+ import logging
++import sys
+ from dataclasses import dataclass
+ from pathlib import Path
+ from typing import Callable, Optional
+@@ -85,6 +86,13 @@ def evaluate_update_admission(project_root: Path) -> Optional[UpdateRefusal]:
+     ``None`` means the install is eligible for in-place update (git checkout or unknown-but-
+     mutable). Never raises; on any internal error it falls back to the heuristic layer only.
+     """
++    if sys.platform.startswith("openbsd"):
++        return UpdateRefusal(
++            code="unsupported-platform",
++            message="Hermes-managed updates are unsupported on OpenBSD. "
++                    "Keep the native interpreter and source checkout externally managed.",
++            update_command="",
++        )
+     if is_commit_build(project_root):
+         return UpdateRefusal("commit-build", COMMIT_BUILD_UPDATE_MESSAGE, "")
+ 
+diff --git a/pm/cli.py b/pm/cli.py
+index e0ba0f4d..75c8f7bf 100644
+--- a/pm/cli.py
++++ b/pm/cli.py
+@@ -1072,6 +1072,10 @@ def main(argv=None) -> int:
+     args = parser.parse_args(argv)
+     if args.cmd == "lock" and (args.name is None) != (args.version is None):
+         lock_parser.error("--bump NAME and VERSION go together; run with neither to relock uv.lock")
++    if sys.platform.startswith("openbsd"):
++        print("Hermes-managed package operations are unsupported on OpenBSD. "
++              "Keep the native interpreter and source checkout externally managed.", file=sys.stderr)
++        return 2
+     from pm.runtime import is_runtime, run_cli
+ 
+     try:
+diff --git a/pm/install.py b/pm/install.py
+index 60afa38d..b4c218f4 100644
+--- a/pm/install.py
++++ b/pm/install.py
+@@ -7,6 +7,7 @@ import json
+ import logging
+ import os
+ import shutil
++import sys
+ import threading
+ from contextlib import ExitStack, contextmanager, nullcontext
+ from dataclasses import dataclass
+@@ -1126,6 +1127,8 @@ def _store_path_dirs() -> list[str]:
+     not fully installed contributes nothing: store npm over a missing store
+     node would run the user's node, a partial toolchain. Never installs."""
+ 
++    if sys.platform.startswith("openbsd"):
++        return []
+     lockfile = _lockfile()
+     target = current_target()
+     locations: dict[str, object] = {}
+diff --git a/pm/store.py b/pm/store.py
+index cd84fea3..e34d8335 100644
+--- a/pm/store.py
++++ b/pm/store.py
+@@ -151,6 +151,8 @@ def _is_musl_libc() -> bool:
+ 
+ 
+ def current_target() -> str:
++    if sys.platform not in ("win32", "darwin", "linux", "android"):
++        raise RuntimeError(f"unsupported platform for Hermes-managed packages: {sys.platform}")
+     machine = _native_machine()
+     if machine in ("arm64", "aarch64"):
+         arch = "arm64"
+diff --git a/tests/hermes_cli/test_cli_light_mode.py b/tests/hermes_cli/test_cli_light_mode.py
+index 269e8bfb..423945ca 100644
+--- a/tests/hermes_cli/test_cli_light_mode.py
++++ b/tests/hermes_cli/test_cli_light_mode.py
+@@ -21,6 +21,7 @@ def cli_mod(monkeypatch):
+     # _detect_light_mode() prime ran once at first import.  We just reset
+     # the detection cache so the per-test env override takes effect.
+     monkeypatch.setattr(_cli, "_LIGHT_MODE_CACHE", None)
++    monkeypatch.delenv("HERMES_TERMINAL_THEME_FILE", raising=False)
+     return _cli
+ 
+ 
+@@ -75,6 +76,41 @@ class TestLightModeDetection:
+         assert cli_mod._detect_light_mode() is True
+ 
+ 
++class TestDesktopThemeMarker:
++    def test_live_switch_both_ways_without_querying_tty(self, cli_mod, monkeypatch, tmp_path):
++        for key in ("HERMES_LIGHT", "HERMES_TUI_LIGHT", "HERMES_TUI_THEME", "HERMES_TUI_BACKGROUND"):
++            monkeypatch.delenv(key, raising=False)
++        marker = tmp_path / "theme"
++        marker.write_text("night\n")
++        monkeypatch.setenv("HERMES_TERMINAL_THEME_FILE", str(marker))
++        monkeypatch.setenv("COLORFGBG", "0;15")
++        def no_query():
++            pytest.fail("desktop marker changes must not query the tty")
++
++        monkeypatch.setattr(cli_mod, "_query_osc11_background", no_query)
++        monkeypatch.setattr(cli_mod._ACCENT, "_cached", "old color")
++        assert cli_mod._detect_light_mode() is False
++        repaints = []
++        def repaint():
++            assert cli_mod._ACCENT._cached is None
++            repaints.append(cli_mod._maybe_remap_for_light_mode("#FFF8DC"))
++
++        for value, changed in [("day", True), ("day", False), ("wal", False), ("night", True)]:
++            marker.write_text(value + "\n")
++            assert cli_mod._refresh_terminal_theme(repaint) is changed
++        marker.unlink()
++        assert cli_mod._refresh_terminal_theme(repaint) is False
++        assert repaints == ["#1A1A1A", "#FFF8DC"]
++
++    def test_explicit_override_wins(self, cli_mod, monkeypatch, tmp_path):
++        marker = tmp_path / "theme"
++        marker.write_text("day\n")
++        monkeypatch.setenv("HERMES_TERMINAL_THEME_FILE", str(marker))
++        monkeypatch.setenv("HERMES_LIGHT", "0")
++        assert cli_mod._detect_light_mode() is False
++        assert cli_mod._refresh_terminal_theme(lambda: pytest.fail("unexpected repaint")) is False
++
++
+ class TestOsc11Probe:
+     """The OSC 11 background probe must never run where its reply can leak
+     into prompt_toolkit's input (a late BEL-terminated reply reads as Ctrl+G
+diff --git a/tests/hermes_cli/test_gateway_runtime_ensure.py b/tests/hermes_cli/test_gateway_runtime_ensure.py
+index f4aa0e49..e13e9068 100644
+--- a/tests/hermes_cli/test_gateway_runtime_ensure.py
++++ b/tests/hermes_cli/test_gateway_runtime_ensure.py
+@@ -46,6 +46,26 @@ def test_unmanaged_runtime_drops_session_config_bypass_flags(tmp_path, monkeypat
+     assert all(os.environ[key] == '1' for key in flags)
+ 
+ 
++@pytest.mark.parametrize('prefix', [None, '/tmp/cache with spaces'])
++def test_unmanaged_runtime_preserves_effective_cache_prefix(tmp_path, monkeypatch, prefix):
++    from types import SimpleNamespace
++    from hermes_cli import gateway_runtime_start as start
++
++    captured = []
++    def spawn(command, **kwargs):
++        captured.append(command)
++        return SimpleNamespace(pid=123)
++
++    monkeypatch.setattr(sys, 'pycache_prefix', prefix)
++    monkeypatch.setattr(start.subprocess, 'Popen', spawn)
++    start.spawn_unmanaged_gateway(tmp_path, deadline=time.monotonic() + 5)
++    command = captured[0]
++    if prefix is None:
++        assert command[:3] == [sys.executable, '-m', 'hermes_cli.main']
++    else:
++        assert command[:5] == [sys.executable, '-X', 'pycache_prefix=' + prefix, '-m', 'hermes_cli.main']
++
++
+ @pytest.mark.platforms("linux")
+ def test_ensure_waits_for_real_control_owner_without_claiming_pending_is_ready(tmp_path):
+     from gateway.control_socket import GatewayControlServer
+diff --git a/tools/browser_harness_dirs.py b/tools/browser_harness_dirs.py
+index cc517e38..bc054164 100644
+--- a/tools/browser_harness_dirs.py
++++ b/tools/browser_harness_dirs.py
+@@ -45,7 +45,7 @@ def daemon_env(env: dict, identity: tuple[str, ...]) -> dict:
+ def socket_dir_budget(platform: str) -> Optional[int]:
+     """The runtime-dir byte budget on ``platform`` (a ``sys.platform`` value) where the harness binds
+     AF_UNIX sockets, else None."""
+-    if platform == "darwin":
++    if platform == "darwin" or platform.startswith("openbsd"):
+         return _MACOS_SOCKET_DIR_BUDGET
+     if platform.startswith("linux"):
+         return _LINUX_SOCKET_DIR_BUDGET
+diff --git a/tools/browser_launcher.py b/tools/browser_launcher.py
+index 9262d0ae..37827a98 100644
+--- a/tools/browser_launcher.py
++++ b/tools/browser_launcher.py
+@@ -820,6 +820,15 @@ def stop_all_browsers() -> None:
+ 
+ def _ephemeral_root(home: str) -> Path:
+     """Where ``home``'s throwaway profiles live; the reaper deletes nothing outside it."""
++    if sys.platform.startswith("openbsd"):
++        digest = hashlib.sha256(home.encode()).hexdigest()[:16]
++        parent = _private_dir(Path("/tmp") / f"hermes-browser-{os.getuid()}")
++        if parent is None or parent.stat().st_mode & 0o077:
++            raise PermissionError("OpenBSD browser temporary root is not privately owned")
++        root = _private_dir(parent / digest)
++        if root is None or root.stat().st_mode & 0o077:
++            raise PermissionError("OpenBSD browser profile root is not privately owned")
++        return root / "chromium"
+     return Path(home) / "cache" / "browser" / "chromium"
+ 
+ 
+diff --git a/tools/browser_session.py b/tools/browser_session.py
+index dca23f44..34d8cbb0 100644
+--- a/tools/browser_session.py
++++ b/tools/browser_session.py
+@@ -76,6 +76,15 @@ def build_browser_env() -> dict:
+     from tools.environments.local import served_profile_child_env
+     env = add_loopback_no_proxy(desktop_env(served_profile_child_env(inherit_credentials=False)))
+     env["TMPDIR"] = socket_safe_tmpdir()
++    import sys
++    if sys.platform.startswith("openbsd"):
++        from tools.browser_launcher import _ephemeral_root, _private_dir
++        root = _ephemeral_root(hermes_home_key()).parent
++        runtime = _private_dir(root / "runtime")
++        if runtime is None or runtime.stat().st_mode & 0o077:
++            raise PermissionError("OpenBSD browser runtime directory is not privately owned")
++        env.update(TMPDIR="/tmp", TMP="/tmp", TEMP="/tmp", XDG_RUNTIME_DIR=str(runtime),
++                   BH_RUNTIME_DIR=str(runtime), BH_RUNTIME_DIR_SHARED="1")
+     return env
+ 
+ 
+diff --git a/pm/native_wheels/__init__.py b/pm/native_wheels/__init__.py
+new file mode 100644
+index 00000000..74f973af
+--- /dev/null
++++ b/pm/native_wheels/__init__.py
+@@ -0,0 +1,6 @@
++"""Explicit offline native assembly; build validates and installs a pinned closure.
++
++This opt-in path does not provision managed Python or change PM platform support.
++"""
++
++__all__: list[str] = []
+diff --git a/pm/native_wheels/build.py b/pm/native_wheels/build.py
+new file mode 100644
+index 00000000..a2e2a500
+--- /dev/null
++++ b/pm/native_wheels/build.py
+@@ -0,0 +1,341 @@
++"""Build a fresh external venv from an explicitly hash-bound offline closure.
++
++Run with the qualified interpreter named by --python. The manifest selects the
++closure, not a dependency group: every selected package must be locked, and its
++active metadata dependencies (including requested extras) must be present.
++"""
++from __future__ import annotations
++
++import argparse
++from dataclasses import dataclass
++from email.parser import BytesParser
++import hashlib
++import importlib.metadata
++import json
++import os
++from pathlib import Path, PurePosixPath
++import re
++import shutil
++import stat
++import subprocess
++import sys
++import tempfile
++import tomllib
++import zipfile
++
++from packaging.markers import Marker, default_environment
++from packaging.requirements import Requirement
++from packaging.specifiers import SpecifierSet
++from packaging.tags import parse_tag, sys_tags
++from packaging.utils import canonicalize_name, parse_wheel_filename
++from packaging.version import Version
++
++from pm.pip_check import override_requirements, overridden_versions
++
++
++@dataclass(frozen=True)
++class Inputs:
++    python: Path
++    pip_wheel: Path
++    pip_sha256: str
++    wheelhouse: Path
++    manifest: Path
++    lock: Path
++    out: Path
++
++
++@dataclass(frozen=True)
++class Wheel:
++    filename: str
++    sha256: str
++    name: str
++    version: str
++    requirements: tuple[str, ...]
++
++
++def digest(path: Path) -> str:
++    with path.open("rb") as stream:
++        return hashlib.file_digest(stream, "sha256").hexdigest()
++
++
++def check_hash(path: Path, expected: str) -> None:
++    if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
++        raise ValueError(f"invalid sha256 for {path}")
++    if digest(path) != expected:
++        raise ValueError(f"sha256 mismatch: {path}")
++
++
++def inspect_archive_members(archive: zipfile.ZipFile, path: Path) -> list[str]:
++    names = archive.namelist()
++    if len(names) != len(set(names)):
++        raise ValueError(f"duplicate archive members: {path.name}")
++    for member in archive.infolist():
++        p = PurePosixPath(member.filename)
++        mode = member.external_attr >> 16
++        if (p.is_absolute() or ".." in p.parts or "\\" in member.filename
++                or ":" in member.filename or stat.S_ISLNK(mode)):
++            raise ValueError(f"unsafe wheel member: {member.filename}")
++    if archive.testzip() is not None:
++        raise ValueError(f"corrupt wheel: {path.name}")
++    return names
++
++
++def inspect_wheel_tags(archive: zipfile.ZipFile, prefix: str, tags: set, path: Path) -> None:
++    wheel_metadata = BytesParser().parsebytes(archive.read(prefix + "/WHEEL"))
++    if wheel_metadata.get("Wheel-Version") != "1.0":
++        raise ValueError(f"unsupported Wheel-Version: {path.name}")
++    internal_tags = set()
++    for tag in wheel_metadata.get_all("Tag", []):
++        internal_tags.update(parse_tag(tag))
++    if not internal_tags or internal_tags != tags:
++        raise ValueError(f"WHEEL tags differ from filename: {path.name}")
++
++
++def inspect_wheel(path: Path, expected: dict) -> Wheel:
++    name, version, _, tags = parse_wheel_filename(path.name)
++    if name != canonicalize_name(expected["name"]) or version != Version(expected["version"]):
++        raise ValueError(f"wheel filename identity mismatch: {path.name}")
++    if not tags.intersection(sys_tags()):
++        raise ValueError(f"incompatible wheel tags: {path.name}")
++    with zipfile.ZipFile(path) as archive:
++        names = inspect_archive_members(archive, path)
++        metadata_paths = [n for n in names if n.endswith(".dist-info/METADATA") and n.count("/") == 1]
++        if len(metadata_paths) != 1:
++            raise ValueError(f"wheel must contain one METADATA: {path.name}")
++        prefix = metadata_paths[0].rsplit("/", 1)[0]
++        stem = prefix.removesuffix(".dist-info")
++        dist_name, separator, dist_version = stem.rpartition("-")
++        if (not separator or canonicalize_name(dist_name) != name
++                or Version(dist_version) != version or prefix + "/RECORD" not in names):
++            raise ValueError(f"invalid dist-info identity or missing RECORD: {path.name}")
++        metadata = BytesParser().parsebytes(archive.read(metadata_paths[0]))
++        inspect_wheel_tags(archive, prefix, tags, path)
++        if (canonicalize_name(metadata["Name"]) != name
++                or Version(metadata["Version"]) != version):
++            raise ValueError(f"wheel metadata identity mismatch: {path.name}")
++        required_python = metadata.get("Requires-Python")
++        if required_python and not SpecifierSet(required_python).contains(default_environment()["python_full_version"]):
++            raise ValueError(f"incompatible Requires-Python: {path.name}")
++        requirements = tuple(metadata.get_all("Requires-Dist", []))
++        for requirement in requirements:
++            Requirement(requirement)
++    return Wheel(path.name, expected["sha256"], name, str(version), requirements)
++
++
++def active(marker: Marker | None, extras: set[str]) -> bool:
++    return marker is None or any(marker.evaluate({"extra": extra}) for extra in extras | {""})
++
++
++def closure_lock_pins(lock: Path) -> dict[str, set[str]]:
++    data = tomllib.loads(lock.read_text(encoding="utf-8"))
++    environment = default_environment()
++    if not SpecifierSet(data.get("requires-python", "")).contains(environment["python_full_version"]):
++        raise ValueError("interpreter does not satisfy lock requires-python")
++    pins: dict[str, set[str]] = {}
++    for package in data.get("package", []):
++        markers = package.get("resolution-markers", [])
++        if markers and not any(Marker(m).evaluate() for m in markers):
++            continue
++        if "version" in package:
++            pins.setdefault(canonicalize_name(package["name"]), set()).add(package["version"])
++    return pins
++
++
++def validate_dependency(text: str, wheel: Wheel, requested_extras: set[str],
++                        selected: dict[str, Wheel], overrides: dict[str, Requirement],
++                        overridden: dict[str, set[str]]) -> str | None:
++    requirement = Requirement(text)
++    if not active(requirement.marker, requested_extras):
++        return None
++    name = canonicalize_name(requirement.name)
++    replacement = overrides.get(name)
++    if replacement is not None:
++        if not active(replacement.marker, requested_extras):
++            return None
++        requirement = replacement
++    if requirement.url:
++        raise ValueError(f"source dependency is not supported: {text}")
++    dependency = selected.get(name)
++    if dependency is None:
++        raise ValueError(f"missing dependency: {wheel.name} requires {requirement}")
++    if not requirement.specifier.contains(dependency.version, prereleases=True):
++        raise ValueError(f"incompatible dependency: {wheel.name} requires {requirement}")
++    if replacement is not None and dependency.version not in overridden.get(name, set()):
++        raise ValueError(f"override is not installed at a locked version: {name}")
++    return name
++
++
++def validate_closure(wheels: list[Wheel], lock: Path,
++                     selected_extras: dict[str, set[str]] | None = None) -> None:
++    pins = closure_lock_pins(lock)
++    selected = {w.name: w for w in wheels}
++    if len(selected) != len(wheels) or not selected:
++        raise ValueError("manifest must select one wheel per package and cannot be empty")
++    for wheel in wheels:
++        if wheel.version not in pins.get(wheel.name, set()):
++            raise ValueError(f"not pinned by lock: {wheel.name}=={wheel.version}")
++    overrides = {}
++    for line in override_requirements(lock):
++        requirement = Requirement(line)
++        name = canonicalize_name(requirement.name)
++        if name in overrides:
++            raise ValueError(f"ambiguous duplicate override: {name}")
++        overrides[name] = requirement
++    overridden = overridden_versions(lock)
++    extras = {name: set((selected_extras or {}).get(name, set())) for name in selected}
++    changed = True
++    while changed:
++        changed = False
++        for wheel in wheels:
++            for text in wheel.requirements:
++                name = validate_dependency(text, wheel, extras[wheel.name], selected, overrides, overridden)
++                if name is None:
++                    continue
++                wanted = set(Requirement(text).extras)
++                if not wanted.issubset(extras[name]):
++                    extras[name].update(wanted)
++                    changed = True
++
++
++def manifest_extras(manifest: dict, wheels: list[Wheel]) -> dict[str, set[str]]:
++    if "packages" not in manifest:
++        return {}
++    packages = manifest["packages"]
++    if not isinstance(packages, dict):
++        raise ValueError("manifest packages must be a name-keyed object")
++    selected = {wheel.name: wheel.version for wheel in wheels}
++    declared = {}
++    extras = {}
++    for name, package in packages.items():
++        normalized = canonicalize_name(name)
++        if normalized in declared or not isinstance(package, dict):
++            raise ValueError(f"invalid or duplicate manifest package: {name}")
++        version = package["version"]
++        requested = package.get("extras", [])
++        if (not isinstance(requested, list)
++                or any(not isinstance(extra, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", extra)
++                       for extra in requested)):
++            raise ValueError(f"invalid manifest extras: {name}")
++        declared[normalized] = version
++        extras[normalized] = {canonicalize_name(extra) for extra in requested}
++    if declared != selected:
++        raise ValueError("manifest packages identities differ from wheel selection")
++    return extras
++
++
++def stage_inputs(inputs: Inputs, stage: Path) -> list[Wheel]:
++    shutil.copyfile(inputs.lock, stage / "uv.lock")
++    manifest = json.loads(inputs.manifest.read_text(encoding="utf-8"))
++    check_hash(stage / "uv.lock", manifest["lock_sha256"])
++    rows = manifest["wheels"]
++    if not isinstance(rows, list):
++        raise ValueError("manifest wheels must be a list")
++    seen = set()
++    for row in rows:
++        filename = row["filename"]
++        if (not isinstance(filename, str) or Path(filename).name != filename
++                or "/" in filename or "\\" in filename or not filename.endswith(".whl")
++                or filename in seen):
++            raise ValueError(f"invalid or duplicate wheel filename: {filename}")
++        seen.add(filename)
++        shutil.copyfile(inputs.wheelhouse / filename, stage / filename)
++        check_hash(stage / filename, row["sha256"])
++    pip_path = stage / "installer" / inputs.pip_wheel.name
++    pip_path.parent.mkdir()
++    shutil.copyfile(inputs.pip_wheel, pip_path)
++    check_hash(pip_path, inputs.pip_sha256)
++    pip_name, pip_version, _, _ = parse_wheel_filename(pip_path.name)
++    if pip_name != "pip":
++        raise ValueError("installer wheel must be pip")
++    inspect_wheel(pip_path, {"name": "pip", "version": str(pip_version), "sha256": inputs.pip_sha256})
++    wheels = [inspect_wheel(stage / row["filename"], row) for row in rows]
++    validate_closure(wheels, stage / "uv.lock", manifest_extras(manifest, wheels))
++    return wheels
++
++
++def install_directories(python: Path, out: Path, env: dict[str, str], cwd: Path) -> list[str]:
++    """Query only the empty venv, before any wheel can supply startup hooks."""
++    script = (
++        "import json,sysconfig; "
++        "print(json.dumps([sysconfig.get_path(k) for k in ('purelib','platlib')]))"
++    )
++    result = subprocess.run([str(python), "-I", "-c", script], env=env, cwd=cwd,
++                            check=True, capture_output=True, text=True)
++    directories = list(dict.fromkeys(json.loads(result.stdout)))
++    for directory in directories:
++        if not Path(directory).resolve().is_relative_to(out.resolve()):
++            raise ValueError(f"install directory outside output: {directory}")
++    return directories
++
++
++def installed_metadata(directories: list[str]) -> dict:
++    """Read metadata as data without importing or starting the installed runtime."""
++    found = {}
++    for distribution in importlib.metadata.distributions(path=directories):
++        key = canonicalize_name(distribution.metadata["Name"])
++        if key in found:
++            raise ValueError(f"duplicate installed distribution: {key}")
++        found[key] = (distribution.version, sorted(distribution.metadata.get_all("Requires-Dist", [])))
++    return found
++
++
++def build(inputs: Inputs) -> Path:
++    for path in (inputs.python, inputs.pip_wheel, inputs.wheelhouse, inputs.manifest, inputs.lock, inputs.out):
++        if not path.is_absolute():
++            raise ValueError(f"absolute path required: {path}")
++    if inputs.python != Path(sys.executable):
++        raise ValueError("run this module with the exact interpreter supplied as --python")
++    if os.path.lexists(inputs.out):
++        raise FileExistsError(f"output already exists: {inputs.out}")
++    if not inputs.out.parent.is_dir():
++        raise ValueError("output parent must already exist")
++    with tempfile.TemporaryDirectory(prefix="native-wheels-", dir=inputs.out.parent) as temporary:
++        stage = Path(temporary)
++        wheels = stage_inputs(inputs, stage)
++        requirements = stage / "requirements.txt"
++        requirements.write_text("".join(
++            f"{(stage / w.filename).as_uri()} --hash=sha256:{w.sha256}\n" for w in wheels
++        ), encoding="utf-8")
++        env = {k: v for k, v in os.environ.items()
++               if not k.startswith(("PYTHON", "PIP_", "UV_")) and k not in {"VIRTUAL_ENV", "CONDA_PREFIX"}}
++        env.update(HOME=str(stage), TMPDIR=str(stage), PIP_CONFIG_FILE=os.devnull)
++        inputs.out.mkdir(mode=0o700)
++        owned = inputs.out.stat()
++        try:
++            subprocess.run([str(inputs.python), "-I", "-m", "venv", "--without-pip", str(inputs.out)],
++                           check=True, env=env, cwd=stage)
++            python = inputs.out / "bin" / "python"
++            directories = install_directories(python, inputs.out, env, stage)
++            pip_path = stage / "installer" / inputs.pip_wheel.name
++            bootstrap = "import sys,runpy; sys.path.insert(0,sys.argv.pop(1)); runpy.run_module('pip',run_name='__main__')"
++            subprocess.run([str(python), "-I", "-c", bootstrap, str(pip_path),
++                            "--isolated", "--disable-pip-version-check", "install",
++                            "--no-deps", "--no-index", "--no-cache-dir", "--require-hashes",
++                            "--only-binary=:all:", "--no-compile", "-r", str(requirements)],
++                           check=True, env=env, cwd=stage)
++            expected = {w.name: (w.version, sorted(w.requirements)) for w in wheels}
++            if installed_metadata(directories) != expected:
++                raise ValueError("installed metadata differs from verified closure")
++        except BaseException:
++            if os.path.lexists(inputs.out):
++                current = inputs.out.lstat()
++                if (current.st_dev, current.st_ino) == (owned.st_dev, owned.st_ino):
++                    shutil.rmtree(inputs.out)
++            raise
++    return inputs.out / "bin" / "python"
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description=__doc__)
++    for name in ("python", "pip-wheel", "wheelhouse", "manifest", "lock", "out"):
++        parser.add_argument("--" + name, required=True, type=Path)
++    parser.add_argument("--pip-sha256", required=True)
++    args = parser.parse_args()
++    try:
++        print(build(Inputs(**vars(args))))
++    except (ValueError, OSError, KeyError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
++        parser.exit(1, f"native wheel assembly failed: {error}\n")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tests/pm/test_native_wheels.py b/tests/pm/test_native_wheels.py
+new file mode 100644
+index 00000000..7f3fdd79
+--- /dev/null
++++ b/tests/pm/test_native_wheels.py
+@@ -0,0 +1,203 @@
++"""Standalone offline contracts for the explicit native wheel assembler."""
++from dataclasses import replace
++import ensurepip
++import json
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++import unittest
++from unittest.mock import patch
++import zipfile
++
++from pm.native_wheels.build import Inputs, build, digest, stage_inputs
++
++
++class NativeWheelsTests(unittest.TestCase):
++    def setUp(self):
++        self.temporary = tempfile.TemporaryDirectory()
++        self.addCleanup(self.temporary.cleanup)
++        self.root = Path(self.temporary.name)
++        self.wheelhouse = self.root / "wheels"
++        self.wheelhouse.mkdir()
++        self.lock = self.root / "uv.lock"
++        self.manifest = self.root / "manifest.json"
++        self.rows = []
++        bundled = list((Path(ensurepip.__file__).parent / "_bundled").glob("pip-*.whl"))
++        if not bundled:
++            self.skipTest("requires a local ensurepip wheel; no acquisition in tests")
++        self.pip = bundled[0]
++        self.inputs = Inputs(Path(sys.executable), self.pip, digest(self.pip), self.wheelhouse,
++                             self.manifest, self.lock, self.root / "out")
++        self.wheel("demo", "1.0")
++        self.publish()
++
++    def wheel(self, name, version, requirements=(), extra_member=None, members=None):
++        filename = f"{name}-{version}-py3-none-any.whl"
++        path = self.wheelhouse / filename
++        prefix = f"{name}-{version}.dist-info"
++        metadata = f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n"
++        metadata += "".join(f"Requires-Dist: {r}\n" for r in requirements)
++        with zipfile.ZipFile(path, "w") as archive:
++            archive.writestr(prefix + "/METADATA", metadata)
++            archive.writestr(prefix + "/WHEEL", "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
++            archive.writestr(prefix + "/RECORD", "")
++            archive.writestr(name + ".py", "VALUE = 42\n")
++            if extra_member:
++                archive.writestr(extra_member, "unsafe")
++            for member, content in (members or {}).items():
++                archive.writestr(member, content)
++        self.rows = [r for r in self.rows if r["name"] != name]
++        self.rows.append(dict(filename=filename, sha256=digest(path), name=name, version=version))
++
++    def publish(self, overrides=""):
++        text = 'version = 1\nrequires-python = ">=3.11"\n'
++        if overrides:
++            text += "[manifest]\noverrides = [" + overrides + "]\n"
++        for row in self.rows:
++            text += f'[[package]]\nname = "{row["name"]}"\nversion = "{row["version"]}"\n'
++        self.lock.write_text(text)
++        self.manifest.write_text(json.dumps(dict(lock_sha256=digest(self.lock), wheels=self.rows)))
++
++    def rejected_without_execution(self, message):
++        with patch("pm.native_wheels.build.subprocess.run") as run:
++            with self.assertRaisesRegex((ValueError, FileNotFoundError), message):
++                build(self.inputs)
++            run.assert_not_called()
++        self.assertFalse(self.inputs.out.exists())
++
++    def test_actual_cli_creates_exact_isolated_runtime(self):
++        command = [sys.executable, "-m", "pm.native_wheels.build"]
++        for key, value in vars(self.inputs).items():
++            command.extend(["--" + key.replace("_", "-"), str(value)])
++        subprocess.run(command, check=True, capture_output=True, text=True)
++        result = subprocess.run([str(self.inputs.out / "bin/python"), "-I", "-c",
++                                 "import demo; print(demo.VALUE)"],
++                                check=True, capture_output=True, text=True)
++        self.assertEqual(result.stdout.strip(), "42")
++
++    def test_assembly_does_not_execute_installed_startup_code(self):
++        pth_sentinel = self.root / "pth-executed"
++        site_sentinel = self.root / "sitecustomize-executed"
++        self.wheel("demo", "1.0", members={
++            "hostile.pth": f"import pathlib; pathlib.Path({str(pth_sentinel)!r}).write_text('executed')\n",
++            "sitecustomize.py": f"from pathlib import Path\nPath({str(site_sentinel)!r}).write_text('executed')\n",
++        })
++        self.publish()
++        build(self.inputs)
++        self.assertFalse(pth_sentinel.exists(), "assembly executed installed .pth code")
++        self.assertFalse(site_sentinel.exists(), "assembly executed installed sitecustomize")
++        self.assertTrue(self.inputs.out.is_dir())
++
++    def test_missing_corrupt_and_unlocked_inputs_fail_before_execution(self):
++        path = self.wheelhouse / self.rows[0]["filename"]
++        original = path.read_bytes()
++        path.unlink()
++        self.rejected_without_execution("No such file")
++        path.write_bytes(original + b"changed")
++        self.rejected_without_execution("sha256 mismatch")
++        path.write_bytes(original)
++        self.lock.write_text('version = 1\n')
++        self.rejected_without_execution("sha256 mismatch")
++        self.manifest.write_text(json.dumps(dict(lock_sha256=digest(self.lock), wheels=self.rows)))
++        self.rejected_without_execution("not pinned")
++
++    def test_sources_and_traversal_are_rejected(self):
++        self.rows[0]["filename"] = "../source.tar.gz"
++        self.publish()
++        self.rejected_without_execution("filename")
++        self.rows.clear()
++        self.wheel("demo", "1.0", extra_member="../escape")
++        self.publish()
++        self.rejected_without_execution("unsafe wheel member")
++
++    def test_missing_dependency_and_transitive_extra_fail(self):
++        self.wheel("demo", "1.0", ["child[feature]>=1"])
++        self.publish()
++        self.rejected_without_execution("missing dependency")
++        self.wheel("child", "1.0", ['absent; extra == "feature"'])
++        self.publish()
++        self.rejected_without_execution("missing dependency")
++
++    def test_lock_override_allows_only_locked_replacement(self):
++        self.wheel("demo", "1.0", ["child==0.9"])
++        self.wheel("child", "1.0")
++        self.publish()
++        self.rejected_without_execution("incompatible dependency")
++        self.publish('{name="child", specifier="==1.0"}')
++        build(self.inputs)
++        self.assertTrue((self.inputs.out / "bin/python").exists())
++
++    def test_marker_disabled_override_and_inactive_dependency(self):
++        self.wheel("demo", "1.0", ['absent; python_version < "3"', "disabled>=1"])
++        self.publish('{name="disabled", marker="sys_platform == \'never\'"}')
++        with tempfile.TemporaryDirectory(dir=self.root) as stage:
++            wheels = stage_inputs(self.inputs, Path(stage))
++        self.assertEqual([wheel.name for wheel in wheels], ["demo"])
++
++    def test_incompatible_tags_fail_before_execution(self):
++        path = self.wheelhouse / self.rows[0]["filename"]
++        replacement = path.with_name("demo-1.0-cp299-cp299-any.whl")
++        path.rename(replacement)
++        self.rows[0]["filename"] = replacement.name
++        self.publish()
++        self.rejected_without_execution("incompatible wheel tags")
++
++    def select_packages(self, extras):
++        manifest = json.loads(self.manifest.read_text())
++        manifest["packages"] = {
++            row["name"]: dict(version=row["version"], source={"registry": "offline"},
++                              extras=extras.get(row["name"], [])) for row in self.rows
++        }
++        self.manifest.write_text(json.dumps(manifest))
++
++    def test_selected_package_extras_require_leaf_before_execution(self):
++        self.wheel("demo", "1.0", ['leaf>=1; extra == "feature"'])
++        self.publish()
++        self.select_packages({"demo": ["feature"]})
++        self.rejected_without_execution("missing dependency")
++        self.wheel("leaf", "1.0")
++        self.publish()
++        self.select_packages({"demo": ["feature"]})
++        build(self.inputs)
++        self.assertTrue((self.inputs.out / "bin/python").exists())
++
++    def test_package_selection_must_match_wheel_identities(self):
++        self.select_packages({})
++        manifest = json.loads(self.manifest.read_text())
++        manifest["packages"]["demo"]["version"] = "2.0"
++        self.manifest.write_text(json.dumps(manifest))
++        self.rejected_without_execution("identities differ")
++        manifest["packages"] = {}
++        self.manifest.write_text(json.dumps(manifest))
++        self.rejected_without_execution("identities differ")
++
++    def test_existing_output_and_symlink_preserved(self):
++        self.inputs.out.mkdir()
++        marker = self.inputs.out / "precious"
++        marker.write_text("keep")
++        with self.assertRaises(FileExistsError):
++            build(self.inputs)
++        self.assertEqual(marker.read_text(), "keep")
++        marker.unlink()
++        self.inputs.out.rmdir()
++        self.inputs.out.symlink_to(self.root / "missing")
++        with self.assertRaises(FileExistsError):
++            build(self.inputs)
++        self.assertTrue(self.inputs.out.is_symlink())
++
++    def test_bad_installer_hash_prevents_execution(self):
++        self.inputs = replace(self.inputs, pip_sha256="0" * 64)
++        self.rejected_without_execution("sha256 mismatch")
++
++    def test_post_install_mismatch_removes_only_owned_output(self):
++        with patch("pm.native_wheels.build.installed_metadata", return_value={}):
++            with self.assertRaisesRegex(ValueError, "installed metadata differs"):
++                build(self.inputs)
++        self.assertFalse(self.inputs.out.exists())
++        self.assertTrue(self.pip.is_file())
++        self.assertTrue(self.wheelhouse.is_dir())
++
++
++if __name__ == "__main__":
++    unittest.main()

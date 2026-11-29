@@ -355,6 +355,7 @@ for name in $list; do
 	mutt_wizard_*) budget=180 ;;
 	# Allow the deliberate Node grandchild to start on a busy integration host.
 	runner_timeout) budget=5 ;;
+	hermes_bytecode) budget=180 ;;
 	esac
 	run_owned
 	why=

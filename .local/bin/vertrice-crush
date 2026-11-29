@@ -1,0 +1,146 @@
+#!/bin/sh
+# Explicit worker entry point; not a sandbox. See share/vertrice/crush/README.md.
+set -eu
+umask 077
+fail() { printf '%s\n' "vertrice-crush: $*" >&2; exit 1; }
+usage() {
+	printf '%s\n' 'usage: vertrice-crush attended WORKSPACE JOB [--resume]' \
+	    '       vertrice-crush terminal WORKSPACE JOB [--resume] (new xterm, attended)' \
+	    '       vertrice-crush unattended|research WORKSPACE JOB TASKFILE|- [--resume]' >&2
+	exit 2
+}
+[ "$#" -ge 3 ] || usage
+if [ "$1" = terminal ]; then
+	if [ "$#" -ne 3 ]; then
+		[ "$#" -eq 4 ] && [ "$4" = --resume ] || usage
+	fi
+	shift
+	exec /usr/X11R6/bin/xterm -e "$HOME/.local/bin/vertrice-crush" attended "$@"
+fi
+mode=$1 workspace=$2 name=$3
+shift 3
+case $mode in attended|unattended|research) ;; *) usage ;; esac
+case $name in ''|*[!a-zA-Z0-9_-]*) fail 'JOB must contain only letters, digits, _ or -' ;; esac
+case $workspace in /*) ;; *) fail 'WORKSPACE must be an explicit absolute directory' ;; esac
+[ -d "$workspace" ] || fail 'WORKSPACE must already exist'
+# A sentinel preserves trailing newlines in pwd output through substitution.
+workspace=$(cd "$workspace" && pwd -P && printf '. ' ) || fail 'cannot resolve workspace'
+workspace=${workspace%'. '}
+workspace=${workspace%'
+'}
+case $workspace in *'
+'*) fail 'newline in workspace path' ;; esac
+assets=$HOME/.local/share/vertrice/crush
+profile=${VERTRICE_CRUSH_PROFILE:-}
+[ -n "$profile" ] || fail 'set VERTRICE_CRUSH_PROFILE to an existing trusted profile'
+case $profile in /*) ;; *) fail 'profile root must be absolute' ;; esac
+[ -d "$profile/data/crush" ] || fail 'saved OAuth profile missing; no automatic login'
+state=$HOME/.local/state/vertrice/crush-work
+job=$state/$name
+task=
+if [ "$mode" != attended ]; then
+	[ "$#" -ge 1 ] || usage
+	task=$1
+	shift
+fi
+resume=false
+if [ "$#" -eq 1 ] && [ "$1" = --resume ]; then resume=true; shift; fi
+[ "$#" -eq 0 ] || usage
+runtime=${VERTRICE_CRUSH_RUNTIME-system}
+case $runtime in
+system) executable=/usr/local/bin/crush ;;
+packaged)
+	executable=$("$HOME/.local/bin/crush" --print-executable) || fail 'packaged runtime validation failed; no fallback'
+	case $executable in /*) ;; *) fail 'packaged runtime did not resolve an absolute executable' ;; esac
+	;;
+*) fail 'VERTRICE_CRUSH_RUNTIME must be system or packaged' ;;
+esac
+[ -x "$executable" ] && [ -f "$executable" ] || fail 'selected runtime is not executable'
+# Config is executable code. Reject discovery collisions, including ancestors.
+p=$workspace
+while :; do
+	for f in .crushrc crushrc .crush.json crush.json; do
+		if [ "$p" = "$workspace" ] && [ "$f" = crush.json ] && $resume; then continue; fi
+		[ ! -e "$p/$f" ] && [ ! -L "$p/$f" ] || fail "config collision: $p/$f"
+	done
+	[ "$p" != / ] || break
+	p=${p%/*}; [ -n "$p" ] || p=/
+done
+mkdir -p "$state"
+if $resume; then
+	[ -d "$job" ] || fail 'unknown job'
+	[ "$(readlink -f "$job/workspace")" = "$workspace" ] || fail 'workspace differs from saved job'
+	[ "$(/bin/cat "$job/mode")" = "$mode" ] || fail 'mode differs from saved job'
+	[ -f "$job/runtime" ] && [ ! -L "$job/runtime" ] || fail 'saved runtime missing; inspect legacy job before resuming'
+	[ "$(/bin/cat "$job/runtime")" = "$runtime" ] || fail 'runtime differs from saved job'
+	[ -f "$workspace/crush.json" ] && [ ! -L "$workspace/crush.json" ] || fail 'project config missing or symlinked'
+	cmp -s "$assets/$mode.json" "$workspace/crush.json" || fail 'project config changed; review before resuming'
+else
+	mkdir "$job" || fail 'job exists; choose another JOB or use --resume'
+	ln -s "$workspace" "$job/workspace"
+	printf '%s\n' "$mode" > "$job/mode"
+	printf '%s\n' "$runtime" > "$job/runtime"
+	cp "$assets/$mode.json" "$workspace/crush.json"
+fi
+mkdir "$job/lock" 2>/dev/null || fail 'job already active (or stale lock; inspect before removing)'
+child=
+pending=
+cleanup() {
+	if [ -z "$child" ]; then
+		rmdir "$job/lock"
+	else
+		printf '%s\n' "vertrice-crush: child liveness unknown; retaining $job/lock" >&2
+	fi
+}
+cancel() {
+	pending=$1
+	[ -n "$child" ] || return 0
+	# Forward to the direct child only, then reap before releasing its lock.
+	trap '' INT TERM HUP
+	kill -s "$pending" "$child" 2>/dev/null || :
+	reaped=0
+	wait "$child" || reaped=$?
+	[ "$reaped" -eq 127 ] || child=
+	case $pending in INT) exit 130 ;; HUP) exit 129 ;; *) exit 143 ;; esac
+}
+trap cleanup EXIT
+trap 'cancel INT' INT
+trap 'cancel TERM' TERM
+trap 'cancel HUP' HUP
+mkdir -p "$job/config" "$job/data" "$job/cache" "$job/tmp" "$job/skills" "$job/bin"
+cp "$assets/worker-shell-check" "$job/bin/shell-check"
+chmod 700 "$job/bin/shell-check"
+if [ "$mode" != attended ]; then
+	input=$(mktemp "$job/task.XXXXXXXX")
+	if [ "$task" = - ]; then /bin/cat > "$input"; else /bin/cat < "$task" > "$input"; fi
+	[ -s "$input" ] || fail 'empty task'
+fi
+# No inherited API keys, proxy settings, provider endpoint overrides or debug flags.
+# Attended read-tool exemptions come from the template; never blanket --yolo.
+# Native headless run autoapproves independently; neither route is a sandbox.
+set -- "$executable" --cwd "$workspace" --data-dir "$job/data"
+if $resume; then set -- "$@" --continue; fi
+if [ "$mode" != attended ]; then set -- "$@" run --quiet; fi
+run() {
+	exec /usr/bin/env -i HOME="$profile/home" PATH="$job/bin:/usr/local/bin:/usr/bin:/bin" \
+	    TERM="${TERM:-xterm-256color}" LANG=C.UTF-8 BROWSER=/usr/bin/false \
+	    TMPDIR="$job/tmp" XDG_CONFIG_HOME="$job/config" \
+	    XDG_DATA_HOME="$profile/data" XDG_CACHE_HOME="$job/cache" \
+	    XDG_STATE_HOME="$profile/state" CRUSH_GLOBAL_CONFIG="$job/config" \
+	    CRUSH_GLOBAL_DATA="$profile/data/crush" CRUSH_CACHE_DIR="$job/cache" \
+	    CRUSH_SKILLS_DIR="$job/skills" CRUSH_DISABLE_METRICS=true \
+	    VERTRICE_CRUSH_SHELL_LSP="$HOME/.local/bin/shell-lsp-oksh" \
+	    CRUSH_CLIENT_SERVER=false CRUSH_DISABLE_PROVIDER_AUTO_UPDATE=true "$@"
+}
+# Explicit stdin keeps attended terminal input when starting an async child.
+if [ -n "$pending" ]; then
+	case $pending in INT) exit 130 ;; HUP) exit 129 ;; *) exit 143 ;; esac
+fi
+if [ "$mode" = attended ]; then run "$@" <&0 & else run "$@" < "$input" & fi
+child=$!
+[ -z "$pending" ] || cancel "$pending"
+status=0
+wait "$child" || status=$?
+# 127 cannot establish that this was a known, reaped child: keep the lock.
+[ "$status" -eq 127 ] || child=
+exit "$status"

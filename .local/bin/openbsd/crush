@@ -85,6 +85,9 @@ def main():
     if not re.fullmatch(r"generations/gen-[a-zA-Z0-9_-]+", target):
         raise ValueError("current is outside the private generations directory")
     binary = validate(app / target)
+    if sys.argv[1:] == ["--print-executable"]:
+        print(binary)
+        return
     os.execv(str(binary), [str(binary), *sys.argv[1:]])
 
 

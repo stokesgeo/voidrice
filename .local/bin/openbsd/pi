@@ -20,13 +20,4 @@ umask 077
 # Route native self-update through the same generation lock, never npm in-place.
 PI_SELF_UPDATE_COMMAND="$HOME/.local/bin/openbsd/vertrice-update --pi"
 export PI_SELF_UPDATE_COMMAND
-# Reset inherited terminal modes once, here rather than in a byte patch of the
-# runtime that would need re-qualifying on every upstream bump. A program that
-# crashed after enabling mouse reporting or the alternate screen leaves wheel
-# and Shift+PageUp dead in regular mode, because Pi's inline renderer never
-# clears modes it did not set. Fullscreen re-establishes its own modes. Only a
-# terminal can hold such state, so RPC/print/JSON and piped runs emit nothing.
-if [ -t 1 ]; then
-	printf '\033[?1000l\033[?1002l\033[?1003l\033[?1004l\033[?1006l\033[?1049l'
-fi
 exec "$entry" "$@"

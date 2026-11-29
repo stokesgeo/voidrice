@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+[ "$#" -ge 1 ] || { echo 'usage: shell-check PATH...' >&2; exit 2; }
+[ -n "${VERTRICE_CRUSH_SHELL_LSP:-}" ] && [ -x "$VERTRICE_CRUSH_SHELL_LSP" ] || {
+	printf '%s\n' 'shell-check: reviewed shell-lsp-oksh is unavailable' >&2
+	exit 1
+}
+exec "$VERTRICE_CRUSH_SHELL_LSP" check -f gcc "$@"

@@ -14,6 +14,7 @@
 !extensions/campaign-context.ts
 !extensions/conversation-ui.ts
 !extensions/general-tools.ts
+!extensions/shell-tools.ts
 !extensions/ipe.ts
 !extensions/work.ts
 !extensions/shared-instructions.mjs

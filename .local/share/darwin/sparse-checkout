@@ -33,6 +33,8 @@
 # not give without root: the temperature, the clock and per-core ticks.
 /.local/bin/
 !/.local/bin/openbsd/
+!/.local/bin/vertrice-shell-lsp-oksh
+!/.local/bin/shell-check
 !/.local/bin/bk
 !/.local/bin/cdxb
 !/.local/bin/cron/README.md
@@ -46,6 +48,7 @@
 !/.local/bin/remaps
 !/.local/bin/unmounter
 !/.local/bin/vertrice-dict
+!/.local/bin/vertrice-crush
 !/.local/bin/xdg-terminal-exec
 !/.local/bin/statusbar/sb-brightness
 !/.local/bin/statusbar/sb-cpu

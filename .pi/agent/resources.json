@@ -3,7 +3,7 @@
   "files": [
     {
       "path": ".gitignore",
-      "sha256": "60b14d13c4f61a224b1d48848ea7fe567045c962df2813d1fec1ef7c72763b57",
+      "sha256": "a3a8b2d88e1f8ce623597813202d187c61dce051ba3ce941d11b37ba624e0f8b",
       "mode": "0644"
     },
     {
@@ -54,6 +54,11 @@
     {
       "path": "extensions/general-tools.ts",
       "sha256": "c00458036409fbcfa03055c716e8b78aaf306fa4111eee1b1c9f625008c2741b",
+      "mode": "0644"
+    },
+    {
+      "path": "extensions/shell-tools.ts",
+      "sha256": "0202089c3ce3774f1b4d8546221161c60209694f2f945798adbf42b59b2da5f8",
       "mode": "0644"
     },
     {
@@ -257,6 +262,7 @@
     "extensions/agent-board.ts",
     "extensions/conversation-ui.ts",
     "extensions/general-tools.ts",
+    "extensions/shell-tools.ts",
     "extensions/ipe.ts",
     "extensions/work.ts",
     "extensions/self-maintain.ts",
@@ -289,6 +295,7 @@
       "extensions/agent-board.ts",
       "extensions/conversation-ui.ts",
       "extensions/general-tools.ts",
+      "extensions/shell-tools.ts",
       "extensions/ipe.ts",
       "extensions/campaign-context.ts",
       "extensions/self-maintain.ts",

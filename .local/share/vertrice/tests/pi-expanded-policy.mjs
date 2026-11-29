@@ -12,8 +12,10 @@ import { setTimeout as delay } from "node:timers/promises";
 const root = process.argv[2];
 assert(root, "source root required");
 const policyPath = root + "/.pi/agent/extensions/subagent/child-policy.ts";
-const js = stripTypeScriptTypes(readFileSync(policyPath, "utf8")).replaceAll("export function", "function");
-const { childArgs, superviseCancellation } = compileFunction(js + "\nreturn { childArgs, superviseCancellation };", ["setTimeout", "clearTimeout"])(setTimeout, clearTimeout);
+const extensionDir = path.dirname(policyPath);
+const fixtureProcess = { env: { PI_CODING_AGENT_DIR: "/fixture/profile", PI_CA_AGENT: "/fixture/profile" } };
+const js = stripTypeScriptTypes(readFileSync(policyPath, "utf8")).replace(/^import .*;\n/gm, "").replaceAll("export function", "function");
+const { childArgs, superviseCancellation } = compileFunction(js + "\nreturn { childArgs, superviseCancellation };", ["setTimeout", "clearTimeout", "path", "__dirname", "process"])(setTimeout, clearTimeout, path, extensionDir, fixtureProcess);
 let checks = 0;
 const args = childArgs([], "qualification/fixture", "high");
 for (const flag of ["--no-session", "--offline", "--no-approve", "--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files", "--no-tools"]) {
@@ -27,8 +29,18 @@ for (const forbidden of ["subagent", "codemode", "mcp__anything", "+bash", "*"])
 	assert.throws(() => childArgs([forbidden], "qualification/fixture"), /Unreviewed child tool/); checks++;
 }
 const readonly = childArgs(["read", "grep", "find", "ls"], "qualification/fixture");
-assert.equal(readonly[readonly.indexOf("--tools") + 1], "read,grep,find,ls"); checks++;
+assert.equal(readonly[readonly.indexOf("--tools") + 1], "read,grep,find,ls,context_search,context_read"); checks++;
+assert.equal(readonly[readonly.indexOf("-e") + 1], path.resolve(extensionDir, "../work.ts")); checks++;
 assert(!readonly.includes("--no-tools")); checks++;
+for (const tool of ["write", "edit"]) {
+	const writer = childArgs(["read", tool], "qualification/fixture");
+	assert.equal(writer[writer.indexOf("--tools") + 1], `read,${tool},work_task,context_search,context_read`); checks++;
+}
+for (const env of [{}, { PI_CODING_AGENT_DIR: "/fixture/profile", PI_CA_AGENT: "/other/profile" }]) {
+	fixtureProcess.env = env;
+	assert.throws(() => childArgs([], "qualification/fixture"), /Generation agent identity missing/); checks++;
+}
+fixtureProcess.env = { PI_CODING_AGENT_DIR: "/fixture/profile", PI_CA_AGENT: "/fixture/profile" };
 
 const agentsSource = stripTypeScriptTypes(readFileSync(root + "/.pi/agent/extensions/subagent/agents.ts", "utf8"));
 const fn = agentsSource.slice(agentsSource.indexOf("export function parseToolList"), agentsSource.indexOf("function loadAgentsFromDir")).replace("export function", "function");
@@ -47,8 +59,8 @@ const trackedFs = new Proxy(fs, { get(target, key) {
 	return (...args) => { touched.push(args[0]); return target[key](...args); };
 } });
 const discoverySource = agentsSource.replace(/^import .*;\n/gm, "").replaceAll("export function", "function");
-const discover = compileFunction(discoverySource + "\nreturn discoverAgents;", ["fs", "path", "getAgentDir", "parseFrontmatter"])(
-	trackedFs, path, () => path.dirname(userDir), () => ({ frontmatter: { name: "fixture", description: "fixture", tools: "read" }, body: "fixture" }));
+const discover = compileFunction(discoverySource + "\nreturn discoverAgents;", ["fs", "path", "__dirname", "parseFrontmatter"])(
+	trackedFs, path, extensionDir, () => ({ frontmatter: { name: "fixture", description: "fixture", tools: "read" }, body: "fixture" }));
 assert.equal(discover().length, 1); checks++;
 assert(touched.length > 0 && touched.every(file => file === userDir || file.startsWith(userDir + path.sep))); checks++;
 

@@ -2,7 +2,7 @@
   "schema": 1,
   "piVersion": "1.6.0",
   "pristineTree": "2f1728e10032e7342c5d2825c0608dec32880b10a97e16ebfe25fb2f1d4a26f9",
-  "runtimePatchesSha256": "109d383659e64e5e72bdb700fa384e7127485649e9bf209a7be26c296a74ae8f",
+  "runtimePatchesSha256": "15fee9877fa78ea652d58a2afabecc6ef3911e5f889df5693a1a255ab5e969ff",
   "costModules": {
     "ledger.mjs": "916dbfa98b6baba028a124531366ec99435bfcee32dfd88b8578729a8c6eea32",
     "native-contract.d.ts": "435bff347ec19ccb4c17c06b6c41bf1813d6f8c9b9dc625678116876acf3a850",

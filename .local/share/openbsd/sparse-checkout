@@ -20,6 +20,7 @@
 /.pi/agent/extensions/campaign-context.ts
 /.pi/agent/extensions/conversation-ui.ts
 /.pi/agent/extensions/general-tools.ts
+/.pi/agent/extensions/shell-tools.ts
 /.pi/agent/extensions/ipe.ts
 /.pi/agent/extensions/work.ts
 /.pi/agent/extensions/shared-instructions.mjs
@@ -85,6 +86,12 @@
 /.local/share/vertrice/SOURCE-UPDATES.md
 /.local/share/vertrice/KEYS.png
 /.local/share/vertrice/reading
+/.local/share/vertrice/shell-lsp-oksh/
+/.local/share/vertrice/crush/README.md
+/.local/share/vertrice/crush/attended.json
+/.local/share/vertrice/crush/unattended.json
+/.local/share/vertrice/crush/research.json
+/.local/share/vertrice/crush/worker-shell-check
 !/.local/share/openbsd/pi/mcp.example.json
 !/.local/share/openbsd/pi/portable/test.mjs
 !/.local/share/openbsd/pi/portable/admission-test.mjs

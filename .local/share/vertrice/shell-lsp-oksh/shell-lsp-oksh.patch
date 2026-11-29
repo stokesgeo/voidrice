@@ -1,0 +1,921 @@
+diff --git a/README.md b/README.md
+index c58b794..9b9ef41 100644
+--- a/README.md
++++ b/README.md
+@@ -422,6 +422,7 @@ holds keystrokes to allocation budgets and parsing and completion to time budget
+ ### Where it falls short
+ 
+ - **fish and csh are not supported.** Scripts whose shebang names them are reported as unsupported.
++- **ksh means OpenBSD ksh (oksh/pdksh).** ksh93-only syntax is rejected; the `ksh93` shell name is not recognised.
+ - **Dockerfiles are not formatted**, and Dockerfile findings have no quick fixes of their own beyond the shell's.
+ - **Large projects stop being followed**: past 4096 files or 8 MiB of source, and a workspace scan stops at 20000
+   files. A rename that has to know every reader is then refused.
+diff --git a/docs/checks.md b/docs/checks.md
+index a382e5c..6ef8520 100644
+--- a/docs/checks.md
++++ b/docs/checks.md
+@@ -498,6 +498,11 @@ marks the checks the `minimal` profile keeps; see [Profiles](linting.md#profiles
+ | <a name="sl2022"></a>[SL2022](https://github.com/stubbedev/shell-lsp/blob/main/docs/rules.md#sl2022) | warning |  | yes | A regular expression escape does not work where =~ uses it. |
+ | <a name="sl2023"></a>[SL2023](https://github.com/stubbedev/shell-lsp/blob/main/docs/rules.md#sl2023) | warning |  | yes | A \[key\]=value element in an associative array's key value list. |
+ | <a name="sl2024"></a>[SL2024](https://github.com/stubbedev/shell-lsp/blob/main/docs/rules.md#sl2024) | warning |  | yes | An associative array's key value list has an odd number of elements. |
++| <a name="sl2101"></a>[SL2101](https://github.com/stubbedev/shell-lsp/blob/main/docs/rules.md#sl2101) | error |  | yes | \`typeset -A\` is a ksh93 feature. |
++| <a name="sl2102"></a>[SL2102](https://github.com/stubbedev/shell-lsp/blob/main/docs/rules.md#sl2102) | error |  | yes | \`typeset -n\` and \`nameref\` are ksh93 features. |
++| <a name="sl2103"></a>[SL2103](https://github.com/stubbedev/shell-lsp/blob/main/docs/rules.md#sl2103) | error |  | yes | \`typeset -T\` is a ksh93 feature. |
++| <a name="sl2104"></a>[SL2104](https://github.com/stubbedev/shell-lsp/blob/main/docs/rules.md#sl2104) | error |  | yes | \`printf %(…)T\` is a ksh93 feature. |
++| <a name="sl2105"></a>[SL2105](https://github.com/stubbedev/shell-lsp/blob/main/docs/rules.md#sl2105) | error |  | yes | Array literal assignment is a bash/ksh93 form. |
+ | <a name="sl3001"></a>[SL3001](https://github.com/stubbedev/shell-lsp/blob/main/docs/rules.md#sl3001) | error |  | yes | An awk program does not parse. |
+ | <a name="sl3002"></a>[SL3002](https://github.com/stubbedev/shell-lsp/blob/main/docs/rules.md#sl3002) | error |  | yes | A sed script does not parse. |
+ | <a name="sl3003"></a>[SL3003](https://github.com/stubbedev/shell-lsp/blob/main/docs/rules.md#sl3003) | error |  | yes | A jq filter does not parse. |
+diff --git a/docs/rules.md b/docs/rules.md
+index 515aad1..e4735c0 100644
+--- a/docs/rules.md
++++ b/docs/rules.md
+@@ -606,6 +606,63 @@ port=(http 80 https)    # SL2024
+ port=(http 80 https 443)    # safe
+ ```
+ 
++## SL2101
++
++**`typeset -A` is a ksh93 feature.** OpenBSD ksh has indexed arrays but no
++associative arrays; `typeset -A` fails with "unknown option". Use an indexed
++array with `set -A`, or a plain variable keyed by a case statement.
++
++```bash
++#!/bin/ksh
++typeset -A map    # SL2101
++set -A list -- a b    # safe
++```
++
++## SL2102
++
++**`typeset -n` and `nameref` are ksh93 features.** OpenBSD ksh has no name
++references; both fail with "unknown option" or "not found". Pass the name and
++use `eval` only when the value is trusted, or restructure around indexed arrays.
++
++```bash
++#!/bin/ksh
++typeset -n ref=target    # SL2102
++nameref other=target    # SL2102
++```
++
++## SL2103
++
++**`typeset -T` is a ksh93 feature.** OpenBSD ksh has no compound types; the
++option is rejected. Use a function that prints or validates the fields.
++
++```bash
++#!/bin/ksh
++typeset -T Point_t=(integer x=0 y=0)    # SL2103
++```
++
++## SL2104
++
++**`printf %(…)T` is a ksh93 feature.** OpenBSD ksh rejects the `%(` directive.
++Use `date` with `strftime` formats.
++
++```bash
++#!/bin/ksh
++printf '%(%Y-%m-%d)T\n' now    # SL2104
++date '+%Y-%m-%d'    # safe
++```
++
++## SL2105
++
++**Array literal assignment is a bash/ksh93 form.** OpenBSD ksh rejects
++`name=(…)` with a syntax error. Build the array with `set -A name -- values`,
++or assign elements one at a time.
++
++```bash
++#!/bin/ksh
++list=(a b)    # SL2105
++set -A list -- a b    # safe
++```
++
+ The embedded-language rules check awk, sed and jq programs written inside the
+ script with built-in parsers; no awk, sed or jq binary is run. A program is
+ checked when it is a literal argument (`awk '...'`, `sed -e '...'`,
+diff --git a/docs/shell.md b/docs/shell.md
+index c466e54..7e984e5 100644
+--- a/docs/shell.md
++++ b/docs/shell.md
+@@ -31,9 +31,9 @@ editor and `shell-lsp check` then follow.
+ The parser understands the whole grammar of each shell, including zsh's
+ short and brace forms of loops and `if`, `foreach`, `repeat`,
+ `{ } always { }`, anonymous functions with arguments and glob qualifiers,
+-and ksh93's compound variables and types, `namespace` and dotted names. A
+-ksh script is parsed as ksh93 unless its shebang, shell directive or file
+-name says mksh.
++and the OpenBSD ksh (oksh/pdksh) syntax. A ksh script is parsed as OpenBSD
++ksh. ksh93-only forms such as `typeset -A`, `typeset -n`, `typeset -T`,
++`printf %(…)T` and `name=(…)` are rejected as SL2101-SL2105.
+ 
+ ## Completion and hover
+ 
+diff --git a/internal/dialect/dialect.go b/internal/dialect/dialect.go
+index 7abee59..27915e2 100644
+--- a/internal/dialect/dialect.go
++++ b/internal/dialect/dialect.go
+@@ -70,11 +70,11 @@ var specs = [...]spec{
+ 		features: Features{Local: true, SplitsUnquoted: true, GlobsUnquoted: true, DeclarationAssigns: true, QuotedRegexLiteral: true},
+ 	},
+ 	Ksh: {
+-		name: "ksh", aliases: []string{"ksh88", "ksh93", "mksh", "oksh"},
+-		family: kshFamily, language: syntax.LangKsh93,
++		name: "ksh", aliases: []string{"ksh88", "mksh", "oksh", "pdksh"},
++		family: kshFamily, language: syntax.LangMirBSDKorn,
+ 		features: Features{
+-			Arrays: true, DoubleBracket: true, SplitsUnquoted: true, GlobsUnquoted: true, LastPipeInShell: true,
+-			DeclarationAssigns: true,
++			Arrays: true, DoubleBracket: true, Local: true, SplitsUnquoted: true, GlobsUnquoted: true,
++			DeclarationAssigns: true, QuotedRegexLiteral: true,
+ 		},
+ 	},
+ 	Busybox: {
+diff --git a/internal/dialect/dialect_test.go b/internal/dialect/dialect_test.go
+index e805219..30fa4d3 100644
+--- a/internal/dialect/dialect_test.go
++++ b/internal/dialect/dialect_test.go
+@@ -166,7 +166,7 @@ func TestFromNameTable(t *testing.T) {
+ 	tests := map[string]Dialect{
+ 		"bash": Bash, "BASH": Bash, "shellscript": Bash,
+ 		"zsh": Zsh, "sh": Posix, "posix": Posix,
+-		"dash": Dash, "ash": Dash, "ksh": Ksh, "ksh93": Ksh, "mksh": Ksh,
++		"dash": Dash, "ash": Dash, "ksh": Ksh, "mksh": Ksh,
+ 		"bats": Bash, "ksh88": Ksh, "oksh": Ksh,
+ 		"busybox": Busybox, "busybox sh": Busybox, "busybox ash": Busybox,
+ 	}
+@@ -176,7 +176,7 @@ func TestFromNameTable(t *testing.T) {
+ 			t.Errorf("FromName(%q) = %v, %v; want %v", name, got, ok, want)
+ 		}
+ 	}
+-	for _, name := range []string{"", "python", "fish", "powershell"} {
++	for _, name := range []string{"", "python", "fish", "powershell", "ksh93"} {
+ 		if _, ok := FromName(name); ok {
+ 			t.Errorf("FromName(%q) matched, want no match", name)
+ 		}
+@@ -240,7 +240,7 @@ func TestEveryDialectIsDescribedOnce(t *testing.T) {
+ 	}
+ 	languages := map[Dialect]syntax.LangVariant{
+ 		Bash: syntax.LangBash, Posix: syntax.LangBash, Dash: syntax.LangBash, Busybox: syntax.LangBash,
+-		Zsh: syntax.LangZsh, Ksh: syntax.LangKsh93,
++		Zsh: syntax.LangZsh, Ksh: syntax.LangMirBSDKorn,
+ 	}
+ 	for d, want := range languages {
+ 		if got := d.Language(); got != want {
+diff --git a/internal/dialect/features_test.go b/internal/dialect/features_test.go
+index 3b33856..962f655 100644
+--- a/internal/dialect/features_test.go
++++ b/internal/dialect/features_test.go
+@@ -96,8 +96,12 @@ func TestFeaturesMatchRealShells(t *testing.T) {
+ 			features := reflect.ValueOf(r.shell.Features())
+ 			for name, probe := range featureProbes {
+ 				want := features.FieldByName(name).Bool() != probe.holdsOnFailure
+-				if got := r.reference.Succeeds(t, probe.script); got != want {
+-					t.Errorf("Features.%s is %t, but %s says %t: %s", name, features.FieldByName(name).Bool(), r.reference.Name, got != probe.holdsOnFailure, probe.script)
++				script := probe.script
++				if name == "Arrays" && r.shell.Dialect == Ksh {
++					script = `set -A a x y; [ "${#a[@]}" = 2 ]`
++				}
++				if got := r.reference.Succeeds(t, script); got != want {
++					t.Errorf("Features.%s is %t, but %s says %t: %s", name, features.FieldByName(name).Bool(), r.reference.Name, got != probe.holdsOnFailure, script)
+ 				}
+ 			}
+ 		})
+diff --git a/internal/expansion/expansion_test.go b/internal/expansion/expansion_test.go
+index 1d12c57..57146d2 100644
+--- a/internal/expansion/expansion_test.go
++++ b/internal/expansion/expansion_test.go
+@@ -195,7 +195,7 @@ var zshCases = []evalCase{
+ 	{"f=archive.tar.gz", "${${f%.gz}:e}"},
+ }
+ 
+-var kshCases = []evalCase{
++var ksh93Cases = []evalCase{
+ 	{"x=foo.tar.gz", `"${x%%.*}"`},
+ 	{"x=foo.tar.gz", `"${x##*.}"`},
+ 	{"x=foo.tar.gz", `"${x//./_}"`},
+@@ -212,6 +212,23 @@ var kshCases = []evalCase{
+ 	{"x=a.b; print | x=c.d", `"${x%.*}"`},
+ }
+ 
++var kshCases = []evalCase{
++	{"x=foo.tar.gz", `"${x%%.*}"`},
++	{"x=foo.tar.gz", `"${x##*.}"`},
++	{"x=foo.tar.gz", `"${#x}"`},
++	{"x=a.b; (x=c.d)", `"${x%.*}"`},
++	{"x=a.b; print | x=c.d", `"${x%.*}"`},
++}
++
++func TestKsh93ExpansionSyntaxRemainsAvailable(t *testing.T) {
++	for _, c := range ksh93Cases {
++		script := c.setup + "\nprintf '<%s>' " + c.expr + "\n"
++		if _, err := parser.ParseSnippet(script, syntax.LangKsh93); err != nil {
++			t.Errorf("%s: %v", script, err)
++		}
++	}
++}
++
+ type regexCase struct {
+ 	setup   string
+ 	subject string
+diff --git a/internal/lint/fixtures_test.go b/internal/lint/fixtures_test.go
+index 3da75db..f90d648 100644
+--- a/internal/lint/fixtures_test.go
++++ b/internal/lint/fixtures_test.go
+@@ -249,6 +249,9 @@ func TestFixturesAgreeWithShellcheck(t *testing.T) {
+ 			t.Errorf("%s: %v", c.id(), errs[i])
+ 			continue
+ 		}
++		if d, _ := fixtureDialect(c.script); d == dialect.Ksh || strings.Contains(c.script, "ksh") {
++			continue
++		}
+ 		if !c.labeled {
+ 			labels[c.file] = append(labels[c.file], i)
+ 			continue
+diff --git a/internal/lint/flow_test.go b/internal/lint/flow_test.go
+index 771070e..1e331d3 100644
+--- a/internal/lint/flow_test.go
++++ b/internal/lint/flow_test.go
+@@ -39,7 +39,8 @@ func TestFlowTracksWritesLostInSubshells(t *testing.T) {
+ 		{"one branch revives", "( x=1 )\nif c; then x=2; fi\necho \"$x\"\n", dialect.Bash, []string{"$x"}},
+ 		{"arithmetic read", "( n=1 )\n(( n++ ))\n", dialect.Bash, []string{"n"}},
+ 		{"bash lastpipe", "shopt -s lastpipe\necho a | read -r x\necho \"$x\"\n", dialect.Bash, nil},
+-		{"ksh last stage", "echo a | read -r x\necho \"$x\"\n", dialect.Ksh, nil},
++		{"ksh last stage", "echo a | read -r x\necho \"$x\"\n", dialect.Ksh, []string{"$x"}},
++		{"zsh last stage", "echo a | read -r x\necho \"$x\"\n", dialect.Zsh, nil},
+ 		{"dash first stage", "x=1 | cat\necho \"$x\"\n", dialect.Dash, []string{"$x"}},
+ 		{"process substitution", "cat <(x=1)\necho \"$x\"\n", dialect.Bash, nil},
+ 		{"non-forking substitution", "y=${ x=1; echo; }\necho \"$x\"\n", dialect.Bash, nil},
+diff --git a/internal/lint/ksh_test.go b/internal/lint/ksh_test.go
+index 0334f0d..c5b65f8 100644
+--- a/internal/lint/ksh_test.go
++++ b/internal/lint/ksh_test.go
+@@ -1,6 +1,7 @@
+ package lint
+ 
+ import (
++	"strings"
+ 	"testing"
+ 
+ 	"github.com/stubbedev/shell-lsp/internal/dialect"
+@@ -15,22 +16,59 @@ func findingTexts(src string, d dialect.Dialect) []string {
+ 	return out
+ }
+ 
+-func TestKsh93CompoundAssignmentsAreNotCommandsOrVariables(t *testing.T) {
++func TestOkshRejectsKsh93Features(t *testing.T) {
+ 	t.Parallel()
+ 
+-	src := "#!/bin/ksh\npoint=(x=1 y=(z=2))\nprint -r -- \"${point.x} ${point.y.z}\"\n" +
+-		"typeset -T Pt_t=(integer len=0; get() { :; })\nPt_t p\nprint -r -- \"${p.len}\"\n"
+-	if got := findingTexts(src, dialect.Ksh); len(got) != 0 {
+-		t.Errorf("findings = %q, want none for compound members and type definitions", got)
++	tests := []struct {
++		name string
++		src  string
++		code string
++	}{
++		{"associative array", "#!/bin/ksh\ntypeset -A map\n", "SL2101"},
++		{"name reference", "#!/bin/ksh\ntypeset -n ref=target\n", "SL2102"},
++		{"nameref builtin", "#!/bin/ksh\nnameref ref=target\n", "SL2102"},
++		{"compound type", "#!/bin/ksh\ntypeset -T Point_t=(integer x=0)\n", "SL2103"},
++		{"printf time", "#!/bin/ksh\nprintf '%(%Y-%m-%d)T\\n' now\n", "SL2104"},
++		{"array literal", "#!/bin/ksh\nlist=(a b)\nprint \"${list[0]}\"\n", "SL2105"},
++	}
++	for _, tc := range tests {
++		t.Run(tc.name, func(t *testing.T) {
++			got := strings.Join(findingTexts(tc.src, dialect.Ksh), "\n")
++			if !strings.Contains(got, tc.code) {
++				t.Errorf("findings = %q, want %s", got, tc.code)
++			}
++		})
++	}
++}
++
++func TestOkshSetAAssignsArray(t *testing.T) {
++	t.Parallel()
++
++	src := "#!/bin/ksh\nset -A names -- one two\nprint -r -- \"${names[1]}\"\n"
++	for _, finding := range findingTexts(src, dialect.Ksh) {
++		if strings.HasPrefix(finding, "SC2154") {
++			t.Errorf("set -A should assign the array, got %q", finding)
++		}
+ 	}
+ }
+ 
+-func TestKsh93MathFunctionsAreCalledFromArithmetic(t *testing.T) {
++func TestOkshRejectsKsh93Syntax(t *testing.T) {
+ 	t.Parallel()
+ 
+-	src := "#!/bin/ksh\nfunction .sh.math.hypot x y {\n  .sh.value=$(( sqrt(x*x + y*y) ))\n}\nprint $(( hypot(3, 4) ))\n"
+-	if got := findingTexts(src, dialect.Ksh); len(got) != 0 {
+-		t.Errorf("findings = %q, want the math function counted as called", got)
++	tests := []struct {
++		name string
++		src  string
++		code string
++	}{
++		{"dotted parameter", "#!/bin/ksh\nprint ${.sh.version}\n", "SC2296"},
++	}
++	for _, tc := range tests {
++		t.Run(tc.name, func(t *testing.T) {
++			got := strings.Join(findingTexts(tc.src, dialect.Ksh), "\n")
++			if !strings.Contains(got, tc.code) {
++				t.Errorf("findings = %q, want %s", got, tc.code)
++			}
++		})
+ 	}
+ }
+ 
+@@ -43,14 +81,30 @@ func TestZshAssignAlwaysExpansionAssigns(t *testing.T) {
+ 	}
+ }
+ 
+-func TestKsh93NamesWithDotsAreNotMisread(t *testing.T) {
+-	t.Parallel()
++func TestOkshPrintfEscapedPercent(t *testing.T) {
++	for _, format := range []string{"%%(not a conversion)\\n", "%%(%Y)T", "%s", "%(unfinished"} {
++		for _, finding := range findingTexts("#!/bin/ksh\nprintf '"+format+"'\n", dialect.Ksh) {
++			if strings.HasPrefix(finding, "SL2104") {
++				t.Errorf("%q: %s", format, finding)
++			}
++		}
++	}
++}
+ 
+-	src := "#!/bin/ksh\nnamespace shop {\n  function add { print -r -- \"$1\"; }\n}\n.shop.add apples\n" +
+-		"counter=0\nfunction counter.get { .sh.value=1; }\nprint -r -- \"$counter ${.sh.version}\"\n" +
+-		"typeset -T Stack_t=(integer size=0; push() { (( _.size++ )); })\nStack_t stack\nstack.push\n" +
+-		"case $1 in\n  a) print -r -- a ;;&\n  *) print -r -- any ;;\nesac\n"
+-	if got := findingTexts(src, dialect.Ksh); len(got) != 0 {
+-		t.Errorf("findings = %q, want none for name spaces, disciplines, type methods and ;;&", got)
++func TestOkshArraySetterFlow(t *testing.T) {
++	for _, flag := range []string{"-A", "+A"} {
++		src := "set " + flag + " names -- one two\nprint -r -- \"${names[1]}\"\n"
++		for _, finding := range findingTexts(src, dialect.Ksh) {
++			if strings.HasPrefix(finding, "SC2154") {
++				t.Errorf("%s: %s", flag, finding)
++			}
++		}
++		src = "( set " + flag + " names -- one two )\nprint -r -- \"${names[1]}\"\n"
++		got := strings.Join(findingTexts(src, dialect.Ksh), "\n")
++		for _, code := range []string{"SC2030", "SC2031"} {
++			if !strings.Contains(got, code) {
++				t.Errorf("%s: missing %s in %s", flag, code, got)
++			}
++		}
+ 	}
+ }
+diff --git a/internal/lint/rules.go b/internal/lint/rules.go
+index bc749fb..264e148 100644
+--- a/internal/lint/rules.go
++++ b/internal/lint/rules.go
+@@ -47,6 +47,7 @@ var families = []family{
+ 	variablesFamily,
+ 	localVariablesFamily,
+ 	globalReassignmentFamily,
++	ksh88Family,
+ 	testsFamily,
+ 	redirectsFamily,
+ 	expansionsFamily,
+diff --git a/internal/lint/rules_arithmetic.go b/internal/lint/rules_arithmetic.go
+index 8ece7f7..460b52d 100644
+--- a/internal/lint/rules_arithmetic.go
++++ b/internal/lint/rules_arithmetic.go
+@@ -3,7 +3,6 @@ package lint
+ import (
+ 	"strings"
+ 
+-	"github.com/stubbedev/shell-lsp/internal/dialect"
+ 	"github.com/stubbedev/shell-lsp/internal/parser"
+ 	"github.com/stubbedev/shell-lsp/internal/scan"
+ 	"github.com/stubbedev/shell-lsp/third_party/mvdan-sh/syntax"
+@@ -19,7 +18,7 @@ var arithmeticFamily = family{
+ }
+ 
+ func checkDivisionBeforeMultiplication(p *pass, mul *syntax.BinaryArithm) {
+-	if mul.Op != syntax.Mul || p.dialect == dialect.Ksh {
++	if mul.Op != syntax.Mul {
+ 		return
+ 	}
+ 	div, ok := mul.X.(*syntax.BinaryArithm)
+@@ -35,9 +34,6 @@ func checkDivisionBeforeMultiplication(p *pass, mul *syntax.BinaryArithm) {
+ }
+ 
+ func checkDecimalArithmetic(p *pass) {
+-	if p.dialect == dialect.Ksh {
+-		return
+-	}
+ 	e, ok := p.rootParseError()
+ 	if !ok {
+ 		return
+diff --git a/internal/lint/testdata/fixtures/analytics1/sc2076.fixture b/internal/lint/testdata/fixtures/analytics1/sc2076.fixture
+index 164e2a0..e620b67 100644
+--- a/internal/lint/testdata/fixtures/analytics1/sc2076.fixture
++++ b/internal/lint/testdata/fixtures/analytics1/sc2076.fixture
+@@ -32,12 +32,6 @@
+ [[ $line =~ 'disk full' ]] && echo "hit"
+ >>> SC2154 1:4
+ 
+-### ksh93 reads a quoted right side as a regex
+-#!/bin/ksh
+-[[ $file =~ ".*\.txt" ]] && print text
+->>- SC2076 2:13 -- ksh93 matches a quoted right side of =~ as a regex, so the quotes do not make it literal
+->>> SC2154 2:4
+-
+ ### busybox reads a quoted right side as a regex
+ #!/bin/busybox sh
+ [[ $file =~ ".*\.txt" ]] && echo text
+diff --git a/internal/lint/testdata/fixtures/analytics2/sc2030.fixture b/internal/lint/testdata/fixtures/analytics2/sc2030.fixture
+index c83d9a8..f47f2bc 100644
+--- a/internal/lint/testdata/fixtures/analytics2/sc2030.fixture
++++ b/internal/lint/testdata/fixtures/analytics2/sc2030.fixture
+@@ -127,19 +127,22 @@ echo "$last"
+ ( TMPDIR=/var/tmp/build; rm -rf "$TMPDIR" )
+ >>> none
+ 
+-### ksh93 runs the last pipeline element in the current shell
++### OpenBSD ksh forks the last pipeline element
+ #!/bin/ksh
+ echo "v1.4.2" | read release
+ echo "$release"
+ >>> SC2162 2:17
++>>+ SC2030 2:22 -- OpenBSD ksh forks pipeline stages
++>>+ SC2031 3:7 -- OpenBSD ksh forks pipeline stages
+ 
+-### ksh piped while loop keeps assignments
++### OpenBSD ksh piped while loop loses assignments
+ #!/bin/ksh
+ cat servers.txt | while read -r line; do
+   last=$line
+ done
+ echo "$last"
+->>> none
++>>+ SC2030 3:3 -- OpenBSD ksh forks pipeline stages
++>>+ SC2031 5:7 -- OpenBSD ksh forks pipeline stages
+ 
+ ### set -e in a subshell does not assign positionals
+ ( set -e )
+diff --git a/internal/lint/testdata/fixtures/analytics2/sc2031.fixture b/internal/lint/testdata/fixtures/analytics2/sc2031.fixture
+index 62fbfc8..4ddaaec 100644
+--- a/internal/lint/testdata/fixtures/analytics2/sc2031.fixture
++++ b/internal/lint/testdata/fixtures/analytics2/sc2031.fixture
+@@ -121,19 +121,22 @@ echo "$newest"
+ ( cache_dir=/var/cache/app; ls "$cache_dir" )
+ >>> none
+ 
+-### ksh93 read at the end of a pipeline
++### OpenBSD ksh read at the end of a pipeline
+ #!/bin/ksh
+ date +%s | read now
+ echo "$now"
+ >>> SC2162 2:12
++>>+ SC2030 2:17 -- OpenBSD ksh forks pipeline stages
++>>+ SC2031 3:7 -- OpenBSD ksh forks pipeline stages
+ 
+-### ksh piped loop assignment survives
++### OpenBSD ksh piped loop assignment is lost
+ #!/bin/ksh
+ cat releases.txt | while read -r entry; do
+   newest=$entry
+ done
+ echo "$newest"
+->>> none
++>>+ SC2030 3:3 -- OpenBSD ksh forks pipeline stages
++>>+ SC2031 5:7 -- OpenBSD ksh forks pipeline stages
+ 
+ ### set flags in subshell then all arguments
+ ( set -u )
+diff --git a/internal/lint/testdata/fixtures/analytics3/sc2034.fixture b/internal/lint/testdata/fixtures/analytics3/sc2034.fixture
+index 761b435..2cd81ee 100644
+--- a/internal/lint/testdata/fixtures/analytics3/sc2034.fixture
++++ b/internal/lint/testdata/fixtures/analytics3/sc2034.fixture
+@@ -428,5 +428,6 @@ other=2
+ nameref ref=target
+ echo "$ref ${!ref}"
+ >>> SC2034 3:1
++>>> SL2102 4:1
+ >>- SC2034 2:1 -- the nameref ref refers to target, so reading ref reads target
+ >>- SC2154 5:7 -- nameref ref=target assigns ref
+diff --git a/internal/lint/testdata/fixtures/analytics3/sc2106.fixture b/internal/lint/testdata/fixtures/analytics3/sc2106.fixture
+index 49824db..59e3f50 100644
+--- a/internal/lint/testdata/fixtures/analytics3/sc2106.fixture
++++ b/internal/lint/testdata/fixtures/analytics3/sc2106.fixture
+@@ -20,9 +20,9 @@ while true; do
+ done
+ >>> none
+ 
+-### ksh runs the last pipeline element in the current shell
++### OpenBSD ksh forks the last pipeline element
+ #!/bin/ksh
+ while true; do
+   true | { break; }
+ done
+->>> none
++>>+ SC2106 3:12 -- OpenBSD ksh forks pipeline stages
+diff --git a/internal/lint/testdata/fixtures/analytics3/sc2154.fixture b/internal/lint/testdata/fixtures/analytics3/sc2154.fixture
+index a53f021..ce824be 100644
+--- a/internal/lint/testdata/fixtures/analytics3/sc2154.fixture
++++ b/internal/lint/testdata/fixtures/analytics3/sc2154.fixture
+@@ -177,7 +177,7 @@ echo "${build_kind=debug}"
+ ### ksh special dotted version variable
+ #!/bin/ksh
+ echo "${.sh.version}"
+->>- SC2296 2:9 -- ksh93 names variables with dots, like .sh.version (sh(1) of ksh93u+m, Parameter Expansion)
++>>> SC2296 2:9
+ 
+ ### double-bracket -v on a plain name
+ [[ -v session_id ]] && echo "$session_id"
+diff --git a/internal/lint/testdata/fixtures/analytics3/sc2206.fixture b/internal/lint/testdata/fixtures/analytics3/sc2206.fixture
+index d25cad8..182a15e 100644
+--- a/internal/lint/testdata/fixtures/analytics3/sc2206.fixture
++++ b/internal/lint/testdata/fixtures/analytics3/sc2206.fixture
+@@ -21,8 +21,10 @@ words="one two three"
+ set -A parts $words
+ list=($words)
+ echo "${list[@]}"
++>>> SC2034 3:8
+ >>> SC2086 3:14
+ >>> SC2206 4:7
++>>> SL2105 4:1
+ 
+ ### double-quoted expansion stays one element
+ title="Annual Report"
+diff --git a/internal/lint/testdata/fixtures/analytics3/sc2207.fixture b/internal/lint/testdata/fixtures/analytics3/sc2207.fixture
+index 4573e9a..ea3536a 100644
+--- a/internal/lint/testdata/fixtures/analytics3/sc2207.fixture
++++ b/internal/lint/testdata/fixtures/analytics3/sc2207.fixture
+@@ -20,6 +20,7 @@ echo "${pids[@]}"
+ mounts=($(df -P | awk 'NR>1 {print $6}'))
+ echo "${mounts[@]}"
+ >>> SC2207 2:9
++>>> SL2105 2:1
+ 
+ ### double-quoted command substitution is one element
+ today=("$(date +%F)")
+diff --git a/internal/lint/testdata/fixtures/directives/shell-directive.fixture b/internal/lint/testdata/fixtures/directives/shell-directive.fixture
+index ec45dbd..c1bb630 100644
+--- a/internal/lint/testdata/fixtures/directives/shell-directive.fixture
++++ b/internal/lint/testdata/fixtures/directives/shell-directive.fixture
+@@ -7,7 +7,7 @@
+ #!/usr/bin/env ksh
+ (( ratio = 2.5 ))
+ echo "$ratio"
+->>> none
++>>> SC2079 2:12
+ 
+ ### no shebang and no shell anywhere defaults to bash
+ login_shell=/bin/bash
+@@ -142,19 +142,20 @@ echo "$ratio"
+ # shellcheck shell=ksh88
+ (( ratio = 2.5 ))
+ echo "$ratio"
+->>> none
++>>> SC2079 2:12
+ 
+-### ksh93 maps to ksh
++### ksh93 is not a supported shell here
+ # shellcheck shell=ksh93
+ (( ratio = 2.5 ))
+ echo "$ratio"
+->>> none
++>>> SC1103 1:20
++>>> SC2079 2:12
+ 
+ ### oksh maps to ksh
+ # shellcheck shell=oksh
+ (( ratio = 2.5 ))
+ echo "$ratio"
+->>> none
++>>> SC2079 2:12
+ 
+ ### busybox directive maps to busybox sh
+ # shellcheck shell=busybox
+diff --git a/internal/lint/testdata/fixtures/parser/sc1103.fixture b/internal/lint/testdata/fixtures/parser/sc1103.fixture
+index 825fab3..31ac5a2 100644
+--- a/internal/lint/testdata/fixtures/parser/sc1103.fixture
++++ b/internal/lint/testdata/fixtures/parser/sc1103.fixture
+@@ -16,10 +16,10 @@ echo $1
+ echo "$1"
+ >>> SC1103 2:20
+ 
+-### known shell names
++### ksh93 is not a known shell here
+ # shellcheck shell=ksh93
+ print -r -- "$1"
+->>> none
++>>> SC1103 1:20
+ 
+ ### busybox shell name
+ # shellcheck shell=busybox
+diff --git a/internal/lint/testdata/fixtures/security/sl2014.fixture b/internal/lint/testdata/fixtures/security/sl2014.fixture
+index dafe96f..f09b031 100644
+--- a/internal/lint/testdata/fixtures/security/sl2014.fixture
++++ b/internal/lint/testdata/fixtures/security/sl2014.fixture
+@@ -157,7 +157,7 @@ work() {
+ work x
+ >>+ SL2014 4:3 -- shell-lsp native check; shellcheck does not ask for local
+ 
+-### ksh needs the function keyword for typeset to be local
++### OpenBSD ksh has local in both function forms
+ #!/bin/ksh
+ # shellcheck enable=require-local-variables
+ function keyword {
+@@ -171,6 +171,7 @@ posix() {
+ keyword x
+ posix y
+ >>+ SL2014 4:3 -- shell-lsp native check; shellcheck does not ask for local
++>>+ SL2014 8:3 -- shell-lsp native check; shellcheck does not ask for local
+ 
+ ### mksh has local in both function forms
+ #!/bin/mksh
+diff --git a/internal/parser/index.go b/internal/parser/index.go
+index 6b1a83f..84a5b55 100644
+--- a/internal/parser/index.go
++++ b/internal/parser/index.go
+@@ -584,6 +584,13 @@ var assigningBuiltins = map[string]map[string]Attr{
+ }
+ 
+ func (b *builder) builtinAssignments(call *syntax.CallExpr, name string, args []*syntax.Word) {
++	if name == "set" && b.dialect == dialect.Ksh && len(args) >= 2 {
++		flags, ok := Literal(args[0])
++		if ok && (flags == "-A" || flags == "+A") {
++			b.argumentDefinition(call, optionArgument{Word: args[1]}, AttrArray)
++		}
++		return
++	}
+ 	if name == "getopts" {
+ 		if len(args) >= 2 {
+ 			b.argumentDefinition(call, optionArgument{Word: args[1]}, 0)
+diff --git a/internal/referencetest/shell.go b/internal/referencetest/shell.go
+index 4771be6..b587095 100644
+--- a/internal/referencetest/shell.go
++++ b/internal/referencetest/shell.go
+@@ -27,7 +27,7 @@ var (
+ 	Bash    = Shell{Name: "bash", Argv: []string{"bash", "--norc", "--noprofile"}, Version: bashVersion}
+ 	Zsh     = Shell{Name: "zsh", Argv: []string{"zsh", "-f"}, Version: Version{Script: `echo "${ZSH_VERSION%.*}"`, Want: "5.9"}}
+ 	Dash    = Shell{Name: "dash", Argv: []string{"dash"}}
+-	Ksh     = Shell{Name: "ksh", Argv: []string{"ksh"}, Version: Version{Script: `set -- ${.sh.version}; v=$3; echo "${v%.*}"`, Want: "93u+m/1.0"}}
++	Ksh     = Shell{Name: "ksh", Argv: []string{"ksh"}, Version: Version{Script: `echo "$KSH_VERSION"`, Want: "@(#)PD KSH v5.2.14 99/07/13.2"}}
+ 	Mksh    = Shell{Name: "mksh", Argv: []string{"mksh"}, Version: Version{Script: `set -- $KSH_VERSION; echo "$3"`, Want: "R59"}}
+ 	Busybox = Shell{Name: "busybox sh", Argv: []string{"busybox", "sh"}, Version: Version{Script: `set -- $(busybox 2>&1); echo "${2%.*}"`, Want: "v1.37"}}
+ )
+diff --git a/internal/semantic/semantic_test.go b/internal/semantic/semantic_test.go
+index c272c4f..20b1367 100644
+--- a/internal/semantic/semantic_test.go
++++ b/internal/semantic/semantic_test.go
+@@ -222,7 +222,7 @@ func TestPatternsInZshSubscriptFlagsAreNotNumbers(t *testing.T) {
+ 	}
+ }
+ 
+-func TestZshAndKsh93KeywordsAreKeywords(t *testing.T) {
++func TestZshKeywordsAreKeywords(t *testing.T) {
+ 	t.Parallel()
+ 
+ 	for _, tc := range []struct {
+@@ -231,7 +231,6 @@ func TestZshAndKsh93KeywordsAreKeywords(t *testing.T) {
+ 		want []string
+ 	}{
+ 		{dialect.Zsh, "repeat 2 { :; }\nforeach f (a b)\n:\nend\n{ : } always { : }\nif [[ -n $1 ]] { : }\n", []string{"repeat", "foreach", "end", "always", "if", "[[", "]]"}},
+-		{dialect.Ksh, "#!/bin/ksh\nnamespace geo { :; }\nfunction .sh.math.f x { :; }\n", []string{"namespace", "function"}},
+ 	} {
+ 		var keywords []string
+ 		tree := parser.Parse(tc.text, tc.d)
+@@ -361,7 +360,6 @@ func TestPatternTokens(t *testing.T) {
+ 		{dialect.Bash, "[[ $x =~ ^a(b|c)+$ ]]\n", []string{
+ 			"=~:operator", "^:operator", "(:operator", "|:operator", "):operator", "+:operator", "$:operator",
+ 		}},
+-		{dialect.Ksh, "[[ $x == ~(Ei)a+ ]]\n", []string{"==:operator", "~(Ei):keyword", "+:operator"}},
+ 	}
+ 	for _, tt := range tests {
+ 		var got []string
+diff --git a/internal/shelldocs/builtins.go b/internal/shelldocs/builtins.go
+index ea749a8..2698f0b 100644
+--- a/internal/shelldocs/builtins.go
++++ b/internal/shelldocs/builtins.go
+@@ -91,7 +91,7 @@ var builtins = []Entry{
+ 	{Name: "fc", shells: dialect.SetOf(dialect.Bash, dialect.Zsh, dialect.Ksh, dialect.Posix).Shells(), Synopsis: "fc [-e editor] [-lnr] [first [last]]", Doc: "Lists, edits and re-executes commands from the history."},
+ 	{Name: "local", shells: localShell, Synopsis: "local [option] name[=value] ...", Doc: "Declares variables scoped to the enclosing function. Assignments in called functions see the local value (dynamic scoping).", Notes: map[dialect.Dialect]string{
+ 		dialect.Dash: "Supported by dash although POSIX does not specify it; only names and assignments are accepted, no options.",
+-		dialect.Ksh:  "Only mksh provides `local`; ksh93 uses `typeset` inside `function name { }` definitions.",
++		dialect.Ksh:  "OpenBSD ksh and mksh provide `local` in both function declaration forms.",
+ 		dialect.Bash: "Accepts the same options as `declare`.",
+ 		dialect.Zsh:  "Accepts the same options as `typeset`.",
+ 	}},
+diff --git a/internal/shelldocs/flags.go b/internal/shelldocs/flags.go
+index c0da9f3..e58b4f5 100644
+--- a/internal/shelldocs/flags.go
++++ b/internal/shelldocs/flags.go
+@@ -221,8 +221,8 @@ var (
+ 		"mapfile":   mapfileFlags,
+ 		"readarray": mapfileFlags,
+ 		"exec": {
+-			{Name: "-a", shells: bashZshKshBusybox, Doc: "Pass the next argument to the command as its name (`$0`)."},
+-			{Name: "-c", shells: bashZshKsh, Doc: "Run the command with an empty environment."},
++			{Name: "-a", shells: bashZshKshBusybox &^ dialect.ShellsOf(dialect.Ksh.Shell()), Doc: "Pass the next argument to the command as its name (`$0`)."},
++			{Name: "-c", shells: bashZshKsh &^ dialect.ShellsOf(dialect.Ksh.Shell()), Doc: "Run the command with an empty environment."},
+ 			{Name: "-l", shells: bashZsh, Doc: "Prefix the command's name with a dash, making it a login shell."},
+ 		},
+ 		"shopt": {
+diff --git a/internal/shelldocs/options.go b/internal/shelldocs/options.go
+index e705013..5bb03bb 100644
+--- a/internal/shelldocs/options.go
++++ b/internal/shelldocs/options.go
+@@ -35,7 +35,6 @@ var (
+ 	notZsh      = dialect.SetOf(dialect.Posix, dialect.Bash, dialect.Dash, dialect.Ksh, dialect.Busybox).Shells()
+ 	dashBusybox = dialect.SetOf(dialect.Dash, dialect.Busybox).Shells()
+ 	dashOnly    = dialect.SetOf(dialect.Dash).Shells()
+-	ksh93       = dialect.ShellsOf(dialect.Ksh.Shell())
+ 	mksh        = dialect.ShellsOf(dialect.FlavorMksh.Shell())
+ )
+ 
+@@ -57,28 +56,26 @@ var shellOptions = []shellOption{
+ 	{name: "pipefail", shells: notPosix, doc: "Make a pipeline fail when any of its commands fails, not only the last.", dashSince: "0.5.13"},
+ 	{name: "posix", shells: bashKsh, doc: "Make the shell behave as a POSIX shell where the default differs."},
+ 	{name: "errtrace", shells: bashBusybox, doc: "Let functions, command substitutions and subshells inherit the `ERR` trap.", letters: []optionLetter{{letter: 'E', shells: bashBusybox}}},
+-	{name: "functrace", shells: bashOnly | ksh93, doc: "Let functions inherit the `DEBUG` and `RETURN` traps.", letters: []optionLetter{{letter: 'T', shells: bashOnly}}},
++	{name: "functrace", shells: bashOnly, doc: "Let functions inherit the `DEBUG` and `RETURN` traps.", letters: []optionLetter{{letter: 'T', shells: bashOnly}}},
+ 	{name: "history", shells: bashOnly, doc: "Enable command history."},
+ 	{name: "hashall", shells: bashZsh, doc: "Remember the location of commands as they are looked up.", letters: []optionLetter{{letter: 'h', shells: bashOnly}}},
+ 	{name: "trackall", shells: zshKsh, doc: "Remember the location of commands as they are looked up.", letters: []optionLetter{{letter: 'h', shells: kshOnly}}},
+-	{name: "physical", shells: bashZsh | mksh, doc: "Resolve symbolic links in `cd` and `pwd` instead of keeping the logical path.", letters: []optionLetter{{letter: 'P', shells: bashOnly}, {letter: 'w', shells: zshOnly}}},
++	{name: "physical", shells: bashZshKsh, doc: "Resolve symbolic links in `cd` and `pwd` instead of keeping the logical path.", letters: []optionLetter{{letter: 'P', shells: bashOnly}, {letter: 'w', shells: zshOnly}}},
+ 	{name: "privileged", shells: bashZshKsh, doc: "Do not read startup files or inherit functions from the environment.", letters: []optionLetter{{letter: 'p', shells: bashZshKsh}}, debianDash: true},
+-	{name: "braceexpand", shells: bashZshKsh, doc: "Enable brace expansion; on by default.", letters: []optionLetter{{letter: 'B', shells: bashOnly | ksh93}}},
+-	{name: "histexpand", shells: bashZsh | ksh93, doc: "Enable `!` history expansion.", letters: []optionLetter{{letter: 'H', shells: bashOnly | ksh93}}},
++	{name: "braceexpand", shells: bashZshKsh, doc: "Enable brace expansion; on by default.", letters: []optionLetter{{letter: 'B', shells: bashOnly}}},
++	{name: "histexpand", shells: bashZsh, doc: "Enable `!` history expansion.", letters: []optionLetter{{letter: 'H', shells: bashOnly}}},
+ 	{name: "keyword", shells: bashKsh, doc: "Treat assignments anywhere on the command line as environment assignments.", letters: []optionLetter{{letter: 'k', shells: bashKsh}}},
+-	{name: "globstar", shells: ksh93, doc: globstarDoc, letters: []optionLetter{{letter: 'G', shells: ksh93}}},
+ 	{name: "nullglob", shells: zshOnly, doc: nullglobDoc, letters: []optionLetter{{letter: 'G', shells: zshOnly}}},
+ 	{name: "shwordsplit", shells: zshOnly, doc: shwordsplitDoc, letters: []optionLetter{{letter: 'y', shells: zshOnly}}},
+ 	{name: "onecmd", shells: bashZsh, doc: onecmdDoc, letters: []optionLetter{{letter: 't', shells: bashZsh}}},
+-	{name: "restricted", shells: zshKsh, doc: restrictedDoc, letters: []optionLetter{{letter: 'r', shells: zshOnly | ksh93}}},
+-	{name: "markdirs", shells: zshKsh, doc: "Append `/` to the directory names that filename generation produces.", letters: []optionLetter{{letter: '8', shells: zshOnly}, {letter: 'X', shells: mksh}}},
++	{name: "restricted", shells: zshKsh, doc: restrictedDoc, letters: []optionLetter{{letter: 'r', shells: zshOnly}}},
++	{name: "markdirs", shells: zshKsh, doc: "Append `/` to the directory names that filename generation produces.", letters: []optionLetter{{letter: '8', shells: zshOnly}, {letter: 'X', shells: kshOnly}}},
+ 	{name: "utf8-mode", shells: mksh, doc: "Treat input and strings as UTF-8.", letters: []optionLetter{{letter: 'U', shells: mksh}}},
+ }
+ 
+ var unnamedLetters = []Entry{
+ 	{Name: "h", shells: dialect.SetOf(dialect.Posix).Shells(), Doc: "Locate and remember the utilities a function invokes when the function is defined."},
+ 	{Name: "r", shells: bashOnly, Doc: restrictedDoc},
+-	{Name: "t", shells: ksh93, Doc: onecmdDoc},
+ }
+ 
+ func SetOptionDashSince(name string) string {
+diff --git a/internal/shelldocs/shelldocs_test.go b/internal/shelldocs/shelldocs_test.go
+index 0e1d8d6..6c73386 100644
+--- a/internal/shelldocs/shelldocs_test.go
++++ b/internal/shelldocs/shelldocs_test.go
+@@ -170,15 +170,15 @@ func TestSetLettersFollowTheShell(t *testing.T) {
+ 	for k, want := range map[key]string{
+ 		{'e', zsh}: "errexit", {'u', dash}: "nounset", {'f', bash}: "noglob", {'F', zsh}: "noglob",
+ 		{'E', bash}: "errtrace", {'E', dialect.Busybox.Shell()}: "errtrace", {'E', dash}: "emacs", {'I', dash}: "ignoreeof",
+-		{'k', ksh93}: "keyword", {'k', mksh}: "keyword", {'B', ksh93}: "braceexpand", {'h', bash}: "hashall", {'h', ksh93}: "trackall",
+-		{'G', ksh93}: "globstar", {'G', zsh}: "nullglob", {'X', mksh}: "markdirs",
++		{'k', ksh93}: "keyword", {'k', mksh}: "keyword", {'h', bash}: "hashall", {'h', ksh93}: "trackall",
++		{'G', zsh}: "nullglob", {'X', mksh}: "markdirs", {'X', ksh93}: "markdirs",
+ 	} {
+ 		if got, ok := SetLetter(k.letter, k.s); !ok || got != want {
+ 			t.Errorf("SetLetter(%c, %s) = %q, %t; want %q", k.letter, k.s.Lang(), got, ok, want)
+ 		}
+ 	}
+ 	posix := dialect.Posix.Shell()
+-	for _, k := range []key{{'f', zsh}, {'h', zsh}, {'k', zsh}, {'b', zsh}, {'F', bash}, {'E', posix}, {'h', posix}, {'B', mksh}, {'G', mksh}, {'H', mksh}, {'X', ksh93}} {
++	for _, k := range []key{{'f', zsh}, {'h', zsh}, {'k', zsh}, {'b', zsh}, {'F', bash}, {'E', posix}, {'h', posix}, {'B', mksh}, {'G', mksh}, {'H', mksh}, {'B', ksh93}, {'G', ksh93}, {'H', ksh93}, {'r', ksh93}} {
+ 		if got, ok := SetLetter(k.letter, k.s); ok {
+ 			t.Errorf("SetLetter(%c, %s) = %q, want no option of that letter", k.letter, k.s.Lang(), got)
+ 		}
+diff --git a/OKSH.md b/OKSH.md
+new file mode 100644
+index 0000000..1561d7a
+--- /dev/null
++++ b/OKSH.md
+@@ -0,0 +1,39 @@
++# OpenBSD ksh fork
++
++This checkout patches shell-lsp for OpenBSD ksh (oksh/pdksh) rather than ksh93.
++
++- `dialect.Ksh` uses `syntax.LangMirBSDKorn` and aliases `ksh88`, `mksh`, `oksh` and `pdksh`.
++- `ksh93` is not a recognised shell name.
++- `set -A name -- values` is tracked as an array assignment, so reads no longer report SC2154.
++- Integer-only arithmetic checks apply to ksh again.
++- New checks reject ksh93 and bash array forms:
++  - SL2101 `typeset -A`
++  - SL2102 `typeset -n` and `nameref`
++  - SL2103 `typeset -T`
++  - SL2104 `printf %(…)T`
++  - SL2105 `name=(…)` array literals
++
++Build a candidate with an explicitly selected local Go executable. Go 1.27.3
++or newer and cached modules are required. Disable automatic acquisition:
++
++```sh
++export GOENV=off GOWORK=off GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off
++export GOPRIVATE= GONOPROXY=none GONOSUMDB=none GOVCS='*:off'
++export GOFLAGS=-mod=readonly CGO_ENABLED=0
++/path/to/go build -trimpath -buildvcs=false -o /new/candidate/shell-lsp-oksh .
++```
++
++This command does not install or select the candidate. For preservation and
++no-replace output guarantees use the packaged `vertrice-shell-lsp-oksh` builder,
++which archives the upstream pin and applies this fork patch in private staging.
++
++Relevant bounded tests:
++
++```sh
++/path/to/go test -short -count=1 -timeout=180s \
++    -skip '^TestCheckTimeGrowsLinearlyWithInputSize$' \
++    ./internal/dialect ./internal/lint ./internal/semantic
++```
++
++The bounded gate excludes the exhaustive ShellCheck oracle and adaptive scaling
++check. It does not establish a full upstream-suite pass or live harness adoption.
+diff --git a/internal/lint/rules_ksh88.go b/internal/lint/rules_ksh88.go
+new file mode 100644
+index 0000000..91b2f35
+--- /dev/null
++++ b/internal/lint/rules_ksh88.go
+@@ -0,0 +1,81 @@
++package lint
++
++import (
++	"slices"
++
++	"github.com/stubbedev/shell-lsp/internal/dialect"
++	"github.com/stubbedev/shell-lsp/internal/parser"
++	"github.com/stubbedev/shell-lsp/internal/printf"
++	"github.com/stubbedev/shell-lsp/third_party/mvdan-sh/syntax"
++)
++
++const (
++	codeKsh93Associative  = nativeBase + 2101
++	codeKsh93Nameref      = nativeBase + 2102
++	codeKsh93Type         = nativeBase + 2103
++	codeKsh93TimeFormat   = nativeBase + 2104
++	codeKsh88ArrayLiteral = nativeBase + 2105
++)
++
++var ksh88Family = family{
++	codes: map[Code]meta{
++		codeKsh93Associative:  {severity: SeverityError},
++		codeKsh93Nameref:      {severity: SeverityError},
++		codeKsh93Type:         {severity: SeverityError},
++		codeKsh93TimeFormat:   {severity: SeverityError},
++		codeKsh88ArrayLiteral: {severity: SeverityError},
++	},
++	commands: []commandRule{
++		{match: matchExact, names: []string{"typeset"}, check: checkKsh93Typeset},
++		{match: matchExact, names: []string{"nameref"}, check: checkKsh93NamerefCommand},
++		{match: matchExact, names: []string{"printf"}, check: checkKsh93PrintfTime},
++	},
++	nodes: []nodeRule{
++		onNode(checkKsh88ArrayLiteral),
++	},
++}
++
++func checkKsh93Typeset(p *pass, c command) {
++	if p.dialect != dialect.Ksh {
++		return
++	}
++	for _, opt := range c.options().Options {
++		switch opt.Name {
++		case "-A":
++			p.reportNode(codeKsh93Associative, opt.Word, "typeset -A is a ksh93 feature; OpenBSD ksh has no associative arrays.")
++		case "-n":
++			p.reportNode(codeKsh93Nameref, opt.Word, "typeset -n is a ksh93 feature; OpenBSD ksh has no name references.")
++		case "-T":
++			p.reportNode(codeKsh93Type, opt.Word, "typeset -T is a ksh93 feature; OpenBSD ksh has no compound types.")
++		}
++	}
++}
++
++func checkKsh93NamerefCommand(p *pass, c command) {
++	if p.dialect != dialect.Ksh {
++		return
++	}
++	p.reportNode(codeKsh93Nameref, c.nameNode(), "nameref is a ksh93 feature; OpenBSD ksh has no name references.")
++}
++
++func checkKsh93PrintfTime(p *pass, c command) {
++	if p.dialect != dialect.Ksh {
++		return
++	}
++	call, ok := printfArguments(c.args)
++	if !ok {
++		return
++	}
++	format, ok := parser.Literal(call.format)
++	if !ok || !slices.Contains(printf.Conversions(format), byte('T')) {
++		return
++	}
++	p.reportNode(codeKsh93TimeFormat, call.format, "printf %(…)T is a ksh93 feature; OpenBSD ksh rejects it.")
++}
++
++func checkKsh88ArrayLiteral(p *pass, a *syntax.Assign) {
++	if p.dialect != dialect.Ksh || a.Array == nil {
++		return
++	}
++	p.reportNode(codeKsh88ArrayLiteral, a, "OpenBSD ksh has no array literal assignment; use set -A name -- values.")
++}

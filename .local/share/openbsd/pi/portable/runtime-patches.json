@@ -29,13 +29,30 @@
   {
     "path": "node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-X26YOAEH.js",
     "input": "1dc7029d526f9d5e81429c9c26a691f7777f2062dcf1df06d1b6a99127fd4425",
+    "prepend": "let inheritedTerminalModesReset = false;\n",
     "replacements": [
+      [
+        "start(){this.stopped=!1,process.off(\"exit\",this.exitRestoreHandler)",
+        "start(){if(!inheritedTerminalModesReset&&process.stdin.isTTY&&process.stdout.isTTY){this.terminal.write(\"\\x1b[?1000l\\x1b[?1002l\\x1b[?1003l\\x1b[?1004l\\x1b[?1006l\\x1b[?1049l\");inheritedTerminalModesReset=true}this.stopped=!1,process.off(\"exit\",this.exitRestoreHandler)"
+      ],
       [
         "let indent=this.theme.codeBlockIndent??\"  \";if(lines.push(this.theme.codeBlockBorder(`\\`\\`\\`${token.lang||\"\"}`)),this.theme.highlightCode){let key=`${token.lang??\"\"}\\0${token.text}`,highlighted=this.blockHighlightedCode?.get(key);highlighted||(highlighted=this.theme.highlightCode(token.text,token.lang),this.blockHighlightedCode?.set(key,highlighted));for(let hlLine of highlighted)lines.push(`${indent}${hlLine}`)}else{let codeLines=token.text.split(`\n`);for(let codeLine of codeLines)lines.push(`${indent}${this.theme.codeBlock(codeLine)}`)}lines.push(this.theme.codeBlockBorder(\"```\")),nextTokenType&&nextTokenType!==\"space\"&&lines.push(\"\");break}",
         "let indent=width>=4?this.theme.codeBlockBorder(\"│ \"):\"\",codeWidth=Math.max(2,width-(width>=4?2:0)),appendCodeLine=line=>{let columns=visibleWidth(line);if(columns===0)lines.push(indent+line+\"\\x1b[0m\");for(let start=0;start<columns;){let chunk=sliceWithWidth(line,start,codeWidth,true);lines.push(indent+chunk.text+\"\\x1b[0m\");start+=chunk.width}};if(this.theme.highlightCode){let key=`${token.lang??\"\"}\\0${token.text}`,highlighted=this.blockHighlightedCode?.get(key);highlighted||(highlighted=this.theme.highlightCode(token.text,token.lang),this.blockHighlightedCode?.set(key,highlighted));for(let hlLine of highlighted)appendCodeLine(hlLine)}else{let codeLines=token.text.split(`\n`);for(let codeLine of codeLines)appendCodeLine(this.theme.codeBlock(codeLine))}nextTokenType&&nextTokenType!==\"space\"&&lines.push(\"\");break}"
       ]
     ],
-    "output": "f2907c5ff05d35604fa1f74e3067ef3033b79e1ebd595975edc03ae54b674128"
+    "output": "23be0e27c4b584f27072f6f8dd54a9fc906d3e0342504769a9ea0a381deabd2e"
+  },
+  {
+    "path": "node_modules/@earendil-works/pi-tui/dist/tui.js",
+    "input": "de38710a983e5f67d81ad47fa60cdb80971e9944c32e0899fcadb4fe314d3a5e",
+    "prepend": "let inheritedTerminalModesReset = false;\n",
+    "replacements": [
+      [
+        "    start() {\n        this.stopped = false;",
+        "    start() {\n        if (!inheritedTerminalModesReset && process.stdin.isTTY && process.stdout.isTTY) {\n            this.terminal.write(\"\\x1b[?1000l\\x1b[?1002l\\x1b[?1003l\\x1b[?1004l\\x1b[?1006l\\x1b[?1049l\");\n            inheritedTerminalModesReset = true;\n        }\n        this.stopped = false;"
+      ]
+    ],
+    "output": "82443313ca97be44c6c99f271b257a7f1c9ae1ee3baf0ca295f675da919ee415"
   },
   {
     "path": "node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/components/status-indicator.js",

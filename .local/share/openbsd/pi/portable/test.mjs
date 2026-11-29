@@ -60,7 +60,7 @@ try {
    assert.equal(result.complete,false);assert.equal(result.launchable,false);assert(!fs.existsSync(root+'/prospective-home'));
    const receipt=JSON.parse(fs.readFileSync(dest+'/native-slice-receipt.json'));assert.equal(result.receiptSha256,hash(fs.readFileSync(dest+'/native-slice-receipt.json')));
    assert.deepEqual(inventory(dest).filter(e=>e.path!=='native-slice-receipt.json'),receipt.outputs);artifactClosure(dest);
-   assert.equal(receipt.runtimeDelta.length,30);assert(!fs.existsSync(dest+'/pi'));assert(!fs.existsSync(dest+'/build-receipt.json'));
+   assert.equal(receipt.runtimeDelta.length,31);assert(!fs.existsSync(dest+'/pi'));assert(!fs.existsSync(dest+'/build-receipt.json'));
    for(const e of receipt.runtimeDelta.filter(e=>e.binding)) {
     const text=fs.readFileSync(dest+'/'+e.path,'utf8');assert(text.includes('reference!==approved'));assert(text.includes('normalizePath(caNativeAuthPath(authPath))'));assert(!text.includes('@PORTABLE_NATIVE_AUTH@'));
    }

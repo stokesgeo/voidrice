@@ -1,0 +1,7 @@
+#!/bin/sh
+# Check shell files with the local OpenBSD ksh fork of shell-lsp.
+set -eu
+[ "$#" -ge 1 ] || { echo 'usage: shell-check PATH...' >&2; exit 2; }
+bin=$HOME/.local/bin/shell-lsp-oksh
+[ -x "$bin" ] || { echo 'shell-check: shell-lsp-oksh is not installed; build and review a candidate before explicit installation' >&2; exit 1; }
+exec "$bin" check -f gcc "$@"

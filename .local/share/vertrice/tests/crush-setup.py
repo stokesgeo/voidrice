@@ -104,6 +104,49 @@ if {mode!r} == 'race': (w.parent.parent/'current').symlink_to('owner-preserved')
         self.assertEqual(self.run_entry("vertrice-crush-setup").returncode, 0)
         self.assertEqual(os.readlink(self.app / "current"), selected)
 
+    def snapshot(self):
+        return {str(p.relative_to(self.home)): (p.lstat().st_mode, os.readlink(p) if p.is_symlink() else p.read_bytes() if p.is_file() else None)
+                for p in self.home.rglob("*")}
+
+    def test_print_executable_validates_without_execution(self):
+        self.assertEqual(self.run_entry("vertrice-crush-setup").returncode, 0)
+        expected = str((self.app / "current").resolve() / "crush")
+        before = self.snapshot()
+        result = self.run_entry("crush", "--print-executable")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, expected + "\n")
+        self.assertEqual(self.snapshot(), before)
+        executed = self.run_entry("crush", "--print-executable", "extra")
+        self.assertEqual(executed.returncode, 0, executed.stderr)
+        self.assertEqual(json.loads(executed.stdout)["argv"], ["--print-executable", "extra"])
+
+    def test_print_executable_rejects_invalid_without_mutation(self):
+        self.assertEqual(self.run_entry("vertrice-crush-setup").returncode, 0)
+        current = self.app / "current"
+        target = os.readlink(current)
+        binary = current.resolve() / "crush"
+        original = binary.read_bytes()
+        for failure in ("tampered", "foreign", "missing"):
+            with self.subTest(failure=failure):
+                if failure == "tampered":
+                    binary.chmod(0o700)
+                    binary.write_bytes(original + b"\n")
+                else:
+                    current.unlink()
+                    if failure == "foreign":
+                        current.symlink_to(self.cwd)
+                before = self.snapshot()
+                result = self.run_entry("crush", "--print-executable")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(self.snapshot(), before)
+                binary.write_bytes(original)
+                if not current.is_symlink():
+                    current.symlink_to(target)
+                elif failure == "foreign":
+                    current.unlink()
+                    current.symlink_to(target)
+
     def test_failed_and_incomplete_builds(self):
         for mode in ("fail", "notice", "binary", "hardlink", "writable"):
             with self.subTest(mode=mode):
