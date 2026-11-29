@@ -12,5 +12,11 @@ acquire=$HOME/.local/share/openbsd/pi/acquire/prepare.mjs
 [ -f "$acquire" ] && [ ! -L "$acquire" ] || { echo 'vertrice-pi-setup: installed acquisition entrypoint unavailable.' >&2; exit 1; }
 umask 077
 mkdir -p "$app"
+# Inputs left by a failed attempt: keep them for diagnosis, start fresh.
+if [ -e "$app/build-inputs" ] || [ -L "$app/build-inputs" ]; then
+	old=$app/build-inputs.failed-$(date +%Y%m%d-%H%M%S)
+	mv "$app/build-inputs" "$old"
+	echo "vertrice-pi-setup: previous attempt's inputs moved to $old"
+fi
 node "$acquire" "$app/build-inputs"
 exec "$HOME/.local/bin/openbsd/vertrice-update" --pi --install-first --version 1.6.0
