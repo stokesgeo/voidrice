@@ -6,7 +6,8 @@
 # Compiles .tex. groff (.mom, .ms), .rmd, .md, .org.  Opens .sent files as sent
 # presentations. Runs scripts based on extension or shebang.
 
-# Usage: compiler FILE. PDFs normally go beside FILE; TeX follows latexmk's out/.
+# Usage: compiler FILE. PDFs go beside FILE; TeX builds its root document
+# (see getcomproot) into latexmk's out/.
 
 file="${1}"
 dir=$(dirname "$file")
@@ -38,6 +39,7 @@ case "${ext}" in
     sass) sassc -a "${file}" "${base}.css" ;;
     scad) openscad -o "${base}.stl" "${file}" ;;
     sent) detach sent "${file}" 2> "/dev/null" ;;
-    tex) latexmk ;;
+    tex) root=$(getcomproot "$file") && cd "$(dirname "$root")" && file="./${root##*/}"
+	latexmk "$file" ;;
     *) sed -n '/^#!/s/^#!//p; q' "${file}" | xargs -r -I % "${file}" ;;
 esac

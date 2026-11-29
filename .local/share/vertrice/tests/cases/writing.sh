@@ -304,3 +304,16 @@ t_compiler_cpp_uses_cxx() {
 	logged '^c\+\+ \./a\.cpp -o \./a$'
 	logged '^a '
 }
+
+# TeX: latexmk builds the root document a "% root =" comment names, in its folder.
+t_compiler_tex_root() {
+	printf '#!/bin/sh\necho "$PWD $*" >>"$VT_STATE/latexmk"\n' >"$T/bin/latexmk"
+	chmod +x "$T/bin/latexmk"
+	mkdir -p "$T/book/ch"
+	: >"$T/book/main.tex"; : >"$T/solo.tex"
+	printf '%% root = ../main.tex\n' >"$T/book/ch/one.tex"
+	compiler "$T/book/ch/one.tex"
+	compiler "$T/solo.tex"
+	eq "latexmk runs" "$T/book ./main.tex
+$T ./solo.tex" "$(cat "$VT_STATE/latexmk")"
+}

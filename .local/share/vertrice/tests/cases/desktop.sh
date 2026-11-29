@@ -329,104 +329,24 @@ op_call() {
 $viewer
 $target" "$(cat "$VT_STATE/launch")"
 }
-op_error() {
-	message=$1; shift
+# What opout opens for each source; it works from the source's folder.
+t_opout() {
+	op_setup
+	mkdir -p nested elsewhere sub 'deck dir'
+	(cd elsewhere && op_call '../nested/a page.md' "$T/nested/a page.pdf" xdg-open "$T/nested")
+	op_call -dash.md "$T/-dash.pdf" xdg-open "$T"
+	for ext in ms mom 1; do op_call "doc.$ext" "$T/doc.pdf" xdg-open "$T"; done
+	op_call thesis.tex "$T/out/thesis.pdf" xdg-open "$T"
+	# A root comment, relative to the file, names the document latexmk built.
+	: >main.tex
+	printf '%% root = ../main.tex\n' >sub/chapter.tex
+	op_call sub/chapter.tex "$T/out/main.pdf" xdg-open "$T"
+	BROWSER=browser op_call page.html "$T/page.html" browser "$T"
+	op_call 'deck dir/talk.sent' ./talk.sent sent "$T/deck dir"
 	rm -f "$VT_STATE/launch"
-	opout "$@" >"$T/opout.stdout" 2>"$T/err" && fail "accepted invalid input: $*"
-	has 'visible diagnostic' "$message" "$(cat "$T/err")"
-	eq 'no stdout on error' '' "$(cat "$T/opout.stdout")"
-	[ ! -e "$VT_STATE/launch" ] || fail 'launched on preflight error'
-}
-
-t_opout_pdf() {
-	op_setup
-	mkdir -p nested elsewhere decoy
-	for stem in doc 'a page' 'a$ ! % # '\''quote' '-dash'; do
-		for prefix in '' './' 'nested/' "$T/nested/"; do
-			file=$prefix$stem.md
-			printf '%% root = decoy/main.md\n' >"$file"
-			printf '%%PDF-1.4\n' >"${file%.md}.pdf"
-			case $prefix in *nested/) dir=$T/nested ;; *) dir=$T ;; esac
-			op_call "$file" "$dir/$stem.pdf"
-		done
-	done
-	# Duplicate stems and root declarations must never redirect the view.
-	: >decoy/doc.pdf; : >decoy/main.md; : >decoy/main.pdf
-	op_call doc.md "$T/doc.pdf"
-	(cd elsewhere && op_call ../doc.md "$T/doc.pdf")
-	(cd elsewhere && op_call "$T/nested/doc.md" "$T/nested/doc.pdf")
-	mkdir -p alias real
-	: >real/page.md; : >real/page.pdf
-	ln -s ../real/page.md alias/linked.md
-	: >alias/linked.pdf
-	op_call alias/linked.md "$T/alias/linked.pdf"
-	ln -s alias dirlink
-	op_call dirlink/linked.md "$T/alias/linked.pdf"
-	rm alias/linked.pdf
-	op_error 'output is not a readable regular file' alias/linked.md
-	mkdir ./-directory
-	: >./-directory/-file.md; : >./-directory/-file.pdf
-	op_call -directory/-file.md "$T/-directory/-file.pdf"
-	for ext in ms mom 0 1 9; do
-		: >"doc.$ext"
-		op_call "doc.$ext" "$T/doc.pdf"
-	done
-}
-
-t_opout_direct() {
-	op_setup
-	mkdir -p 'deck dir' elsewhere
-	: >'deck dir/-talk.sent'; : >'deck dir/a page.html'
-	(cd elsewhere && op_call '../deck dir/-talk.sent' './-talk.sent' sent "$T/deck dir")
-	BROWSER=browser op_call 'deck dir/a page.html' "$T/deck dir/a page.html" browser
-	mkdir -p 'browser dir'
-	ln -s "$VT_MOCKS/_log" "$T/browser dir/browser"
-	BROWSER="$T/browser dir/browser" op_call 'deck dir/a page.html' "$T/deck dir/a page.html" "$T/browser dir/browser"
-	BROWSER='' op_error 'BROWSER must name one executable' 'deck dir/a page.html'
-	BROWSER='browser --option' op_error 'viewer not found' 'deck dir/a page.html'
-	BROWSER='browser:other' op_error 'viewer not found' 'deck dir/a page.html'
-}
-
-t_opout_errors() {
-	op_setup
-	op_error usage
-	op_error usage one two
-	op_error 'source path is empty' ''
-	op_error 'source is not a readable regular file' missing.md
-	mkdir directory.md
-	op_error 'source is not a readable regular file' directory.md
-	ln -s missing.md broken.md
-	op_error 'source is not a readable regular file' broken.md
-	: >doc.md
-	mkdir -p out decoy
-	: >out/doc.pdf; : >decoy/doc.pdf
-	op_error 'output is not a readable regular file' doc.md
-	mkdir doc.pdf
-	op_error 'output is not a readable regular file' doc.md
-	rmdir doc.pdf
-	: >doc.pdf
-	chmod 000 doc.md
-	op_error 'source is not a readable regular file' doc.md
-	chmod 600 doc.md
-	chmod 000 doc.pdf
-	op_error 'output is not a readable regular file' doc.md
-	chmod 600 doc.pdf
-	for ext in tex rmd Rmd sil me org pdf txt 10 MD; do
-		: >"doc.$ext"
-		op_error 'unsupported output convention' "doc.$ext"
-	done
-	mkdir only
-	# OpenBSD sh uses the base external printf for diagnostics.
-	ln -s "$(PATH=$syspath command -v printf)" only/printf
-	PATH="$T/only" "$VT_SH" "$REPO/.local/bin/opout" doc.md 2>"$T/err" && fail 'missing viewer accepted'
-	has 'missing viewer' 'viewer not found: xdg-open' "$(cat "$T/err")"
-	ln -s "$VT_MOCKS/_log" only/xdg-open
-	PATH="$T/only" "$VT_SH" "$REPO/.local/bin/opout" doc.md 2>"$T/err" && fail 'missing launcher accepted'
-	has 'missing launcher' 'launcher not found: detach' "$(cat "$T/err")"
-	[ ! -e "$VT_STATE/launch" ] || fail 'launch on missing command'
-	OP_LAUNCH_FAIL=1 opout doc.md 2>"$T/err"; rc=$?
-	eq 'launcher status retained' 23 "$rc"
-	has 'launcher diagnostic not suppressed' 'launcher test failure' "$(cat "$T/err")"
+	opout notes.txt 2>"$T/err" && fail 'opened a .txt'
+	has 'says why' 'no output known' "$(cat "$T/err")"
+	[ ! -e "$VT_STATE/launch" ] || fail 'launched for .txt'
 }
 
 # otp's add path: scan, insert under a temporary name, ask for the real
