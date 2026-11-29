@@ -50,7 +50,7 @@ runtime=${VERTRICE_CRUSH_RUNTIME-system}
 case $runtime in
 system) executable=/usr/local/bin/crush ;;
 packaged)
-	executable=$("$HOME/.local/bin/crush" --print-executable) || fail 'packaged runtime validation failed; no fallback'
+	executable=$("$HOME/.local/bin/openbsd/crush" --print-executable) || fail 'packaged runtime validation failed; no fallback'
 	case $executable in /*) ;; *) fail 'packaged runtime did not resolve an absolute executable' ;; esac
 	;;
 *) fail 'VERTRICE_CRUSH_RUNTIME must be system or packaged' ;;

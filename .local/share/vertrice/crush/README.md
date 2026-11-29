@@ -41,7 +41,7 @@ path. Only that directory is added to the clean PATH, not the user's bin tree.
 
 The default `VERTRICE_CRUSH_RUNTIME=system` retains `/usr/local/bin/crush`.
 Explicit `VERTRICE_CRUSH_RUNTIME=packaged` asks the original-HOME
-`$HOME/.local/bin/crush --print-executable` validator for its selected generation
+`$HOME/.local/bin/openbsd/crush --print-executable` validator for its selected generation
 before creating job state or changing HOME. Invalid or unavailable selections
 fail without falling back to system Crush. The default does not consult or
 change the packaged selector. Resume requires the same runtime mode; it does

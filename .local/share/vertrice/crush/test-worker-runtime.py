@@ -41,7 +41,9 @@ class RuntimeTests(unittest.TestCase):
         self.launcher = self.bin / 'vertrice-crush'
         shutil.copyfile(ROOT / '.local/bin/vertrice-crush', self.launcher)
         self.launcher.chmod(0o700)
-        validator = self.bin / 'crush'
+        # Where the OpenBSD sparse checkout puts it, and the launcher asks.
+        self.validator = validator = self.bin / 'openbsd/crush'
+        validator.parent.mkdir(mode=0o700)
         shutil.copyfile(ROOT / '.local/bin/openbsd/crush', validator)
         validator.chmod(0o700)
         self.env = {'HOME': str(self.home), 'PATH': CLEAN_PATH, 'TERM': 'vt100',
@@ -128,7 +130,7 @@ class RuntimeTests(unittest.TestCase):
 
     def test_default_and_explicit_system(self):
         fake = self.substitute_system()
-        (self.bin / 'crush').unlink()
+        self.validator.unlink()
         self.binary.unlink()
         self.assert_child(self.run_worker(None), fake)
         self.assertEqual((self.job / 'runtime').read_text(), 'system\n')
@@ -152,7 +154,7 @@ class RuntimeTests(unittest.TestCase):
                 elif failure == 'missing':
                     self.binary.unlink()
                 else:
-                    (self.bin / 'crush').unlink()
+                    self.validator.unlink()
                 result = self.assert_rejected_unchanged('packaged')
                 self.assertIn('no fallback', result.stderr)
                 self.assertFalse(self.job.parent.exists())
@@ -177,7 +179,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn('saved runtime missing', result.stderr)
 
     def test_invalid_and_empty_validator_output_before_job_creation(self):
-        validator = self.bin / 'crush'
+        validator = self.validator
         for output in ('', 'relative/executable'):
             with self.subTest(output=output):
                 validator.write_text('#!/bin/sh\nprintf "%s\\n" ' + repr(output) + '\n')
