@@ -51,7 +51,9 @@ install -d -o root -g wheel -m 755 /etc/clamav-certs
 install -o root -g wheel -m 644 /usr/local/share/examples/clamav/certs/clamav.crt /etc/clamav-certs/clamav.crt
 install -o root -g wheel -m 644 freshclam.conf /etc/freshclam.conf
 printf '%s\n' 'Refreshing required ClamAV signatures in the foreground.' >&2
-/usr/local/bin/freshclam --config-file=/etc/freshclam.conf --foreground
+# umask 022: the scan runs as you and must read the database (a caller's umask
+# 077 would leave it 0600 _clamav and the scan reports it missing).
+(umask 022; /usr/local/bin/freshclam --config-file=/etc/freshclam.conf --foreground)
 # The joined doas rules and pf rules are syntax-checked before installation.
 # Parsing does not establish that the rules preserve access.
 # doas.conf is the two rule files joined; doas -C parses the result.

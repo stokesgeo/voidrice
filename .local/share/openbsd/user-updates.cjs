@@ -123,6 +123,7 @@ function loadInputs(home, piOnly = false) {
       const target = path.join(snapshot, file);
       fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
       fs.writeFileSync(target, entry.bytes, { mode: entry.mode, flag: 'wx' });
+      fs.chmodSync(target, entry.mode);	// the mode above is masked by vertrice-update's umask 077
       const captured = trustedSource(target);
       if (!captured.bytes.equals(entry.bytes) || captured.mode !== entry.mode) throw Error('recipe snapshot drift');
     }
