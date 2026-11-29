@@ -1,3 +1,16 @@
 #!/bin/sh
-set -eu
-exec /usr/local/bin/python3 -I -B "$HOME/.local/share/openbsd/hermes/launch.py" "$@"
+
+# hermes: the Hermes that vertrice-hermes-setup built; its data is in ~/.hermes.
+# `hermes update` runs the setup. Day or night follows the desktop's theme at
+# start (theme writes ~/.cache/theme) unless HERMES_LIGHT is set.
+
+h=$HOME/.local/share/vertrice-hermes/current/venv/bin/hermes
+[ -x "$h" ] || { echo 'hermes: not installed; run vertrice-hermes-setup' >&2; exit 1; }
+[ "${1-}" = update ] && exec "$HOME/.local/bin/openbsd/vertrice-hermes-setup"
+if [ -z "${HERMES_LIGHT-}" ]; then
+	case $(cat "${XDG_CACHE_HOME:-$HOME/.cache}/theme" 2>/dev/null) in
+	day) HERMES_LIGHT=1; export HERMES_LIGHT ;;
+	night) HERMES_LIGHT=0; export HERMES_LIGHT ;;
+	esac
+fi
+exec "$h" "$@"

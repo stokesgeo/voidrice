@@ -1,0 +1,59 @@
+#!/usr/local/bin/python3
+"""check.py HERMES: this Hermes answers a loopback OpenAI-compatible provider in
+one-shot mode (hermes -z). vertrice-hermes-setup runs it on each new build; the
+suite runs it too. A throwaway HERMES_HOME holds a config.yaml naming the
+provider. It passes if Hermes prints the provider's answer, the request offered
+Hermes's tools, and the exit status is 0."""
+import http.server
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import threading
+
+hermes = sys.argv[1]
+scratch = tempfile.TemporaryDirectory(prefix='hermes-check-')
+home = Path(scratch.name)
+requests = []
+
+
+class Provider(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self.send_error(404)
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if self.path != '/v1/chat/completions':  # Hermes also probes for an Ollama server
+            return self.send_error(404)
+        requests.append(body)
+        chunk = {'id': 'fixture', 'object': 'chat.completion.chunk', 'created': 1700000000, 'model': body['model'],
+                 'choices': [{'index': 0, 'delta': {'role': 'assistant', 'content': 'FIXTURE-REPLY'}, 'finish_reason': None}]}
+        end = {**chunk, 'choices': [{'index': 0, 'delta': {}, 'finish_reason': 'stop'}],
+               'usage': {'prompt_tokens': 5, 'completion_tokens': 2, 'total_tokens': 7}}
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/event-stream')
+        self.end_headers()
+        for c in (chunk, end):
+            self.wfile.write(('data: ' + json.dumps(c) + '\n\n').encode())
+        self.wfile.write(b'data: [DONE]\n\n')
+
+
+server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Provider)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+(home / '.hermes').mkdir()
+(home / '.hermes/config.yaml').write_text(
+    f'model:\n  provider: custom\n  base_url: http://127.0.0.1:{server.server_address[1]}/v1\n'
+    '  api_key: DUMMY\n  default: fixture-main\n')
+env = {'HOME': str(home), 'HERMES_HOME': str(home / '.hermes'), 'PATH': '/bin:/usr/bin:/usr/local/bin',
+       'LANG': 'C.UTF-8', 'TERM': 'xterm'}
+p = subprocess.run([hermes, '-z', 'Say hello.', '--provider', 'custom', '-m', 'fixture-main'], cwd=home, env=env,
+                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+server.shutdown()
+assert p.returncode == 0, p.stdout + p.stderr
+assert 'FIXTURE-REPLY' in p.stdout, p.stdout + p.stderr
+assert requests and requests[0].get('tools'), 'no tools offered to the model'
+print('PASS Hermes answers a loopback provider')

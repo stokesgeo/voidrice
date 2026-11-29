@@ -151,7 +151,7 @@ box) rather than from prompts and conventions.
 Hermes reached bounded native functional coverage, including tools, persistence,
 timeouts and cancellation recovery, while retaining a failed whole-invocation
 timing predicate. A working native tool deadline did not make total CLI latency green.
-Public support boundary: `.local/share/openbsd/hermes/SUPPORT.md`.
+Hermes now builds from its upstream release (`.local/share/openbsd/hermes/README.md`).
 
 OpenCode's optional handoff preserves an exact retained artifact's use contract.
 It is not a clean-machine builder, maintained updater or runtime redistribution.
