@@ -556,7 +556,8 @@ t_cdxb_box_env() {
 	DISPLAY=:0 cdxb -a . -m x </dev/null >/dev/null 2>&1 || fail "cdxb failed"
 	logged "^codex -c projects=\\{\"$HOME/src/proj\"=\\{trust_level=\"untrusted\"\\}\\} -m x TMPDIR=$state/[0-9]+/tmp DISPLAY= OUTBOX=$state/proposals\$"
 	[ -e "$HOME/.codex/config.toml" ] || fail "config.toml not seeded"
-	hasnt "TMPDIR is not cdxb's" "TMPDIR" "$(env | grep TMPDIR)"
+	# The runner gives every case a TMPDIR of its own; cdxb's must not leak back.
+	hasnt "TMPDIR is not cdxb's" "$state" "TMPDIR=${TMPDIR-}"
 	[ -z "$(ls -d "$state"/[0-9]* 2>/dev/null)" ] || fail "session directory left"
 	return 0
 }

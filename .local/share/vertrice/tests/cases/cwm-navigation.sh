@@ -121,25 +121,26 @@ t_cwm_navigation_private_x() {
 	# Keep the pointer on empty root, not the synthetic client's window.
 	# Cancel a prepared command first, then reopen and execute it.
 	receipt_executed() { [ "$(cat "$HOME/app-receipt" 2>/dev/null)" = executed ]; }
-	for trigger in mouse3 win-d; do
-		cwm_nav_drive mousemove 700 400
-		if [ "$trigger" = mouse3 ]; then cwm_nav_drive click 3
+	# cwm keeps a menu opened by a mouse button only while that button is
+	# held (a release away from an entry closes it), so mouse3 is driven as a
+	# user must: press, type, then Escape or Return, then release.
+	open_menu() {
+		if [ "$1" = mouse3 ]; then cwm_nav_drive mousedown 3
 		else cwm_nav_drive key --clearmodifiers super+d; fi
 		sleep .4
+	}
+	close_menu() { [ "$1" != mouse3 ] || cwm_nav_drive mouseup 3; }
+	for trigger in mouse3 win-d; do
+		cwm_nav_drive mousemove 700 400
+		open_menu "$trigger"
 		cwm_nav_drive type vt-nav-app
 		cwm_nav_drive key Escape; sleep .2
+		close_menu "$trigger"
 		[ ! -e "$HOME/app-receipt" ] || fail "$trigger cancel executed app"
-		# The private root menu occasionally misses a synthetic click under
-		# Xvfb; t_cwm_navigation_bindings still asserts the binding itself.
-		attempt=0
-		while [ "$attempt" -lt 2 ] && ! receipt_executed; do
-			attempt=$((attempt + 1))
-			if [ "$trigger" = mouse3 ]; then cwm_nav_drive click 3
-			else cwm_nav_drive key --clearmodifiers super+d; fi
-			sleep .4
-			cwm_nav_drive type vt-nav-app; cwm_nav_drive key Return
-			waitfor 3 receipt_executed || :
-		done
+		open_menu "$trigger"
+		cwm_nav_drive type vt-nav-app; cwm_nav_drive key Return
+		waitfor 3 receipt_executed || :
+		close_menu "$trigger"
 		if receipt_executed; then
 			echo "PASS $trigger cancellation and synthetic app execution"
 		else

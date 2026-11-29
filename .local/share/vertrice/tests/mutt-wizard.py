@@ -9,6 +9,7 @@ from pathlib import Path
 import pty
 import select
 import signal
+import shutil
 import subprocess
 import tempfile
 import time
@@ -278,7 +279,10 @@ class Overlay(unittest.TestCase):
         fast = self.home/'fast-bin'; fast.mkdir()
         for name in ['cp', 'mv']:
             (fast/name).symlink_to(self.cp_mv_front)
-        self.gpg = self.home/'gpg'; self.gpg.mkdir(mode=0o700)
+        # gpg-agent's socket lives in GNUPGHOME; under the runner's per-case
+        # TMPDIR its path passes the 104-byte Unix socket limit on OpenBSD.
+        self.gpg = Path(tempfile.mkdtemp(prefix='mwg', dir='/tmp'))
+        self.addCleanup(shutil.rmtree, self.gpg, True)
         self.store = self.home/'.password-store'
         self.env = {'HOME': str(self.home), 'GNUPGHOME': str(self.gpg), 'LC_ALL':'C', 'TERM':'xterm',
                     'PATH': f'{fast}:{self.bin}:/bin:/usr/bin:/usr/local/bin',

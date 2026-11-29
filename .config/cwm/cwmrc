@@ -184,7 +184,8 @@ bind-key 4S-Print	"dmenurecord kill"
 bind-key 4-Delete	"dmenurecord kill"
 
 # Mouse: on the desktop, buttons 1 2 3 open the window, group and run
-# menus (3 matches Super+d). Super+drag moves; Super+right-drag resizes.
+# menus (3 matches Super+d). A menu stays open while you hold its button:
+# hold 3, type, Return. Super+drag moves; Super+right-drag resizes.
 unbind-mouse all
 bind-mouse 1		menu-window
 bind-mouse 2		menu-group

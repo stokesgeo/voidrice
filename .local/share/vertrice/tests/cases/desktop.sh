@@ -189,7 +189,7 @@ t_nightlight() {
 
 # rectoggle: the microphone and camera together, through doas sysctl.
 t_rectoggle() {
-	has "Super+Ctrl+F11" "-e rectoggle" "$(awk '$2 == "4C-F11"' "$REPO/.config/cwm/cwmrc")"
+	has "Super+Ctrl+F6" "-e rectoggle" "$(awk '$2 == "4C-F6"' "$REPO/.config/cwm/cwmrc")"
 	rectoggle
 	logged '^doas sysctl kern.audio.record=1 kern.video.record=1$'
 	logged '^notify-send 🎙️ Microphone and camera on$'
@@ -276,6 +276,9 @@ xo_setup() {
 
 t_xdgopen_defaults() {
 	xo_setup
+	# neomutt comes with the optional mail stack (pkglist.extra); the terminal
+	# entry only needs it to be installed.
+	command -v neomutt >/dev/null 2>&1 || ln -s "$VT_MOCKS/_log" "$T/bin/neomutt"
 	printf '%%PDF-1.4\n' >"$T/doc.pdf"
 	printf '\211PNG\r\n\032\n\0\0\0\rIHDR\0\0\0\1\0\0\0\1\10\2\0\0\0' >"$T/pic.png"
 	printf 'hello\n' >"$T/notes.txt"

@@ -3,6 +3,12 @@ mail_runtime_case() {
  command -v python3 >/dev/null 2>&1 || skip 'no python3'
  PYTHONDONTWRITEBYTECODE=1 python3 "$REPO/.local/share/vertrice/tests/mutt-wizard-runtime.py" -v "Runtime.$1" || fail 'mail runtime regression'
 }
+# The native cases run the real isync, which comes with the optional mail
+# stack (mutt-wizard in pkglist.extra).
+mail_runtime_native_case() {
+ [ -x /usr/local/bin/mbsync ] || skip 'no isync (optional: pkg_add -l pkglist.extra)'
+ mail_runtime_case "$1"
+}
 t_mail_runtime_hashes_continuity_and_parsers() { mail_runtime_case test_hashes_continuity_and_parsers; }
 t_mail_runtime_build_refuses_existing_symlink_drift_and_system_paths() { mail_runtime_case test_build_refuses_existing_symlink_drift_and_system_paths; }
 t_mail_runtime_all_one_partial_allfailure_and_no_state() { mail_runtime_case test_all_one_partial_allfailure_and_no_state; }
@@ -12,7 +18,7 @@ t_mail_runtime_open_executable_source_loses_execute_bits() { mail_runtime_case t
 t_mail_runtime_open_parent_trust() { mail_runtime_case test_open_parent_trust; }
 t_mail_runtime_open_handoff_status_and_wait() { mail_runtime_case test_open_handoff_status_and_wait; }
 t_mail_runtime_no_profile_notifications_index_or_message_scan() { mail_runtime_case test_no_profile_notifications_index_or_message_scan; }
-t_mail_runtime_native_channel_parser_local_only() { mail_runtime_case test_native_channel_parser_local_only; }
+t_mail_runtime_native_channel_parser_local_only() { mail_runtime_native_case test_native_channel_parser_local_only; }
 t_mail_runtime_open_whitespace_unicode_dash_collision_retention() { mail_runtime_case test_open_whitespace_unicode_dash_collision_retention; }
 t_mail_runtime_open_refuses_bad_cache_and_copy_failure() { mail_runtime_case test_open_refuses_bad_cache_and_copy_failure; }
 
@@ -41,4 +47,4 @@ fixture" "$(cat "$VT_STATE/sync-args")"
 	grep -Fq 'text/html; vertrice-mail-openfile %s' "$REPO/.config/mutt/mailcap" || fail 'mailcap launcher mismatch'
 }
 
-t_mail_runtime_native_passcmd_failure_never_authenticates() { mail_runtime_case test_native_passcmd_failure_never_authenticates; }
+t_mail_runtime_native_passcmd_failure_never_authenticates() { mail_runtime_native_case test_native_passcmd_failure_never_authenticates; }

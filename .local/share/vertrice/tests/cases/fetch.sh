@@ -320,12 +320,14 @@ t_fetch_scope_highlight() {
 t_fetch_scope_html_width() {
 	export TERMINAL_BROWSER=w3m
 	scope=$(scope_path)
-	printf '#!/bin/sh\necho "w3m $*" >>"$VT_STATE/log"\n' >"$T/bin/w3m"
+	# scope hands HTML to html-to-text (see dependencies.sh), which feeds the
+	# page to w3m on stdin: the preview width must reach the renderer.
+	printf '#!/bin/sh\necho "w3m $* <$(cat)" >>"$VT_STATE/log"\n' >"$T/bin/w3m"
 	printf '#!/bin/sh\necho text/html\n' >"$T/bin/file"
 	chmod +x "$T/bin/w3m" "$T/bin/file"
-	: >"$T/page.html"
-	"$VT_SH" "$scope" "$T/page.html" 80 20 41 1 >"$T/out"
-	logged '^w3m -dump -cols 80 -o document_charset=UTF-8 -O UTF-8 .*/page\.html$'
+	echo '<p>page</p>' >"$T/page.html"
+	"$VT_SH" "$scope" "$T/page.html" 57 20 41 1 >"$T/out"
+	logged '^w3m -config /dev/null -dump -T text/html -cols 57 -I UTF-8 -O UTF-8 .*<<p>page</p>$'
 }
 
 t_fetch_mpv_socket_directory_failures() {

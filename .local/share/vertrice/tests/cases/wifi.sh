@@ -49,9 +49,9 @@ t_wifi_open_and_unsafe() {
 	notlogged 'join'	# only what was offered
 }
 
-# Super+Shift+F11 runs it; it reopens itself in a terminal for doas.
+# Super+Shift+w runs it; it reopens itself in a terminal for doas.
 t_wifi_key_opens_terminal() {
-	eq "cwm key" dmenuwifi "$(awk '$2 == "4S-F11" { print $3 }' "$REPO/.config/cwm/cwmrc")"
+	eq "cwm key" dmenuwifi "$(awk '$2 == "4S-w" { print $3 }' "$REPO/.config/cwm/cwmrc")"
 	"$VT_KSH" "$REPO/.local/bin/dmenuwifi"
 	logged "^xterm -name floatterm -geometry 64x4 -e $REPO/\\.local/bin/dmenuwifi\$"
 }
