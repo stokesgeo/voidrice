@@ -1,63 +1,27 @@
 # Bounded status/theme regressions. No live fetchers, root paths or X server.
 
+# The popup runs vertrice-update (a stub here), then refreshes the bar.
 statusfix_upgrade() {
-	# Only the terminal guard and root count path change in this copy.
-	popup=$(derived .local/bin/statusbar/sb-popupgrade popup \
-		"/\[ -t 0 \]/d; s|/var/db/updates|$T/updates|g")
-	cat >"$T/bin/doas" <<'EOF'
-#!/bin/sh
-echo "doas $*" >>"$VT_STATE/log"
-case $1 in
-syspatch) exit "${FAIL_BASE:-0}" ;;
-pkg_add) exit "${FAIL_PACKAGES:-0}" ;;
-rm) [ "$*" = "rm -f $T/updates" ] || exit 99
-	[ "${FAIL_CLEAR:-0}" = 0 ] || exit 1
-	exec "$VT_REAL_RM" -f "$T/updates" ;;
-*) exit 99 ;;
-esac
-EOF
+	popup=$(derived .local/bin/statusbar/sb-popupgrade popup "/\[ -t 0 \]/d")
+	printf '#!/bin/sh\necho vertrice-update >>"$VT_STATE/log"\nexit %s\n' "$1" >"$T/bin/vertrice-update"
 	ln -s "$VT_MOCKS/_log" "$T/bin/sb-refresh"
-	chmod +x "$T/bin/doas"
-	echo pending >"$T/updates"
+	chmod +x "$T/bin/vertrice-update"
 	printf '\n' | "$VT_SH" "$popup" >"$T/output" 2>&1
 	result=$?
 }
 
 t_statusfix_upgrade_success() {
-	statusfix_upgrade
+	statusfix_upgrade 0
 	eq "success status" 0 "$result"
-	[ ! -e "$T/updates" ] || fail "count not cleared"
-	eq "upgrade, clear, refresh order" "doas syspatch|doas pkg_add -u|doas rm -f $T/updates|sb-refresh " \
-		"$(paste -sd '|' "$VT_STATE/log")"
+	eq "update, then refresh" "vertrice-update|sb-refresh " "$(paste -sd '|' "$VT_STATE/log")"
 	has "success notice" 'Upgrade complete.' "$(cat "$T/output")"
 }
 
-t_statusfix_upgrade_base_failure() {
-	export FAIL_BASE=1
-	statusfix_upgrade
+t_statusfix_upgrade_failure() {
+	statusfix_upgrade 1
 	eq "failure status" 1 "$result"
-	eq "count retained" pending "$(cat "$T/updates")"
-	notlogged '^doas pkg_add|^doas rm|^sb-refresh'
-	has "failure notice" 'Upgrade failed.' "$(cat "$T/output")"
-	hasnt "no success notice" 'Upgrade complete.' "$(cat "$T/output")"
-}
-
-t_statusfix_upgrade_package_failure() {
-	export FAIL_PACKAGES=1
-	statusfix_upgrade
-	eq "failure status" 1 "$result"
-	eq "count retained" pending "$(cat "$T/updates")"
-	logged '^doas syspatch$'; logged '^doas pkg_add -u$'
-	notlogged '^doas rm|^sb-refresh'
-	hasnt "no success notice" 'Upgrade complete.' "$(cat "$T/output")"
-}
-
-t_statusfix_upgrade_clear_failure() {
-	export FAIL_CLEAR=1
-	statusfix_upgrade
-	eq "clear failure status" 1 "$result"
-	eq "count retained" pending "$(cat "$T/updates")"
 	notlogged '^sb-refresh'
+	has "failure notice" 'Upgrade failed.' "$(cat "$T/output")"
 	hasnt "no success notice" 'Upgrade complete.' "$(cat "$T/output")"
 }
 
