@@ -1,0 +1,57 @@
+#!/bin/sh
+set -eu
+umask 077
+ulimit -c 0
+
+fail() { printf 'opencode: %s\n' "$*" >&2; exit 1; }
+command_seen=0
+skip=0
+for arg do
+    if [ "$skip" = 1 ]; then skip=0; continue; fi
+    [ "$arg" != -- ] || break
+    case $arg in
+        --server|--server=*) fail 'external servers are not supported by this local install' ;;
+    esac
+    [ "$command_seen" = 0 ] || continue
+    case $arg in
+        --log-level|--session|-s|--prompt) skip=1 ;;
+        -*) ;;
+        upgrade|update|uninstall|service|serve|pair) fail 'managed services and self-updates are not supported by this local install' ;;
+        *) command_seen=1 ;;
+    esac
+done
+
+home=${HOME:?HOME is required}
+case $home in /*) ;; *) fail 'HOME must be absolute' ;; esac
+private_bin=/usr/local/libexec/opencode-openbsd-probe
+bundle=$home/.local/lib/opencode/2.3.0
+entry=$bundle/opencode.mjs
+[ -x "$private_bin/node" ] && [ -f "$entry" ] && [ ! -L "$entry" ] || fail 'missing reviewed runtime or normal entry'
+[ ! -e /etc/opencode ] && [ ! -L /etc/opencode ] || fail 'unexpected /etc/opencode; review before launching'
+profile=$home/.local/share/opencode-openbsd
+uid=$(/usr/bin/id -u)
+private_dir() {
+    [ ! -L "$1" ] || fail "symlink is not a private profile directory: $1"
+    if [ ! -d "$1" ]; then /bin/mkdir -m 700 "$1" || fail "cannot create $1"; fi
+    [ "$(/usr/bin/stat -f '%u:%Lp' "$1")" = "$uid:700" ] || fail "profile directory must be yours and mode 0700: $1"
+}
+private_dir "$profile"
+for part in home tmp config data cache state runtime workspace; do private_dir "$profile/$part"; done
+
+exec /usr/bin/env -i \
+    PATH="$private_bin:$home/.local/bin/openbsd:${PATH:-/usr/local/bin:/usr/bin:/bin:/usr/X11R6/bin}" \
+    HOME="$home" TMPDIR="$profile/tmp" ${TERM+"TERM=$TERM"} \
+    ${EDITOR+"EDITOR=$EDITOR"} ${VISUAL+"VISUAL=$VISUAL"} ${BROWSER+"BROWSER=$BROWSER"} \
+    ${DISPLAY+"DISPLAY=$DISPLAY"} XAUTHORITY="${XAUTHORITY-$home/.Xauthority}" \
+    XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data" \
+    XDG_CACHE_HOME="$profile/cache" XDG_STATE_HOME="$profile/state" \
+    XDG_RUNTIME_DIR="$profile/runtime" UV_THREADPOOL_SIZE=2 \
+    SSL_CERT_FILE=/etc/ssl/cert.pem SSL_CERT_DIR=/etc/ssl \
+    OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_MODELS_FETCH=1 \
+    OPENCODE_CONFIG_PROJECT_DISABLE=1 OPENCODE_DISABLE_CLAUDE_CODE=1 \
+    OPENCODE_FILEWATCHER_DISABLE=1 OPENCODE_DISABLE_FFF=1 \
+    'OPENCODE_CONFIG_CONTENT={"plugins":[]}' \
+    OPENTUI_LIB_PATH="$bundle/assets/native-openbsd/libopentui.so" \
+    OPENCODE_NODE_PTY_PATH="$bundle/assets/node-pty/lib/index.js" \
+    "$private_bin/node" --experimental-ffi --use-system-ca \
+    --disable-warning=ExperimentalWarning "$entry" "$@"

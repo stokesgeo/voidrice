@@ -337,6 +337,7 @@ for name in $list; do
 	mkdir -p "$T/state" "$T/home" "$T/cache" "$T/bin" "$T/tmp" || exit 2
 	budget=30
 	case $name in
+	agents_core) budget=90 ;;
 	# Measured FF baseline: 62 cases / 289s under concurrent load. Keep the
 	# complete group with margin, rather than silently omit or split cases.
 	rolling_source_ff) budget=450 ;;

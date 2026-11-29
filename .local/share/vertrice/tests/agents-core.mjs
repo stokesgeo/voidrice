@@ -283,6 +283,17 @@ try {
   const interrupted = JSON.parse(takeUnchecked.stdout);
   fs.writeFileSync(teamStore.claimFile(interrupted.task.id), JSON.stringify({ actor: 'someone-else', pid: process.pid, host: os.hostname(), since: 'now' }));
   check(() => assert.equal(teamStore.read(interrupted.task.id).claim, 'unchecked'));
+  const claimFile = teamStore.claimFile(interrupted.task.id);
+  const claimBytes = JSON.stringify({ actor: interrupted.task.owner, pid: process.pid });
+  fs.writeFileSync(claimFile, claimBytes.padEnd(4097, ' '));
+  check(() => assert.equal(teamStore.readClaim(interrupted.task.id), 'unreadable'));
+  fs.writeFileSync(claimFile, claimBytes.padEnd(4096, ' '));
+  check(() => assert.equal(teamStore.readClaim(interrupted.task.id).pid, process.pid));
+  const linkedClaim = path.join(tmp, 'linked.claim');
+  fs.linkSync(claimFile, linkedClaim);
+  check(() => assert.equal(teamStore.readClaim(interrupted.task.id), 'unreadable'));
+  fs.unlinkSync(linkedClaim);
+  check(() => assert.equal(teamStore.readClaim(interrupted.task.id).pid, process.pid));
   // When the harness names its session, the typed actor must match it.
   const wrongName = spawnSync('sh', [bin, '--root', team, ...job('Wrong name')], { encoding: 'utf8', env: { ...process.env, VERTRICE_SESSION_ID: 'the-real-session' } });
   check(() => assert(wrongName.status !== 0 && /ACTOR must be this session's id/.test(wrongName.stderr), wrongName.stderr));

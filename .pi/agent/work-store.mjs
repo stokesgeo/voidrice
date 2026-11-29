@@ -96,8 +96,17 @@ function readSmall(file) {
   let fd;
   try {
     fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
-    if (!fs.fstatSync(fd).isFile()) return 'unreadable';
-    return JSON.parse(fs.readFileSync(fd, 'utf8').slice(0, 4096));
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.size > 4096 || stat.nlink !== 1) return 'unreadable';
+    const bytes = Buffer.alloc(4097);
+    let size = 0;
+    while (size < bytes.length) {
+      const count = fs.readSync(fd, bytes, size, bytes.length - size, null);
+      if (!count) break;
+      size += count;
+    }
+    if (size > 4096) return 'unreadable';
+    return JSON.parse(bytes.subarray(0, size).toString('utf8'));
   } catch (error) { return error.code === 'ENOENT' ? null : 'unreadable'; }
   finally { if (fd !== undefined) fs.closeSync(fd); }
 }

@@ -12,6 +12,8 @@
 /.local/share/bg
 /.local/share/openbsd/pi/mcp.example.json
 /.local/share/vertrice/repo-only
+/.local/share/vertrice/FUTURE-WORK.md
+/.local/share/vertrice/experiments/opencode-openbsd/
 /.local/share/vertrice/tests/
 /.local/share/vertrice/crush/test-*
 /.pi/agent/context-index.mjs

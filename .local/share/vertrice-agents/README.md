@@ -12,7 +12,9 @@ home, which helps keep personal records out of any repository.
 
 **What `init` makes live.** It writes `~/.agents/AGENTS.md`. Pi builds with
 this integration load that file at the next process start, and the shipped
-`.config/crush/crushrc` asks Crush to load it too (not yet tested in Crush).
+`.config/crush/crushrc` asks Crush to load it too. The isolated native Crush
+smoke checks instruction loading; it does not qualify a fresh installation or
+an already-running session. See the harness notes for commands and limits.
 Loading it is not review: read [the template](templates/AGENTS.md) first, or
 try a scratch home. `--root` does not retarget Pi or Crush.
 

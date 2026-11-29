@@ -1,0 +1,19 @@
+--- a/packages/tui/src/component/migration-overlay.tsx
++++ b/packages/tui/src/component/migration-overlay.tsx
+@@ -1,3 +1,4 @@
++import { setTimeout as migrationDelay } from "node:timers/promises"
+ import { createSignal, onCleanup, onMount, Show } from "solid-js"
+ import { useClient } from "../context/client"
+ import { useTheme } from "../context/theme"
+@@ -18,9 +19,9 @@
+   onMount(async () => {
+-    await Bun.sleep(1_000)
++    await migrationDelay(1_000)
+     void (async () => {
+       while (true) {
+         const status = await client.api.experimental.migration.v1.status({ signal: abort.signal })
+         setProgress(status.status === "running" ? status.progress : undefined)
+         if (status.status === "completed") return
+         if (status.status === "error") throw new Error(status.error)
+-        await Bun.sleep(1_000)
++        await migrationDelay(1_000)
