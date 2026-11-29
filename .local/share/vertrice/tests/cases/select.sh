@@ -36,7 +36,7 @@ takes_all() {
 }
 
 mac_only='^\.config/(aerospace|ghostty|karabiner|sketchybar)/|^\.local/(bin|share)/darwin/|^\.config/mpd/osx\.conf$'
-x220_only='^\.config/(cdxb|cwm|dunst|wal|zathura)/|^\.config/mutt/mailcap$|^\.config/mpd/sndio\.conf$|^\.config/x11/x|^\.local/((bin|share)/openbsd|src)/|^\.x(profile|session)$|^\.calendar/|^\.local/bin/(bk|cdxb|mounter|unmounter|remaps|dmenuwifi|rectoggle|vertrice-dict|statusbar/sb-cpu)$|/tests/check$'
+x220_only='^\.config/(cwm|dunst|wal|zathura)/|^\.config/mutt/mailcap$|^\.config/mpd/sndio\.conf$|^\.config/x11/x|^\.local/((bin|share)/openbsd|src)/|^\.x(profile|session)$|^\.calendar/|^\.local/bin/(bk|mounter|unmounter|remaps|dmenuwifi|rectoggle|vertrice-dict|statusbar/sb-cpu)$|/tests/check$'
 
 t_select_x220() {
 	sel
@@ -44,7 +44,7 @@ t_select_x220() {
 	none "the X220 takes no tests or development records" '^\.local/share/vertrice/(tests/|DEVELOPMENT\.md$)|^\.local/share/openbsd/pi/mcp\.example\.json$' "$T/x220"
 	eq "the X220 takes nothing repo-only" "" "$(comm -12 "$T/x220" "$T/repo")"
 	takes_all "the X220" "$T/x220" .profile .config/cwm/cwmrc .config/x11/xinitrc \
-		.local/bin/openbsd/dmenu .local/bin/vertrice-install .local/bin/cdxb \
+		.local/bin/openbsd/dmenu .local/bin/vertrice-install .local/bin/usb-handler \
 		.local/share/openbsd/sparse-checkout .local/share/openbsd/pkglist \
 		.local/share/man/man7/vertrice.7 .local/share/vertrice/OPENBSD.md \
 		.local/share/vertrice/POST-INSTALL.md \

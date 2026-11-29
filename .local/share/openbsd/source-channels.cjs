@@ -9,7 +9,7 @@ const { createHash } = require('node:crypto');
 const publicSource = 'https://github.com/stokesgeo/voidrice.git';
 const identities = [publicSource, 'git@github.com:stokesgeo/voidrice.git'];
 const selectionSource = '.local/share/openbsd/sparse-checkout';
-const rootTemplates = new Set(['apm-suspend', 'dictd.conf', 'doas.conf', 'doas-agent.conf', 'fbtab',
+const rootTemplates = new Set(['apm-suspend', 'dictd.conf', 'doas.conf', 'fbtab',
   'freshclam.conf', 'hotplug-attach', 'hotplug-detach', 'pf.conf', 'pkglist', 'pkglist.extra',
   'root.kshrc', 'updates.cron', 'upgrade.cron', 'upgrade.sh', 'usbctl', 'wsconsctl.conf']);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');

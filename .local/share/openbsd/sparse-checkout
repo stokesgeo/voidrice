@@ -100,5 +100,5 @@
 !/.local/share/openbsd/pi/portable/tests/
 !/.local/share/bg
 
-# The C helpers: the Codex box and sd's proc-cwd.
+# The C helpers: sd's proc-cwd and cwm-autotile.
 /.local/src/

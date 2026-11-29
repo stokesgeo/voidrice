@@ -96,9 +96,7 @@ with
 writes
 .Pa /etc/doas.conf
 from
-.Pa doas.conf
-and
-.Pa doas-agent.conf ,
+.Pa doas.conf ,
 after
 .Ic doas -C
 accepts them;
@@ -648,91 +646,6 @@ On a Mac a launchd agent writes
 .Pa ${XDG_CACHE_HOME:-$HOME/.cache}/updates
 from
 .Ic brew outdated .
-.Ss Legacy Codex box
-Codex is deprecated and is not installed by the
-.Ox
-package lists.
-The retained code below is optional legacy material, not the default assistant.
-.Pp
-.Ic cdxb
-runs Codex from your own terminal in a box made with
-.Xr unveil 2
-and
-.Xr pledge 2 .
-Codex and all it runs see the system read-only,
-.Pa ~/.codex ,
-the working directory, the paths in
-.Pa ~/.config/cdxb/grants
-and those given with options.
-The paths in
-.Pa ~/.config/cdxb/deny
-and the wireless keys in
-.Pa /etc/hostname.*
-stay hidden.
-The box's own settings,
-.Pa ~/.config ,
-.Pa ~/.cache ,
-.Pa ~/.local/bin ,
-the shell's start files and the dotfiles repository are never writable:
-a write grant in one, or of a folder that holds one, is refused.
-Codex proposes a change to a settings file by writing it whole;
-.Ic cdxb review
-shows the diff and applies it on y.
-Git runs the hooks and commands a repository's
-.Pa .git
-names, and Codex may change any
-.Pa .git
-it can write: in those repositories git is Codex's job, done in the box.
-.Pp
-For Codex to push, make a token on GitHub (Settings, Developer settings,
-Fine-grained tokens): only the repositories you choose, Contents read and
-write, and an expiry.
-Put it in
-.Pa ~/.config/cdxb/github-token
-with mode 600; the dotfiles ignore it.
-In the box git then pushes over https to those repositories; git outside
-the box does not use it.
-.Pp
-.Ic cdxb
-.Op Fl adH
-.Op Fl r Ar path
-.Op Fl w Ar path
-.Op Ar dir Op Ar codex-arg ...
-.Bl -tag -width "-w path" -offset indent
-.It Fl a
-Codex asks before any command it does not know to be safe.
-.It Fl d
-Codex may run the nopass rules of
-.Pa doas-agent.conf ,
-as
-.Ic cdxb doas Ar command ,
-through a relay outside the box.
-.It Fl H
-Allow
-.Ar dir
-to be the home directory.
-All of home but the deny list becomes readable, and each folder in it
-writable but
-.Pa ~/.cache ,
-.Pa ~/.config
-and
-.Pa ~/.local ;
-a folder that is a symbolic link is skipped.
-.It Fl r Ar path
-Codex may read
-.Ar path .
-.It Fl w Ar path
-Codex may change
-.Ar path .
-.El
-.Pp
-.Ic cdxb add
-.Op Fl r
-.Ar path Op Ar session
-gives a running session one more path: quit that Codex and it resumes
-with the path.
-.Ic cdxb ls
-lists the running sessions.
 .Ss The Mac
 On a Mac with Apple silicon,
 .Nm
@@ -895,9 +808,7 @@ backups with
 .Ic bk
 (Time Machine does them, alone); the dictionary server (Dictionary.app
 has both books); the CPU block of the status line, since Apple silicon
-gives its temperature and clock only to root; and
-.Ic cdxb ,
-since Codex makes its own sandbox on macOS.
+gives its temperature and clock only to root.
 .Sh FILES
 .Bl -tag -width Ds -compact
 .It Pa ~/.local/share/vertrice.git
@@ -949,10 +860,6 @@ and
 .Ev MANPATH .
 .It Pa ~/.calendar/calendar
 Reminders, on the X220.
-.It Pa ~/.config/cdxb/grants , ~/.config/cdxb/deny
-What the Codex box may use, and what it hides.
-.It Pa ~/.config/cdxb/github-token
-The token git in the Codex box pushes with; yours to make, never committed.
 .It Pa ~/.local/share/man/man7/vertrice.7
 This page.
 The profile's
@@ -992,10 +899,6 @@ Proofread the last file changed in
 .Pa ~/writing :
 .Pp
 .Dl $ proof
-.Pp
-Run Codex in a project with read access to a reference tree:
-.Pp
-.Dl $ cdxb -r ~/src/lib ~/src/project
 .Pp
 Make
 .Xr apropos 1

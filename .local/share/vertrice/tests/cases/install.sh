@@ -1,6 +1,6 @@
 # vertrice-install: the system half, run as root on the machine. Here a copy
-# of the installer sits beside a copy of its data (so doas-agent.conf can
-# hold a rule), with /etc and /root rewritten to $R (see derived in lib.sh).
+# of the installer sits beside a copy of its data, with /etc and /root
+# rewritten to $R (see derived in lib.sh).
 # pkg_add, pfctl, doas and crontab are mocks; rcctl and newaliases log;
 # stat names the checkout's owner, "puffy".
 
@@ -8,8 +8,6 @@ inst_setup() {
 	R=$T/sys
 	mkdir -p "$T/x/bin" "$T/x/share" "$R/etc/hotplug" "$R/etc/login.conf.d" "$R/root" "$R/var/db" "$R/usr/local/sbin" "$R/usr/local/bin"
 	cp -R "$REPO/.local/share/openbsd" "$T/x/share/"
-	echo 'permit nopass :wheel as root cmd /usr/sbin/rcctl args restart sndiod' \
-		>>"$T/x/share/openbsd/doas-agent.conf"
 	derived .local/bin/vertrice-install x/bin/vertrice-install \
 		"s|/etc/|$R/etc/|g; s|/root/|$R/root/|g; s|/var/db/hotplug-disk|$R/var/db/hotplug-disk|g; s|/var/db/clamav|$R/var/db/clamav|g; s|/usr/local/share/examples/clamav/certs/clamav.crt|$T/clamav.crt|g; s|/usr/local/bin/|$R/usr/local/bin/|g; s|upgrade.sh /usr/local/sbin/vertrice-upgrade|upgrade.sh $R/usr/local/sbin/vertrice-upgrade|" >/dev/null
 	# Verify the future root:wheel argv without changing fixture ownership.
@@ -36,8 +34,6 @@ EOF
 	printf 'daemon:\troot\n# Well-known aliases -- these should be filled in!\n# root:\n' >"$R/etc/mail/aliases"
 	printf '/dev/ttyC0\t0600\t/dev/console\n' >"$R/etc/fbtab"
 	data=$T/x/share/openbsd
-	joined=$T/joined
-	cat "$data/doas.conf" "$data/doas-agent.conf" >"$joined"
 }
 inst_run() { "$VT_SH" "$T/x/bin/vertrice-install" >"$T/out" 2>&1; }
 inst() { printf 'yes\n' | inst_run; }
@@ -93,7 +89,7 @@ t_install_system() {
 	cmp -s "$data/freshclam.conf" "$R/etc/freshclam.conf" || fail "refresh config not installed"
 	logged "^freshclam --config-file=$R/etc/freshclam.conf --foreground\$"
 	[ -d "$R/var/db/clamav" ] || fail "database directory not installed"
-	cmp -s "$joined" "$R/etc/doas.conf" || fail "doas.conf is not doas.conf + doas-agent.conf"
+	cmp -s "$data/doas.conf" "$R/etc/doas.conf" || fail "doas.conf not installed"
 	logged "^doas -C $R/etc/doas.new\$"
 	[ -e "$R/etc/doas.new" ] && fail "doas.new left"
 	cmp -s "$data/root.kshrc" "$R/root/.kshrc" || fail "no /root/.kshrc"
@@ -137,9 +133,9 @@ t_install_mail_kept() {
 }
 
 t_install_twice() {
-	# A second run keeps the agent doas rules and adds the cron line once.
+	# A second run leaves doas.conf as it was and adds the cron lines once.
 	inst_setup; inst; inst
-	cmp -s "$joined" "$R/etc/doas.conf" || fail "agent rules dropped: $(cat "$R/etc/doas.conf")"
+	cmp -s "$data/doas.conf" "$R/etc/doas.conf" || fail "doas.conf changed: $(cat "$R/etc/doas.conf")"
 	eq "one check job" 1 "$(grep -c '^~.*/usr/local/sbin/vertrice-upgrade --check$' "$VT_STATE/crontab.user")"
 	eq "one update job" 1 "$(grep -c '^30.*/usr/local/sbin/vertrice-upgrade --nightly puffy # vertrice-overnight-upgrade$' "$VT_STATE/crontab.user")"
 	grep -q '@USER@' "$VT_STATE/crontab.user" && fail "nightly placeholder was deployed"

@@ -56,8 +56,7 @@ printf '%s\n' 'Refreshing required ClamAV signatures in the foreground.' >&2
 (umask 022; /usr/local/bin/freshclam --config-file=/etc/freshclam.conf --foreground)
 # The joined doas rules and pf rules are syntax-checked before installation.
 # Parsing does not establish that the rules preserve access.
-# doas.conf is the two rule files joined; doas -C parses the result.
-cat doas.conf doas-agent.conf >/etc/doas.new
+cp doas.conf /etc/doas.new
 doas -C /etc/doas.new
 install -m 640 /etc/doas.new /etc/doas.conf
 rm -f /etc/doas.new

@@ -132,7 +132,7 @@ t_pi_launch_native_general_user() {
 	ln -s "$VT_MOCKS/_log" "$app/node_modules/.bin/pi"
 	"$VT_SH" "$REPO/.local/bin/openbsd/pi" --continue >"$T/out" 2>&1 || fail 'native launch'
 	logged '^pi --continue$'
-	notlogged '^npm |^doas |^codex-box '
+	notlogged '^npm |^doas '
 }
 
 t_pi_shell_tools_registered_extension() {

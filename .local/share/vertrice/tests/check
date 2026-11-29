@@ -51,21 +51,6 @@ for b in sb-battery sb-brightness sb-cpu sb-memory sb-nettraf sb-internet sb-vol
 	try "$b prints" eval "[ -n \"\$($b)\" ]"
 done
 
-print "== Codex box"
-src=~/.local/src/codex-box box=~/.local/src/codex-box/codex-box
-sys="-u rx:/bin -u rx:/usr -u r:/var/run/ld.so.hints -u rw:/dev/null"	# split on purpose
-try "codex-box builds" eval "(cd $src && make)"
-try "box: unveil survives exec" eval "$box $sys -- /bin/ls /usr"
-try "box: home hidden" eval "! $box $sys -- /bin/ls ~"
-try "box: setuid refused" eval "$box $sys -- /usr/bin/doas -C /etc/doas.conf 2>&1 | grep -q 'Permission denied'"
-try "box: ptys work" eval "$box $sys -u rw:/dev/ptm -u rw:/dev/tty -- /usr/bin/script -c true /dev/null"
-d=$(mktemp -d); mkdir -p $d/a/p
-try "box: nothing renamed into a folder without c" eval "! $box $sys -u rx:$d -u rwxc:$d/a -- /bin/mv $d/a $d/b"
-try "box: a read-only child keeps its place (git walls)" eval "! $box $sys -u rwxc:$d/a -u r:$d/a/p -- /bin/mv $d/a/p $d/a/q"
-$box -D $d/s & r=$!; sleep 1
-try "box: cdxb doas reaches the relay" eval "! $box $sys -u rw:$d/s -u rx:$box -- $box -C $d/s -- /usr/bin/true 2>&1 | grep -q codex-box:"
-kill $r; rm -rf $d
-
 print "== sd"
 try "proc-cwd builds and reads this shell's folder" eval '(cd ~/.local/src/sd && make) && [ "$(~/.local/src/sd/proc-cwd $$)" = "$(pwd -P)" ]'
 try "xterm sets _NET_WM_PID (run check in an xterm)" eval 'xprop -id "$WINDOWID" _NET_WM_PID | grep -q "= [0-9]"'

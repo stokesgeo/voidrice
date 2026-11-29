@@ -1,10 +1,5 @@
 # Explicit providers for shipped OpenBSD actions, not package-name guessing.
-t_dependencies_openbsd_no_codex() {
-	for list in pkglist pkglist.extra; do
-		if grep -Eq '^[[:space:]]*codex([[:space:]]|$)' "$REPO/.local/share/openbsd/$list"; then
-			fail "deprecated Codex must not be installed by $list"
-		fi
-	done
+t_dependencies_openbsd_pi() {
 	for p in node fd; do
 		grep -Fxq "$p" "$REPO/.local/share/openbsd/pkglist" || fail "Pi dependency $p missing"
 	done

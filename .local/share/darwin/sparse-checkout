@@ -11,7 +11,6 @@
 # dunst, open(1) for the mimeapps.list and its .desktop files; and mpd's
 # sndio output. theme reads the palettes in x11/themes.
 /.config/
-!/.config/cdxb/
 !/.config/cwm/
 !/.config/dunst/
 !/.config/fontconfig/
@@ -27,7 +26,7 @@
 !/.config/zathura/
 
 # All but the scripts that are X220 only: X, OpenBSD's disks, Wi-Fi,
-# audio and camera switches, backups, the dictionary and the Codex box.
+# audio and camera switches, backups and the dictionary.
 # macOS has its own display settings, screen recording, Night Shift and
 # keyboard settings. sb-cpu and sb-cpubars read what Apple silicon does
 # not give without root: the temperature, the clock and per-core ticks.
@@ -36,7 +35,6 @@
 !/.local/bin/vertrice-shell-lsp-oksh
 !/.local/bin/shell-check
 !/.local/bin/bk
-!/.local/bin/cdxb
 !/.local/bin/cron/README.md
 !/.local/bin/displayselect
 !/.local/bin/dmenurecord
