@@ -6,7 +6,11 @@
 # one patch, then has nothing left (2); pkg_add prints two updates.
 up_setup() {
 	mkdir -p "$T/db"
-	up=$(derived .local/share/openbsd/upgrade.sh vertrice-upgrade "s|/var/db/updates|$T/db/updates|g")
+	up=$(derived .local/share/openbsd/upgrade.sh vertrice-upgrade \
+		"s|/var/db/updates|$T/db/updates|g; s|/bsd.upgrade|$T/bsd.upgrade|g; s|/usr/local/sbin/vertrice-sysupgrade|$T/stager|")
+	# sysupgrade stages a snapshot (makes /bsd.upgrade) unless told it is the latest.
+	printf '#!/bin/sh\necho sysupgrade "$@" >>"$VT_STATE/log"\n[ -e "$VT_STATE/latest" ] || : >%s/bsd.upgrade\n' "$T" >"$T/bin/sysupgrade"
+	chmod +x "$T/bin/sysupgrade"
 	bar=$(derived .local/bin/statusbar/sb-updates sb-updates "s|/var/db/updates|$T/db/updates|g")
 	printf '#!/bin/sh\n[ "$*" = "-n kern.version" ] && echo "OpenBSD %s (GENERIC.MP) #0" || exec "$VT_MOCKS/sysctl" "$@"\n' "$1" >"$T/bin/sysctl"
 	cat >"$T/bin/syspatch" <<'EOF'
@@ -34,12 +38,33 @@ pkg_add -u -I -n -v" "$(cat "$VT_STATE/log")"
 	eq "bar" "📦3" "$("$VT_SH" "$bar")"
 }
 
-t_upgrade_current() {
+t_upgrade_current_stages() {
 	up_setup 8.0-current
 	"$VT_SH" "$up" || fail "upgrade failed"
 	notlogged '^syspatch'
+	logged '^sysupgrade -s -n$'
+	notlogged '^pkg_add -u -I$'
+	logged '^fw_update'
+	eq "count: the reboot" "snapshot staged: reboot to install it" "$(cat "$T/db/updates")"
+	"$VT_SH" "$up"
+	eq "staged once" 1 "$(grep -c '^sysupgrade' "$VT_STATE/log")"
+}
+
+t_upgrade_current_latest() {
+	up_setup 8.0-current
+	: >"$VT_STATE/latest"
+	"$VT_SH" "$up" || fail "upgrade failed"
+	logged '^sysupgrade -s -n$'
 	logged '^pkg_add -u -I$'
-	eq "bar: packages only" "📦2" "$("$VT_SH" "$bar")"
+	eq "bar: packages" "📦2" "$("$VT_SH" "$bar")"
+}
+
+t_upgrade_current_own_stager() {
+	up_setup 8.0-current
+	printf '#!/bin/sh\necho stager >>"$VT_STATE/log"\n' >"$T/stager"; chmod +x "$T/stager"
+	"$VT_SH" "$up" || fail "upgrade failed"
+	logged '^stager$'
+	notlogged '^sysupgrade'
 }
 
 t_upgrade_check() {

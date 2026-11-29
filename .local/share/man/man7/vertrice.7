@@ -662,9 +662,15 @@ Git refuses to overwrite a file you changed: commit or stash it with
 and run it again.
 .Ic vertrice-update --user
 does only your part.
-On -current there are no errata; upgrade the snapshot with
-.Xr sysupgrade 8
-yourself.
+On -current, where fixes come as snapshots, it stages the newest snapshot
+with
+.Ic sysupgrade -s -n
+.Po or
+.Pa /usr/local/sbin/vertrice-sysupgrade ,
+a machine's own way, if present
+.Pc ;
+the snapshot is installed at the next reboot, and packages wait until then.
+The bar shows that a reboot is due.
 Cron runs root's part at 03:30 and yours at 03:50, and mails you only when
 something fails.
 Every four hours root counts what is waiting into
