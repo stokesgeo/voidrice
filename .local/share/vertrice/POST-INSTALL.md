@@ -113,10 +113,8 @@ before copying anything. Dumps may contain credentials and are not automatically
 encrypted. Try restoring to a separate disposable target; never format a disk
 or overwrite an existing backup by assumption.
 
-Use [source and system updates](SOURCE-UPDATES.md) to distinguish fresh install,
-source review, adoption and routine maintenance. Do not confuse the bare HOME
-repository with the source checkout. Root/service template changes need review;
-a source update does not mean services were reconfigured or restarted.
+Update with `vertrice-update` (vertrice(7), Updates). If it says git refused to
+overwrite a file, commit or stash your change with `config` and run it again.
 
 Finish a small daily-use loop: open work, use an editor or assistant, explicitly
 save, find it again and resume. An installed package, running process or passing

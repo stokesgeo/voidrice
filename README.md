@@ -33,9 +33,8 @@ Then, as the normal user:
     git --work-tree=$HOME checkout -f
     git config status.showUntrackedFiles no
 
-**Forced checkout replaces selected files.** Preserve and merge local files
-first on an existing account. This manual route does not make USB recovery copies
-or adopt the source-update layout.
+**Forced checkout replaces selected files.** On an existing account, save the
+files you want to keep first.
 
 Read `~/.local/bin/vertrice-install`, then run it as root. With configured doas:
 
@@ -102,10 +101,10 @@ TeX workflows need their own toolchains and explicitly execute build commands.
 
 ## Updates
 
-See [source and system updates](.local/share/vertrice/SOURCE-UPDATES.md).
-Fresh installation, adoption of an existing HOME, source review and routine
-maintenance are separate operations. Do not rerun the installer or force a
-checkout to repair an unexplained update failure.
+Run `vertrice-update`: it installs base errata, package and firmware updates
+as root, then pulls Vertrice's files into your home and updates Crush and
+Neovim's plugins. Cron runs it nightly and mails you if it fails. Details:
+vertrice(7), Updates.
 
 ## macOS
 

@@ -1,7 +1,6 @@
 #!/bin/sh
 
-# sb-popupgrade: install the waiting updates in a terminal: base errata
-# (syspatch(8)), then packages (pkg_add(1)).
+# sb-popupgrade: install the waiting updates in a terminal (vertrice-update).
 
 # Run from a bar or a key: reopen in a terminal.
 [ -t 0 ] || exec "$TERMINAL" -e "$0"
@@ -18,8 +17,7 @@ if [ "$(uname)" = Darwin ]; then
 		exit 1
 	fi
 else
-	# Clear sb-updates only after both upgrades; root's cron counts again.
-	if ! { doas syspatch && doas pkg_add -u && doas rm -f /var/db/updates; }; then
+	if ! vertrice-update; then
 		printf "\nUpgrade failed.\nPress <Enter> to exit window.\n" >&2
 		read -r _
 		exit 1

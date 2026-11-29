@@ -184,10 +184,9 @@ operates on the bare HOME repository, not on a separate source checkout.
 Never use
 .Ic config add .\&
 in HOME.
-Fresh installation, source adoption and routine updates are separate operations;
-see
-.Pa ~/.local/share/vertrice/SOURCE-UPDATES.md .
-Do not force checkout or rerun system provisioning as routine repair.
+To update, run
+.Ic vertrice-update
+.Pq see Sx Updates .
 .Pp
 The required scanner needs a current readable signature database.
 System installation provisions the certificate in
@@ -645,24 +644,36 @@ set the light or dark appearance, and Ghostty, SketchyBar and the menus
 follow it; to follow the clock, set Appearance to Auto in System
 Settings.
 .Ss Updates
-On a provisioned
-.Ox
-installation, run
 .Ic vertrice-update
-as the normal user for system maintenance followed by the unprivileged user
-phase.
-It requests local doas authentication.
+updates everything: it asks for your password once and runs
+.Ic vertrice-upgrade
+as root, which installs base errata with
+.Xr syspatch 8 ,
+package updates with
+.Ic pkg_add -u
+and firmware with
+.Xr fw_update 8 ;
+then, as you, it pulls Vertrice's files
+.Pq Ic git pull --ff-only
+into your home, rebuilds Crush if its pin changed and updates Neovim's
+plugins.
+Git refuses to overwrite a file you changed: commit or stash it with
+.Ic config
+and run it again.
 .Ic vertrice-update --user
-runs only the user phase.
-Root cron also schedules overnight whole-machine maintenance, daily scanner
-signature refreshes and four-hourly update counts in
-.Pa /var/db/updates .
-The status popup calls the whole-machine updater.
-An update count is not an installed update or a verified reboot.
-Source review and HOME deployment are separate; see
-.Pa ~/.local/share/vertrice/SOURCE-UPDATES.md .
-Retain failed candidates and recovery material for review rather than deleting
-locks or rerunning provisioning blindly.
+does only your part.
+On -current there are no errata; upgrade the snapshot with
+.Xr sysupgrade 8
+yourself.
+Cron runs root's part at 03:30 and yours at 03:50, and mails you only when
+something fails.
+Every four hours root counts what is waiting into
+.Pa /var/db/updates ,
+which the bar shows; clicking it runs
+.Ic vertrice-update
+in a terminal.
+Pi is not updated yet: install it with
+.Ic vertrice-pi-setup .
 On a Mac a launchd agent writes
 .Pa ${XDG_CACHE_HOME:-$HOME/.cache}/updates
 from
@@ -897,8 +908,6 @@ The
 configuration and daily-use guide.
 .It Pa ~/.local/share/vertrice/OPENBSD.md
 What vertrice is and why, in short.
-.It Pa ~/.local/share/vertrice/SOURCE-UPDATES.md
-Source review, HOME adoption and routine maintenance boundaries.
 .It Pa /var/db/updates
 Waiting updates, one to a line.
 .It Pa /etc/dumpdates

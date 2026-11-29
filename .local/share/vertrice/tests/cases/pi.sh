@@ -5,8 +5,14 @@ pi_setup() {
 	app=$HOME/.local/share/vertrice-pi
 	mkdir -p "$HOME/.local/share/openbsd/pi/acquire"
 	: >"$HOME/.local/share/openbsd/pi/acquire/prepare.mjs"
-	mkdir -p "$HOME/.local/bin/openbsd"
-	ln -s "$VT_MOCKS/_log" "$HOME/.local/bin/openbsd/vertrice-update"
+}
+
+# pi_node_stub RC: node that logs even under the build's env -i (which drops
+# VT_STATE), and exits RC for the build, 0 for the acquisition.
+pi_node_stub() {
+	rm "$T/bin/node"
+	printf '#!/bin/sh\necho "node $*" >>%s/log\ncase $1 in *user-updates.cjs) exit %s ;; esac\n' "$VT_STATE" "$1" >"$T/bin/node"
+	chmod +x "$T/bin/node"
 }
 
 t_pi_setup_refuses_root() {
@@ -22,17 +28,17 @@ t_pi_setup_repeat_skips_npm() {
 	mkdir -p "$app/node_modules"
 	echo retained >"$app/node_modules/sentinel"
 	"$VT_SH" "$REPO/.local/bin/openbsd/vertrice-pi-setup" >"$T/out" 2>&1 || fail 'setup repeat'
-	notlogged '^npm |^vertrice-update '
+	notlogged '^npm |^node '
 	[ ! -e "$HOME/.pi" ] || fail 'existing profile unexpectedly initialized'
 	eq 'existing installation preserved' retained "$(cat "$app/node_modules/sentinel")"
 }
 
 t_pi_setup_package_failure_stops() {
 	pi_setup
-	echo 17 >"$VT_STATE/rc.vertrice-update"
+	pi_node_stub 17
 	"$VT_SH" "$REPO/.local/bin/openbsd/vertrice-pi-setup" >"$T/out" 2>&1
-	eq 'updater failure preserved' 17 "$?"
-	logged '^vertrice-update --pi --install-first --version 1.6.0$'
+	eq 'build failure preserved' 17 "$?"
+	logged '^node .*user-updates.cjs .* --pi --install-first --version 1.6.0$'
 	notlogged '^npm ci '
 	hasnt 'no false success' 'installed' "$(cat "$T/out")"
 }
@@ -43,15 +49,15 @@ t_pi_setup_acquisition_failure_stops() {
 	"$VT_SH" "$REPO/.local/bin/openbsd/vertrice-pi-setup" >"$T/out" 2>&1
 	eq 'acquisition failure preserved' 19 "$?"
 	logged '^node .*pi/acquire/prepare.mjs .*vertrice-pi/build-inputs$'
-	notlogged '^vertrice-update '
+	notlogged '^node .*user-updates.cjs'
 	[ ! -e "$app/profile" ] && [ ! -e "$app/current" ] || fail 'acquisition failure published runtime'
 }
 
-t_pi_setup_first_install_uses_shared_updater() {
-	pi_setup
+t_pi_setup_first_install_builds() {
+	pi_setup; pi_node_stub 0
 	"$VT_SH" "$REPO/.local/bin/openbsd/vertrice-pi-setup" >"$T/out" 2>&1 || fail 'first-install delegation'
 	logged '^node .*pi/acquire/prepare.mjs .*vertrice-pi/build-inputs$'
-	logged '^vertrice-update --pi --install-first --version 1.6.0$'
+	logged '^node .*user-updates.cjs .* --pi --install-first --version 1.6.0$'
 	notlogged '^npm ci '
 	[ ! -e "$app/current" ] || fail 'setup published an unverified selector'
 }

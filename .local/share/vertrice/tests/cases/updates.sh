@@ -1,61 +1,127 @@
-# Update notice and popup user paths. Native updater stubs and derived
-# root paths are shared with updater.sh; no real privileged command runs.
+# vertrice-upgrade (root, with stub syspatch, pkg_add and fw_update),
+# vertrice-update --user (a real git home repository), the bar count and
+# the popup.
 
+# up_setup RELEASE: a vertrice-upgrade writing to $T/db; syspatch installs
+# one patch, then has nothing left (2); pkg_add prints two updates.
 up_setup() {
-	updates_setup
+	mkdir -p "$T/db"
+	up=$(derived .local/share/openbsd/upgrade.sh vertrice-upgrade "s|/var/db/updates|$T/db/updates|g")
 	bar=$(derived .local/bin/statusbar/sb-updates sb-updates "s|/var/db/updates|$T/db/updates|g")
-}
-# pkg_add -u -n -v output, as read in pkg_add's PkgAdd.pm (tweak_header):
-# an update set is "Adding old->new" once, and may show again with a step.
-pkgout() {
-	cat >"$VT_STATE/packages" <<'EOF'
-quirks-7.140 signed on 2026-09-28T10:00:00Z
-Adding quirks-7.140->7.141(pretending)
-Adding mpv-0.40.0->0.40.1(pretending)
-mpv-0.40.0->0.40.1 (extracting)(pretending)
-Adding ffmpeg-7.1p2->7.1p3(pretending)
+	printf '#!/bin/sh\n[ "$*" = "-n kern.version" ] && echo "OpenBSD %s (GENERIC.MP) #0" || exec "$VT_MOCKS/sysctl" "$@"\n' "$1" >"$T/bin/sysctl"
+	cat >"$T/bin/syspatch" <<'EOF'
+#!/bin/sh
+echo syspatch "$@" >>"$VT_STATE/log"
+[ "$1" = -c ] && { echo 003_libc; exit 0; }
+[ -e "$VT_STATE/patched" ] && exit 2
+: >"$VT_STATE/patched"; exit 0
 EOF
+	printf '%s\n' 'quirks-7.140 signed on 2026-09-28T10:00:00Z' 'Adding mpv-0.40.0->0.40.1(pretending)' \
+		'mpv-0.40.0->0.40.1 (extracting)(pretending)' 'Adding ffmpeg-7.1p2->7.1p3(pretending)' >"$VT_STATE/out.pkg_add"
+	printf '#!/bin/sh\necho fw_update "$@" >>"$VT_STATE/log"\n' >"$T/bin/fw_update"
+	chmod +x "$T/bin/sysctl" "$T/bin/syspatch" "$T/bin/fw_update"
 }
 
-t_updates_release_counts() {
-	up_setup; pkgout
-	printf '001_net\n002_kern\n' >"$VT_STATE/patches"
-	updates_run --check || fail "check failed"
-	grep -q '^syspatch -c$' "$VT_STATE/native.calls" || fail "no base check"
-	grep -q '^pkg_add -u -I -n -v$' "$VT_STATE/native.calls" || fail "no package check"
-	eq "bar" "📦5" "$("$VT_SH" "$bar")"
+t_upgrade_release() {
+	up_setup 7.8
+	"$VT_SH" "$up" || fail "upgrade failed"
+	eq "errata until none are left, packages, firmware, then the count" "syspatch
+syspatch
+pkg_add -u -I
+fw_update
+syspatch -c
+pkg_add -u -I -n -v" "$(cat "$VT_STATE/log")"
+	eq "bar" "📦3" "$("$VT_SH" "$bar")"
 }
 
-t_updates_snapshot() {
-	# A refused base check now preserves the complete previous estimate.
-	up_setup; pkgout
-	UP_CHECK_RC=1
-	updates_run --check && fail "failed base check accepted"
-	eq "bar: previous count" "📦1" "$("$VT_SH" "$bar")"
+t_upgrade_current() {
+	up_setup 8.0-current
+	"$VT_SH" "$up" || fail "upgrade failed"
+	notlogged '^syspatch'
+	logged '^pkg_add -u -I$'
+	eq "bar: packages only" "📦2" "$("$VT_SH" "$bar")"
 }
 
-t_updates_nothing() {
-	up_setup
-	: >"$VT_STATE/patches"; : >"$VT_STATE/packages"
-	updates_run --check || fail "empty check failed"
+t_upgrade_check() {
+	up_setup 7.8
+	"$VT_SH" "$up" --check || fail "check failed"
+	eq "only counts" "syspatch -c
+pkg_add -u -I -n -v" "$(cat "$VT_STATE/log")"
+	: >"$VT_STATE/out.pkg_add"; printf '#!/bin/sh\nexit 0\n' >"$T/bin/syspatch"
+	"$VT_SH" "$up" --check
 	eq "nothing waiting" "" "$("$VT_SH" "$bar")"
-	rm -f "$T/db/updates"
-	eq "no file: nothing" "" "$("$VT_SH" "$bar")"
 }
 
-# sb-popupgrade in a terminal: Enter to close.
+t_upgrade_failure() {
+	up_setup 7.8
+	echo 1 >"$VT_STATE/rc.pkg_add"
+	"$VT_SH" "$up" && fail "a failed pkg_add passed"
+	logged '^fw_update'
+	[ -f "$T/db/updates" ] || fail "no count after a failure"
+}
+
+# A home repository as README makes it, from a bare clone of "upstream".
+home_repo() {
+	git init -q -b master "$T/upstream"
+	mkdir -p "$T/upstream/.local/share/openbsd"
+	printf '/notes\n/.local/share/openbsd/sparse-checkout\n' >"$T/upstream/.local/share/openbsd/sparse-checkout"
+	echo one >"$T/upstream/notes"; echo skip >"$T/upstream/other"
+	git -C "$T/upstream" add -A
+	git -C "$T/upstream" -c user.name=t -c user.email=t@t commit -qm one
+	git clone -q --bare "$T/upstream" "$HOME/.local/share/vertrice.git"
+	config() { git --git-dir="$HOME/.local/share/vertrice.git" --work-tree="$HOME" "$@"; }
+	config show HEAD:.local/share/openbsd/sparse-checkout | config sparse-checkout set --no-cone --stdin
+	config checkout -qf
+	mkdir -p "$HOME/.local/bin"
+	printf '#!/bin/sh\necho "nvim $*" >>"$VT_STATE/log"\n' >"$HOME/.local/bin/nvim"
+	chmod +x "$HOME/.local/bin/nvim"
+	upstream_commit() {
+		echo "$1" >"$T/upstream/notes"
+		git -C "$T/upstream" -c user.name=t -c user.email=t@t commit -qam "$1"
+	}
+}
+
+t_update_user_pulls() {
+	command -v git >/dev/null 2>&1 || skip 'no git'
+	home_repo
+	[ ! -e "$HOME/other" ] || fail "sparse checkout took an unlisted file"
+	upstream_commit two
+	"$VT_SH" "$REPO/.local/bin/openbsd/vertrice-update" --user >"$T/out" 2>&1 || fail "update failed: $(cat "$T/out")"
+	eq "pulled" two "$(cat "$HOME/notes")"
+	logged '^nvim --headless \+PlugUpdate --sync \+qa$'
+	notlogged 'crush'
+}
+
+t_update_user_keeps_your_change() {
+	command -v git >/dev/null 2>&1 || skip 'no git'
+	home_repo
+	echo mine >"$HOME/notes"
+	upstream_commit two
+	"$VT_SH" "$REPO/.local/bin/openbsd/vertrice-update" --user >"$T/out" 2>&1 && fail "overwrote a local change"
+	eq "your change kept" mine "$(cat "$HOME/notes")"
+	has "git says why" 'notes' "$(cat "$T/out")"
+	logged '^nvim'
+}
+
+t_updates_bar() {
+	mkdir -p "$T/db"
+	bar=$(derived .local/bin/statusbar/sb-updates sb-updates "s|/var/db/updates|$T/db/updates|g")
+	eq "no file: nothing" "" "$("$VT_SH" "$bar")"
+	printf 'a\nb\n' >"$T/db/updates"
+	eq "two" "📦2" "$("$VT_SH" "$bar")"
+}
+
+# sb-popupgrade in a terminal runs vertrice-update; Enter closes it.
 t_popupgrade_runs() {
 	command -v script >/dev/null 2>&1 || skip "no script(1) to provide a terminal"
-	popup=$(derived .local/bin/statusbar/sb-popupgrade popup "s|/var/db/updates|$T/updates|g")
-	( printf '\n'; "$VT_REAL_SLEEP" 1 ) |
-		pty "$VT_SH $popup" >"$T/tty.out" 2>&1
-	logged '^doas syspatch$'
-	logged '^doas pkg_add -u$'
-	logged "^doas rm -f $T/updates\$"
+	printf '#!/bin/sh\necho "vertrice-update $*" >>"$VT_STATE/log"\n' >"$T/bin/vertrice-update"
+	chmod +x "$T/bin/vertrice-update"
+	( printf '\n'; "$VT_REAL_SLEEP" 1 ) | pty "$VT_SH $REPO/.local/bin/statusbar/sb-popupgrade" >"$T/tty.out" 2>&1
+	logged '^vertrice-update $'
 }
 
 t_popupgrade_no_terminal() {
 	sb-popupgrade </dev/null
 	logged '^xterm -e .*sb-popupgrade$'
-	notlogged '^doas'
+	notlogged '^vertrice-update'
 }

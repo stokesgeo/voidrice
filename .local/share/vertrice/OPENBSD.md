@@ -42,10 +42,8 @@ prompts, source and transfer media. Install both with `vertrice-pi-setup` and `v
 user. A clone alone is not an installed environment.
 
 See [post-install use](POST-INSTALL.md) for practical checks,
-[assistant capabilities](PI_CAPABILITIES.md) for authority boundaries and
-[source updates](SOURCE-UPDATES.md) for the distinction between source review,
-HOME deployment and system maintenance. Do not use a forced checkout or rerun
-system provisioning as routine repair.
+[assistant capabilities](PI_CAPABILITIES.md) for what the assistants may do.
+Update with `vertrice-update`.
 
 The same repository supports a separate macOS desktop; `man vertrice` describes
 its installer, permissions and keys.

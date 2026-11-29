@@ -37,10 +37,7 @@ EOF
 }
 inst_run() { "$VT_SH" "$T/x/bin/vertrice-install" >"$T/out" 2>&1; }
 inst() { printf 'yes\n' | inst_run; }
-inst_fragments() {
-	cat "$data/updates.cron"
-	sed 's/@USER@/puffy/g' "$data/upgrade.cron"
-}
+inst_fragments() { cat "$data/root.cron"; }
 
 t_install_consent() {
 	inst_setup
@@ -117,8 +114,8 @@ t_install_system() {
 	[ -e "$R/etc/sysctl.conf" ] && fail "sysctl.conf written: recording is per call (rec)"
 	eq "fbtab: kept, plus the camera" "$(printf '/dev/ttyC0\t0600\t/dev/console\n'; cat "$data/fbtab")" "$(cat "$R/etc/fbtab")"
 	logged "^stat -f %Su $T/x/bin/vertrice-install\$"
-	eq "the owner's crontab: left alone, no calendar job" "$(printf '0\t9\t*\t*\t1\tlogger monday\n')" \
-		"$(cat "$VT_STATE/crontab.puffy")"
+	eq "the owner's crontab: kept, plus the nightly vertrice-update" \
+		"$(printf '0\t9\t*\t*\t1\tlogger monday\n'; cat "$data/user.cron")" "$(cat "$VT_STATE/crontab.puffy")"
 	eq "root's mail to the owner" "root: puffy" "$(grep '^root:' "$R/etc/mail/aliases")"
 	logged '^newaliases $'
 }
@@ -136,12 +133,8 @@ t_install_twice() {
 	# A second run leaves doas.conf as it was and adds the cron lines once.
 	inst_setup; inst; inst
 	cmp -s "$data/doas.conf" "$R/etc/doas.conf" || fail "doas.conf changed: $(cat "$R/etc/doas.conf")"
-	eq "one check job" 1 "$(grep -c '^~.*/usr/local/sbin/vertrice-upgrade --check$' "$VT_STATE/crontab.user")"
-	eq "one update job" 1 "$(grep -c '^30.*/usr/local/sbin/vertrice-upgrade --nightly puffy # vertrice-overnight-upgrade$' "$VT_STATE/crontab.user")"
-	grep -q '@USER@' "$VT_STATE/crontab.user" && fail "nightly placeholder was deployed"
-	eq "one owned check marker" 1 "$(grep -c '^# vertrice-update-count (root per-user table)$' "$VT_STATE/crontab.user")"
-	eq "one owned update marker" 1 "$(grep -c '^# vertrice-overnight-upgrade (root per-user table)$' "$VT_STATE/crontab.user")"
-	eq "no calendar job" 0 "$(grep -c calendar "$VT_STATE/crontab.puffy")"
+	eq "root's table once" "$(printf '0\t*\t*\t*\t*\t/usr/bin/newsyslog\n'; inst_fragments)" "$(cat "$VT_STATE/crontab.user")"
+	eq "one user job" 1 "$(grep -c 'vertrice-update --user # vertrice$' "$VT_STATE/crontab.puffy")"
 	eq "the owner's own job kept" 1 "$(grep -c 'logger monday' "$VT_STATE/crontab.puffy")"
 	eq "one root alias" 1 "$(grep -c '^root:' "$R/etc/mail/aliases")"
 	echo sd1 >"$R/var/db/hotplug-disk"; inst
@@ -177,13 +170,32 @@ EOF
 
 t_install_cron_absent() {
 	inst_setup
-	rm "$VT_STATE/crontab.user"
-	inst || fail "absent table rejected: $(cat "$T/out")"
-	eq "new table" "$(inst_fragments)" "$(cat "$VT_STATE/crontab.user")"
-	inst || fail "repeat failed"
-	eq "repeat unchanged" "$(inst_fragments)" "$(cat "$VT_STATE/crontab.user")"
+	rm "$VT_STATE/crontab.user" "$VT_STATE/crontab.puffy"
+	inst || fail "absent tables rejected: $(cat "$T/out")"
+	eq "root: ours only" "$(inst_fragments)" "$(cat "$VT_STATE/crontab.user")"
+	eq "user: ours only" "$(cat "$data/user.cron")" "$(cat "$VT_STATE/crontab.puffy")"
 }
 
+# Older installs tagged their lines "# vertrice-update-count" and
+# "# vertrice-overnight-upgrade": replaced; untagged lines stay.
+t_install_cron_replaces_old_lines() {
+	inst_setup
+	cat >>"$VT_STATE/crontab.user" <<'EOF2'
+MAILTO=operator
+30 3 * * * /usr/local/sbin/vertrice-upgrade --custom
+# vertrice-update-count (root per-user table)
+~	*/4	*	*	*	-ns /usr/local/sbin/vertrice-upgrade --check # vertrice-update-count
+30	3	*	*	*	-s /usr/local/sbin/vertrice-upgrade --nightly puffy # vertrice-overnight-upgrade
+0 6 * * * logger preserve-me
+EOF2
+	inst || fail "install failed"
+	expect=$(printf '0\t*\t*\t*\t*\t/usr/bin/newsyslog\nMAILTO=operator\n30 3 * * * /usr/local/sbin/vertrice-upgrade --custom\n0 6 * * * logger preserve-me\n'; inst_fragments)
+	eq "old lines replaced, others kept" "$expect" "$(cat "$VT_STATE/crontab.user")"
+	inst || fail "repeat failed"
+	eq "repeat unchanged" "$expect" "$(cat "$VT_STATE/crontab.user")"
+}
+
+# A table that cannot be read is never replaced: root's holds daily(8).
 t_install_cron_read_failure() {
 	inst_setup; inst_cron_mock
 	cp "$VT_STATE/crontab.user" "$T/cron.original"
@@ -191,89 +203,8 @@ t_install_cron_read_failure() {
 	echo 1 >"$VT_STATE/cron.read.rc"
 	inst && fail "read failure accepted"
 	cmp -s "$T/cron.original" "$VT_STATE/crontab.user" || fail "table replaced"
-	has "clear read error" 'cannot read crontab; not replacing it' "$(cat "$T/out")"
-	notlogged '^crontab /'
+	has "says why" 'Permission denied' "$(cat "$T/out")"
 	notlogged '^rcctl'
-}
-
-t_install_cron_partial_read_refused() {
-	inst_setup; inst_cron_mock
-	cp "$VT_STATE/crontab.user" "$T/cron.original"
-	echo 'crontab: no crontab for user' >"$VT_STATE/cron.read.err"
-	echo 'partial table' >"$VT_STATE/cron.read.out"
-	echo 1 >"$VT_STATE/cron.read.rc"
-	inst && fail "partial failed read accepted as absent"
-	cmp -s "$T/cron.original" "$VT_STATE/crontab.user" || fail "table replaced"
-}
-
-t_install_cron_wrong_absent_status() {
-	inst_setup; inst_cron_mock
-	echo 'crontab: no crontab for user' >"$VT_STATE/cron.read.err"
-	echo 2 >"$VT_STATE/cron.read.rc"
-	inst && fail "wrong absent status accepted"
-	notlogged '^crontab /'
-}
-
-t_install_cron_absent_diagnostic_must_be_exact() {
-	inst_setup; inst_cron_mock
-	echo 1 >"$VT_STATE/cron.read.rc"
-	for message in 'crontab: no crontab for someone-else' 'crontab: no crontab for user (read error)' ''; do
-		printf '%s\n' "$message" >"$VT_STATE/cron.read.err"
-		inst && fail "nonexact absent diagnostic accepted: $message"
-	done
-	notlogged '^crontab /'
-}
-
-t_install_cron_unrelated_and_legacy() {
-	inst_setup
-	printf '0 1 * * * cp /var/db/updates /tmp/update-history\n# monitor /var/db/updates\n' >>"$VT_STATE/crontab.user"
-	cat >>"$VT_STATE/crontab.user" <<'EOF'
-MAILTO=operator
-SHELL=/bin/ksh
-
-30 3 * * * /usr/local/sbin/vertrice-upgrade --custom
-~	*/4	*	*	*	-ns (syspatch -c; pkg_add -u -n -v | grep "^Adding.*->" | sort -u) >/var/db/updates.custom
-# vertrice-update-count (root per-user table) extra
-0 2 * * * logger unrelated # vertrice-update-count extra
-EOF
-	cp "$VT_STATE/crontab.user" "$T/cron.unrelated"
-	# Exact historical rows, suffix markers, and repeated current blocks.
-	cat >>"$VT_STATE/crontab.user" <<'EOF'
-# /var/db/updates: what syspatch and pkg_add -u would install, one a line; sb-updates counts them.
-~	*/4	*	*	*	-ns (syspatch -c; pkg_add -u -n -v | grep "^Adding.*->" | sort -u) >/var/db/updates
-30	3	*	*	* /usr/local/sbin/vertrice-upgrade
-30	3	*	*	*	-s /usr/local/sbin/vertrice-upgrade
-0 2 * * * logger old-job # vertrice-update-count
-30 3 * * * /usr/local/sbin/vertrice-upgrade # vertrice-overnight-upgrade
-EOF
-	# An orphan standalone marker must not swallow the unrelated following job.
-	printf '# vertrice-update-count (root per-user table)\n0 6 * * * logger preserve-me\n' >>"$VT_STATE/crontab.user"
-	printf '0 6 * * * logger preserve-me\n' >>"$T/cron.unrelated"
-	cat "$data/updates.cron" "$data/upgrade.cron" "$data/updates.cron" "$data/upgrade.cron" >>"$VT_STATE/crontab.user"
-	inst || fail "migration failed"
-	{ cat "$T/cron.unrelated"; inst_fragments; } >"$T/cron.expected"
-	cmp -s "$T/cron.expected" "$VT_STATE/crontab.user" || fail "unrelated entries lost or legacy retained"
-	inst || fail "repeat migration failed"
-	cmp -s "$T/cron.expected" "$VT_STATE/crontab.user" || fail "repeat changed table"
-}
-
-t_install_cron_generation_failure() {
-	inst_setup
-	cp "$VT_STATE/crontab.user" "$T/cron.original"
-	for fragment in updates.cron upgrade.cron; do
-		mv "$data/$fragment" "$T/$fragment.saved"
-		inst && fail "missing $fragment accepted"
-		cmp -s "$T/cron.original" "$VT_STATE/crontab.user" || fail "table replaced on generation failure"
-		mv "$T/$fragment.saved" "$data/$fragment"
-	done
-	notlogged '^crontab /'
-}
-
-t_install_cron_filter_failure() {
-	inst_setup
-	printf '#!/bin/sh\nexit 1\n' >"$T/bin/awk"; chmod +x "$T/bin/awk"
-	inst && fail "filter failure accepted"
-	notlogged '^crontab /'
 }
 
 t_install_cron_install_failure() {

@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # sb-updates: number of updates waiting. Root's cron job writes one line
-# per update to /var/db/updates (updates.cron). On the Mac, the user's
+# per update to /var/db/updates (root.cron). On the Mac, the user's
 # launchd agent writes the cache instead. Prints nothing when none.
 
 f=/var/db/updates

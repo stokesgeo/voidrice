@@ -1,3 +1,0 @@
-# vertrice-update-count (root per-user table)
-~	*/4	*	*	*	-ns /usr/local/sbin/vertrice-upgrade --check
-~	2	*	*	*	-s /usr/local/bin/freshclam --config-file=/etc/freshclam.conf --foreground

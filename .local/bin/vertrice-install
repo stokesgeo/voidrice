@@ -32,8 +32,7 @@ if ! IFS= read -r answer || [ "$answer" != yes ]; then
 	exit 1
 fi
 
-cron_tmp=
-trap 'rm -f /etc/doas.new; [ -z "$cron_tmp" ] || rm -rf "$cron_tmp"' EXIT
+trap 'rm -f /etc/doas.new' EXIT
 
 # Root runs this, so "you" is found as the owner of the script. Root's mail
 # goes to you.
@@ -70,6 +69,7 @@ pfctl -f /etc/pf.conf
 mkdir -p /etc/apm
 install -m 755 apm-suspend /etc/apm/suspend
 ln -sf suspend /etc/apm/hibernate
+mkdir -p /etc/hotplug
 install -m 755 hotplug-attach /etc/hotplug/attach
 install -m 755 hotplug-detach /etc/hotplug/detach
 install -o root -g wheel -m 755 usbctl /usr/local/bin/usbctl
@@ -77,43 +77,23 @@ install -o root -g wheel -m 755 upgrade.sh /usr/local/sbin/vertrice-upgrade
 # It writes each new disk's name here, for hotplug-watch. Made once: a
 # second run must not look like an attach.
 [ -e /var/db/hotplug-disk ] || install -m 644 /dev/null /var/db/hotplug-disk
-# Stage the read and replacement separately. Only OpenBSD's exact absent-table
-# diagnostic (status 1, no output) means an empty table; other failures stop.
-cron_tmp=$(mktemp -d "${TMPDIR:-/tmp}/vertrice-install.XXXXXXXXXX")
-if LC_ALL=C crontab -l >"$cron_tmp/old" 2>"$cron_tmp/error"; then :
-else
-	rc=$?
-	cron_user=$(id -un)
-	printf 'crontab: no crontab for %s\n' "$cron_user" >"$cron_tmp/absent"
-	if [ "$rc" -ne 1 ] || [ -s "$cron_tmp/old" ] || ! cmp -s "$cron_tmp/error" "$cron_tmp/absent"; then
-		cat "$cron_tmp/error" >&2
-		echo 'vertrice-install: cannot read crontab; not replacing it' >&2
-		exit 1
-	fi
-fi
-# Own exact shipped rows/comments and old suffix-marked jobs only. Reading
-# both fragments first also recognizes their standalone marker blocks; never
-# consume an unrelated line after a marker. crontab checks syntax itself.
-legacy='~	*/4	*	*	*	-ns (syspatch -c; pkg_add -u -n -v | grep "^Adding.*->" | sort -u) >/var/db/updates'
-overnight='30	3	*	*	* /usr/local/sbin/vertrice-upgrade'
-system_overnight='30	3	*	*	*	-s /usr/local/sbin/vertrice-upgrade'
-comment='# /var/db/updates: what syspatch and pkg_add -u would install, one a line; sb-updates counts them.'
-awk -v old="$cron_tmp/old" -v legacy="$legacy" -v overnight="$overnight" \
-    -v system_overnight="$system_overnight" -v comment="$comment" '
-	FILENAME != old { if ($0 != "") owned[$0] = 1; next }
-	!($0 in owned) && $0 != legacy && $0 != overnight &&
-	    $0 != system_overnight && $0 != comment &&
-	    $0 !~ / # vertrice-(update-count|overnight-upgrade)$/ { print }
-' updates.cron upgrade.cron "$cron_tmp/old" >"$cron_tmp/new"
-cat updates.cron >>"$cron_tmp/new"
-sed "s/@USER@/$u/g" upgrade.cron >>"$cron_tmp/new"
-if grep -q '@USER@' "$cron_tmp/new"; then
-	echo 'vertrice-install: unresolved nightly user; not replacing crontab' >&2
-	exit 1
-fi
-crontab "$cron_tmp/new"
-rm -rf "$cron_tmp"
-cron_tmp=
+# Cron: drop the lines Vertrice put there (tagged "# vertrice..."), add the
+# current ones (root.cron: install and count updates, refresh the scanner
+# database; user.cron: your nightly vertrice-update), keep everything else.
+# untagged [-u USER]: that table without Vertrice's lines; nothing if there
+# is none; fails, stopping the install, if it cannot be read.
+untagged() {
+	t=$(crontab -l "$@" 2>&1) || case $t in
+		"crontab: no crontab for "*) return 0 ;;
+		*) echo "$t" >&2; return 1 ;;
+	esac
+	printf '%s\n' "$t" | grep -v -e ' # vertrice[a-z-]*$' -e '^# vertrice-'
+	return 0
+}
+root_tab=$(untagged)
+user_tab=$(untagged -u "$u")
+{ [ -z "$root_tab" ] || printf '%s\n' "$root_tab"; cat root.cron; } | crontab -
+{ [ -z "$user_tab" ] || printf '%s\n' "$user_tab"; cat user.cron; } | crontab -u "$u" -
 # Mail for root, from cron and daily(8), reaches you unless an alias exists.
 grep -q '^root:' /etc/mail/aliases || echo "root: $u" >>/etc/mail/aliases; newaliases
 # rcctl fails on a service that is not installed, so base and packages are

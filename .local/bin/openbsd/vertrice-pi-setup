@@ -19,4 +19,6 @@ if [ -e "$app/build-inputs" ] || [ -L "$app/build-inputs" ]; then
 	echo "vertrice-pi-setup: previous attempt's inputs moved to $old"
 fi
 node "$acquire" "$app/build-inputs"
-exec "$HOME/.local/bin/openbsd/vertrice-update" --pi --install-first --version 1.6.0
+# No inherited Node options, npm configuration or provider keys reach the build.
+exec env -i HOME="$HOME" PATH="$PATH" node "$HOME/.local/share/openbsd/user-updates.cjs" \
+	"$(command -v npm)" --pi --install-first --version 1.6.0
