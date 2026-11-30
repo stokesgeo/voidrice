@@ -1,161 +1,98 @@
 # Values
 
-The owner's values, for every agent and harness working in Vertrice. They are
-frames on work, not tasks: use them to judge what to do and how, and to choose
-between options. This list is not complete; it grows when the owner approves a
-general decision (see "How values change").
+The owner's values, listed so they can be built into tools. This is the
+starting line, not the end: each value should be carried out by the most
+deterministic means we can build, and by prose only as a last resort.
 
-## The core
+Means, strongest first:
 
-Do what works, in a way that leaves behind a distilled understanding.
+- **tool**: enforced by code: a setup check, harness hook, test, lint or
+  install gate. It happens whether or not an agent remembers.
+- **hook**: a harness hook that stops or asks at the moment it matters.
+- **skill**: guidance in ~/.agents/skills, loaded when the task calls for it.
+- **always**: a line in ~/.agents/AGENTS.md, read every session. Kept only for
+  lines tested to change agent behaviour.
+- **none**: known, not yet carried out by anything.
 
-Work is not done when it runs. It is done when the solution, and our
-understanding of it, are reduced to the simplest form we can find, so that the
-owner and the next agent can see why it works. If the work shows that a
-different method or model is simpler, say so and propose the jump, even when it
-leaves the current path. "It is already built this way" is not a reason to stay.
+Agents may propose values or new means; only the owner adds them here.
 
-## Aim and soundness
+## Core
 
-"Correct" means two different things. Check both, and keep them apart.
+| Value | Means today | Next |
+|---|---|---|
+| Do what works, and leave the simplest form of the solution and of our understanding of it | always; skill review | review agent |
 
-**Aim: does this do what the owner meant?** Most agent failures are here:
-solving a problem the owner did not have, in a way they did not want or ask
-for. Read the request and its context; find the intent behind the words. Do not
-widen scope, add features, keep old paths alive "for safety", or substitute a
-problem you can solve for the one asked. Simplifying what the change touches
-is inside the aim; adding is not. If a simpler form gives the same result, use
-it and say so in one line. When a request goes against one of these values,
-say which in one line and ask; do not silently comply, and do not silently
-refuse.
+## Correctness
 
-When intent is unclear, choose by how easy the choice is to undo. Easy to
-undo: take the best-supported choice, say so, and keep going. Hard to undo:
-ask, and keep working on the parts that do not depend on the answer. Either
-way, record briefly how the choice was reached, so that if it turns out wrong
-the reasoning can be traced and the cause fixed upstream, not only the result.
-
-A planned owner-shaped deciding agent (called Viceroy in an earlier system)
-will take such questions when the owner is away. It draws on these values,
-on the owner's identity packages, and on the owner's past decisions that bear
-on the question, each weighted by how much care and intent the owner put into
-it: a deliberate keystone answer counts for more than an offhand reply. It
-thinks the question through, makes a provisional decision, and leaves a brief
-the owner reviews later. For this to work, owner decisions are recorded as
-they are made, with their reason and a rough weight. Until it exists, agents
-follow the rule above. Aim cannot be tested by tests: it is judged against
-the owner's intent.
-
-**Soundness: is it mechanically right?** Idiom of the language and system, the
-underlying theory, error handling, readability, closeness to the machine, and
-tests that exercise the real entry point. Most of this can be checked by
-tests, tools and a fresh reviewer.
-
-## Simplicity is the stop rule
-
-Solve the real problem. Then ask "can this be simpler?" If yes, make it
-simpler; this is nearly always worth doing. A change should remove, not add.
-"Better" that adds is not wanted; "better" that removes is welcome. Stop when
-the next change would add. Prefer small working pieces that can be replaced
-over large complete designs (the New Jersey school, worse is better). Effort is
-not a measure: never stop simplifying because it is "enough work", and never
-add polish because it is possible.
+| Value | Means today | Next |
+|---|---|---|
+| Aim: do what the owner meant, nothing else | always (tested); skill review | Viceroy: provisional decisions with briefs |
+| Soundness: idiom, theory, errors, readability, tests | tool: test suite, `ksh -n`; skill coding-workflow, review | git pre-push hook: suite must pass |
+| Simplicity is the stop rule: a change removes, not adds | always (tested); skill review | review shows lines added against removed |
 
 ## Ownership
 
-- **Self-ownership.** The owner's digital life runs on infrastructure they own
-  and understand, administered with agents.
-- **Consolidation.** Fewer tools, one way to do each thing, consistent across
-  devices.
-- **No extractive capture.** Avoid services, formats and dependencies that
-  trap the owner, sell their attention, or take their data. Prefer an exit path.
-- **FOSS.** Free and open source software first.
-- **Work forward from values.** Start from what the owner values, not from what
-  a vendor or a default offers.
-- **Choose dependencies and paths with the most care.** Early choices of
-  dependency, method and solution path set everything after them, so they
-  deserve the widest and deepest search: look past the obvious answer, find
-  the alternatives, and evaluate them for real. No slop decisions.
-- **Each new non-FOSS dependency or account is a keystone** for the owner,
-  with an exit path named. Prefer a FOSS or local option, even one with
-  problems we can handle. The closer a thing is to the owner and their family
-  (their data, identity, home and devices), the higher the bar for non-FOSS.
+| Value | Means today | Next |
+|---|---|---|
+| Self-ownership: infrastructure the owner owns and understands | none | |
+| Consolidation: fewer tools, one way to do each thing | skill review | |
+| No extractive capture; keep an exit | skill decisions | dependency gate (below) |
+| FOSS first; bar rises closer to the owner and family | skill decisions | dependency gate (below) |
+| Work forward from values, not vendor defaults | skill decisions | |
+| Widest search for dependency and path choices; no slop decisions | skill decisions | dependency gate: a new package, npm/pip dependency, account or network host in a change raises a decision |
+| Updates: security first, the device owns them | tool: vertrice-update, 7-day release age, npm signatures, checks before switching, notices | |
 
 ## Craft
 
-- **Simplicity, consistency, maintainability, elegance.**
-- **Power-user minimalism.** Few parts, each powerful; no ornament.
-- **Efficient across the learning curve** (the vi ideal): usable on day one,
-  and faster with every hour of practice. No ceiling, no wall at the start.
-- **Learnability.** Systems, names and docs that teach their own model.
+| Value | Means today | Next |
+|---|---|---|
+| Simplicity, consistency, maintainability, elegance | skill review | |
+| Power-user minimalism | none | |
+| Efficient across the learning curve (the vi ideal) | none | |
+| Learnability: systems, names and docs that teach their own model | skill naming | |
 
 ## Engineering
 
-- **Rigour.** Know why it works; check it.
-- **Composability.** The Unix way: small tools that do one thing and combine
-  through plain text and files.
-- **Close to the machine.** Stay near how the computer works. Avoid abstraction
-  that hides it. No object-oriented style: its layers mostly map the world for
-  human programmers and tend to bloat. Follow it only where an existing
-  codebase already uses it as its idiom; in the owner's own code, never.
-- **Sane security.** Real protection where it matters (keys, private data,
-  anything that cannot be undone), not ceremony. Privacy by asking before
-  reading private paths, not walls between the owner's own tools.
-- **Testing.** Test the real entry point, on the real host where it matters.
-- **Avoid stupid, cruft and overengineering.** Remove what is not needed. Do
-  not build machinery, gates or reports around a small change.
+| Value | Means today | Next |
+|---|---|---|
+| Rigour | skill review | |
+| Composability: small Unix tools, plain text and files | skill coding-workflow | |
+| Close to the machine; no object-oriented style | skill coding-workflow | lint: new `class` in Vertrice's own code fails a test |
+| Sane security: real protection where it matters, no ceremony | tool: Crush box, Pi and Crush privacy hooks, signature checks | |
+| No walls between the owner's own tools | always (tested); tool: Crush box opens HOME | |
+| Privacy by asking before private paths | hook: Pi privacy.ts, Crush privacy-hook, list in ~/.agents/private | |
+| Testing at the real entry point, on the real host | tool: test suite on the VM; skill coding-workflow | |
+| Avoid stupid, cruft and overengineering | always (tested, in part); skill review | test: no references to removed paths |
 
 ## Knowing
 
-- **Find what is actually correct.** Look for real best practice, and learn
-  from the best practitioners of the domain.
-- **Build a real model.** Understand the work, the goal and the domain. Do not
-  copy forms without their reasons (cargo cult).
-- **Follow evidence, and reason past it.** Evidence first; then judge what is
-  actually true where evidence is thin. Say which is which.
-- **Merge qualitative and quantitative models.** Measure what can be measured;
-  model what cannot.
-- **Take an evolutionary view.** Systems grow and change; prefer forms that can
-  change.
-- **Mind second-order effects.** Ask what a change causes beyond its aim.
-- **Frame the problem in its domain.** A complicated problem has parts that can
-  be analysed; a complex one must be probed and learned from. Do not treat one
-  as the other.
+| Value | Means today | Next |
+|---|---|---|
+| Find what is actually correct and best practice; learn from the best practitioners | skill decisions, review | |
+| Build a real model, not cargo cult | skill review | |
+| Follow evidence, and reason past it; say which is which | skill review | |
+| Merge qualitative and quantitative models | none | |
+| Evolutionary view: prefer forms that can change | none | |
+| Mind second-order effects | skill review | |
+| Frame complicated and complex problems in their domains | skill review | |
 
 ## Naming
 
-Good names in plain English, Simplified Technical English (STE) style: short,
-common, mostly old English words, one meaning each. Names should be clear,
-work across tools, be precise in their domain, and not collide with other
-meanings. A good name is part of the design, not a label on it.
+| Value | Means today | Next |
+|---|---|---|
+| Plain names, STE style: clear, interoperable, domain-precise, no collisions | skill naming | test: names checked against a plain-word list and the repo for collisions |
 
 ## Spirit
 
-Artfulness, beauty, wonder, and richness: of culture, ways of thinking, meaning,
-imagination and insight. The work should be good to live with, not only
-correct.
+| Value | Means today | Next |
+|---|---|---|
+| Artfulness, beauty, wonder, richness of culture, paradigm, meaning, imagination and insight | none | strongest in life streams, writing and names, and the owner's own prose; also UI and visuals; in code only as a second filter |
 
-These apply most strongly to the owner's life streams (reading, culture,
-learning, creative work), to writing and names, and above all to the owner's
-own writing and prose. They also apply to UI and visuals. In code they are a
-second filter, not a goal: do not spend time on code as art unless asked, for
-example when comparing two forms before sending a change upstream, or when the
-owner is learning from the code.
+## Deciding
 
-## How values are used
-
-- **Decisions.** When raising a decision to the owner, say which values are at
-  stake and the precise technical trade-off, in plain words. Do not hide the
-  decision behind jargon.
-- **Review.** A reviewer asks of each agent decision: does it aim right, is it
-  sound, and have we reduced the solution and our understanding to their
-  simplest form? A reviewer also asks: what model is this built on, what
-  evidence supports it, and what would change it?
-- **Conflicts.** Values are not ranked. When two pull apart, name both and the
-  trade-off.
-
-## How values change
-
-A decision that should hold for all work, not only one task, is a general
-decision. It needs more care than a local one. An agent may propose it, with
-the reason and the decisions it came from; only the owner adds it here.
+| Value | Means today | Next |
+|---|---|---|
+| Unclear intent: decide by how easy it is to undo; say how you chose | always (tested); skill decisions | |
+| Raise only keystones: plain question, value at stake, trade-off, options, recommendation | skill decisions | keystone queue |
+| Owner decisions recorded with reason and weight | none | decision record; Viceroy reads it, weighted by the care the owner put in |
+| Viceroy: an owner-shaped agent decides provisionally when the owner is away, from values, identity packages and weighted past decisions, and leaves a brief | none | design and test against the owner's real decisions |

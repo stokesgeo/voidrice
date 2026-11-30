@@ -9,6 +9,9 @@ Read the current source and local changes. Identify the outcome, constraints and
 the smallest sound change before editing; no change is an option. For a clear
 fix, proceed; for an ambiguity that changes scope, ask instead of choosing.
 Use established native interfaces before new dependencies or abstractions.
+Stay close to the machine: plain functions and data, no object-oriented style
+(follow it only where an existing codebase already uses it). Prefer small Unix
+tools that combine through text and files.
 
 Build a working slice and test the affected entrypoint immediately. Reproduce
 bugs where practical. Check errors, interruption and recovery in proportion to
