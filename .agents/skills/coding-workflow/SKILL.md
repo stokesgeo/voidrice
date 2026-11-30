@@ -15,10 +15,14 @@ tools that combine through text and files.
 
 Language, in order of preference: sh/ksh for one main job in up to about 100
 lines; C for programs written together with the owner; Rust; Go when the
-owner wants to learn it or the project is already Go (such as Crush). Python
-for one-off work and for scripts agents maintain (setup and packaging of
-ports). Commands the owner may run themselves are sh or ksh; larger lasting
-programs are C or Rust. Where the
+owner wants to learn it or the project is already Go (such as Crush).
+
+Vertrice has a boundary that matters more than language. The core is what the
+owner runs, reads or lives in: commands, desktop, config, status blocks. It is
+held to the full standard and written in sh, ksh, C or Rust. The agent zone is
+what agents maintain for the owner: port setup and packaging, checks, tests,
+one-off work. Python is fine there, and the bar is that it works, is tested
+and stays out of the core's way. Do not let agent-zone code leak into the core. Where the
 host fixes the language (Pi extensions are TypeScript), use it. Otherwise
 JavaScript is not an option: if a problem seems to need it, stop and ask what
 earlier decision led there, and whether that decision should change.

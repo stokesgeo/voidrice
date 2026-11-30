@@ -65,7 +65,7 @@ Agents may propose values or new means; only the owner adds them here.
 |---|---|---|
 | Rigour | skill review | |
 | Composability: small Unix tools, plain text and files | skill coding-workflow | |
-| Language order: sh/ksh, C (with the owner), Rust, Go (to learn it, or Go projects), Python for one-off work and agent-maintained scripts (port setup); commands the owner runs in sh/ksh; larger lasting programs in C or Rust; JavaScript only where the host fixes it, otherwise a sign of a bad earlier decision | skill coding-workflow | Python policy (to decide); test: new .js/.ts outside host-fixed places fails |
+| Language order: sh/ksh, C (with the owner), Rust, Go (to learn it, or Go projects), the core (what the owner runs, reads or lives in) in sh, ksh, C or Rust; the agent zone (port setup, packaging, tests, one-off work) may use Python; JavaScript only where the host fixes it, otherwise a sign of a bad earlier decision | skill coding-workflow | Python policy (to decide); test: new .js/.ts outside host-fixed places fails |
 | Close to the machine; no object-oriented style | skill coding-workflow | lint: new `class` in Vertrice's own code fails a test |
 | Sane security: real protection where it matters, no ceremony | tool: Crush box, Pi and Crush privacy hooks, signature checks | |
 | No walls between the owner's own tools | always (tested); tool: Crush box opens HOME | |
