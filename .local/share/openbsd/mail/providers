@@ -1,0 +1,15 @@
+# Mail providers that need their own step. One per line, tab separated:
+# name  domains  mail-server-suffixes  imap-host:port  smtp-host:port  kind  step
+# kind: app (an app password), password (the account password), oauth
+# (pizauth), bridge (a local bridge), none (cannot work: no IMAP).
+# step: the one page the owner opens, or - . Anyone else: the address's
+# autoconfig entry (Mozilla's provider database) or its mail servers.
+google	gmail.com googlemail.com	google.com googlemail.com	imap.gmail.com:993	smtp.gmail.com:465	app	https://myaccount.google.com/apppasswords
+icloud	icloud.com me.com mac.com	mail.icloud.com	imap.mail.me.com:993	smtp.mail.me.com:587	app	https://account.apple.com/account/manage
+yahoo	yahoo.com ymail.com rocketmail.com	yahoodns.net	imap.mail.yahoo.com:993	smtp.mail.yahoo.com:465	app	https://login.yahoo.com/account/security
+aol	aol.com	yahoodns.net	imap.aol.com:993	smtp.aol.com:465	app	https://login.aol.com/account/security
+fastmail	fastmail.com fastmail.fm	messagingengine.com	imap.fastmail.com:993	smtp.fastmail.com:465	app	https://app.fastmail.com/settings/security/apps
+mailbox	mailbox.org	mailbox.org	imap.mailbox.org:993	smtp.mailbox.org:465	password	-
+outlook	outlook.com hotmail.com live.com msn.com	outlook.com	outlook.office365.com:993	smtp-mail.outlook.com:587	oauth	-
+proton	proton.me protonmail.com protonmail.ch pm.me	protonmail.ch	127.0.0.1:1143	127.0.0.1:1025	bridge	https://proton.me/mail/bridge
+tuta	tuta.com tutanota.com tutanota.de tutamail.com tuta.io keemail.me	tutanota.de	-	-	none	-

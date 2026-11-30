@@ -6,6 +6,7 @@
 #   vertrice update [--user]     vertrice-update
 #   vertrice restart cwm|bar|dunst
 #   vertrice refresh FILE        put one home file back to Vertrice's version
+#   vertrice mail add ADDRESS|check|sync   set up and look after mail
 # The summary of a command is the first comment line of its script (a Python
 # docstring for the Python setups); write it as "NAME ARGS: what it does".
 
@@ -175,7 +176,7 @@ refresh() {
 }
 
 help() {
-	sed -n '3,8p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '3,9p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 group=${1-help}
@@ -186,6 +187,15 @@ commands) list_commands "$@" ;;
 update) exec vertrice-update "$@" ;;
 restart) restart "$@" ;;
 refresh) refresh "$@" ;;
+mail)
+	sub=${1-}
+	[ $# -gt 0 ] && shift
+	case $sub in
+	add) exec vertrice-mail-add "$@" ;;
+	check) exec vertrice-mail-check "$@" ;;
+	sync) exec vertrice-mail-sync "$@" ;;
+	*) die 'usage: vertrice mail add ADDRESS | check | sync' ;;
+	esac ;;
 help | -h | --help) help ;;
 *) help >&2; exit 2 ;;
 esac

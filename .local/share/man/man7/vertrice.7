@@ -490,6 +490,30 @@ Read it with
 For neomutt, add
 .Ql mailboxes /var/mail/ Ns Ar user
 to your own muttrc.
+.Pp
+.Ic vertrice mail add Ar address
+sets up a mail account.
+It finds the provider from the address (or its mail servers, or Mozilla's
+provider database), shows the one page to open, such as where to make an
+app password, then reads the secret from the clipboard once you have
+copied it
+.Pq or lets you type it, unseen .
+It checks the sending login, then
+.Nm vertrice-mail
+checks the reading login over TLS, keeps the secret in
+.Xr pass 1 ,
+writes the account and downloads the inbox.
+Run it again to finish a setup that stopped.
+.Ic vertrice mail check
+shows each account, its mail and its last download.
+Google, iCloud, Yahoo, AOL and Fastmail need an app password; mailbox.org
+takes the account password; Proton needs its Bridge; Outlook signs in
+through the browser with
+.Xr pizauth 1 ,
+which the mail setup cannot use yet; Tuta has no IMAP.
+.Pa ~/.local/share/openbsd/mail/HOWTO.md
+says what each provider needs from you.
+Sending stays off for now.
 .Ss Reminders
 Reminders go in
 .Pa ~/.calendar/calendar ,

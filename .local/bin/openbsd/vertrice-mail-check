@@ -1,0 +1,22 @@
+#!/bin/sh
+
+# vertrice-mail-check: each mail account, its provider, how much mail it has
+# and when it last downloaded. Changes nothing.
+
+maildir=${XDG_DATA_HOME:-$HOME/.local/share}/mail
+state=${XDG_STATE_HOME:-$HOME/.local/state}/vertrice/mail
+accounts=$(vertrice-mail -l 2>/dev/null | awk '{ print $2 }')
+[ -n "$accounts" ] || { echo 'No mail accounts yet. Add one: vertrice mail add ADDRESS'; exit 0; }
+for addr in $accounts; do
+	name=$(cat "$state/$addr" 2>/dev/null) || name=-
+	box=$maildir/$addr/INBOX
+	if [ -d "$box" ]; then
+		count=$(find "$box/cur" "$box/new" -type f 2>/dev/null | wc -l | tr -d ' ')
+		new=$(find "$box/new" -type f 2>/dev/null | wc -l | tr -d ' ')
+		last=$(ls -dt "$box/cur" "$box/new" 2>/dev/null | head -n 1)
+		when=$(date -r "$(stat -f %m "$last" 2>/dev/null || stat -c %Y "$last")" '+%Y-%m-%d %H:%M' 2>/dev/null) || when=-
+		printf '%-34s %-9s %6s messages (%s new)  last download %s\n' "$addr" "$name" "$count" "$new" "$when"
+	else
+		printf '%-34s %-9s not downloaded yet: vertrice mail sync\n' "$addr" "$name"
+	fi
+done

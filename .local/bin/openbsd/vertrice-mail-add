@@ -1,0 +1,154 @@
+#!/bin/sh
+
+# vertrice-mail-add ADDRESS: give an address, get mail. Finds the provider,
+# shows the one step it needs (an app password page, a bridge), reads the
+# secret from the clipboard, checks the sending login, then hands the rest to
+# vertrice-mail (server check over TLS, the secret into pass, config, first
+# download). Run it again to finish an interrupted setup.
+
+die() { echo "vertrice mail: $*" >&2; exit "${2:-1}"; }
+[ $# -eq 1 ] || die 'usage: vertrice mail add ADDRESS' 2
+addr=$(printf '%s' "$1" | tr A-Z a-z)
+case $addr in *@*.*) ;; *) die "$1 is not an email address" 2 ;; esac
+domain=${addr#*@}
+share=${XDG_DATA_HOME:-$HOME/.local/share}/openbsd/mail
+state=${XDG_STATE_HOME:-$HOME/.local/state}/vertrice/mail
+umask 077
+
+# provider: set name, imap, smtp, kind and step from the table (by domain,
+# then by the domain's mail servers), else from autoconfig, else leave
+# imap empty so vertrice-mail asks.
+row() { awk -F '\t' -v want="$1" -v col="$2" '
+	/^#/ || NF < 7 { next }
+	{ n = split($col, w, " "); for (i = 1; i <= n; i++) {
+		if (col == 2 && w[i] == want) { print; exit }
+		if (col == 3 && (want == w[i] || substr(want, length(want) - length(w[i])) == "." w[i])) { print; exit } } }
+	' "$share/providers"; }
+provider() {
+	line=$(row "$domain" 2)
+	if [ -z "$line" ] && command -v dig >/dev/null 2>&1; then
+		for mx in $(dig +short MX "$domain" 2>/dev/null | awk '{ sub(/\.$/, "", $2); print $2 }'); do
+			line=$(row "$mx" 3); [ -n "$line" ] && break
+		done
+	fi
+	if [ -n "$line" ]; then
+		IFS='	' read -r name _ _ imap smtp kind step <<EOF
+$line
+EOF
+		return
+	fi
+	name=other kind=password step=- smtp= imap=
+	xml=$(curl -fsS --max-time 15 "https://autoconfig.thunderbird.net/v1.1/$domain" 2>/dev/null) || return 0
+	imap=$(printf '%s\n' "$xml" | awk '
+		/<incomingServer type="imap">/ { on = 1 } on && /<hostname>/ { gsub(/.*<hostname>|<\/hostname>.*/, ""); h = $0 }
+		on && /<port>/ { gsub(/.*<port>|<\/port>.*/, ""); p = $0 } on && /<\/incomingServer>/ { if (h) print h ":" p; exit }')
+	smtp=$(printf '%s\n' "$xml" | awk '
+		/<outgoingServer type="smtp">/ { on = 1 } on && /<hostname>/ { gsub(/.*<hostname>|<\/hostname>.*/, ""); h = $0 }
+		on && /<port>/ { gsub(/.*<port>|<\/port>.*/, ""); p = $0 } on && /<\/outgoingServer>/ { if (h) print h ":" p; exit }')
+}
+
+# The secret: from the clipboard after the owner copies it, else typed
+# without echo. One line, spaces between groups allowed (Google's 4x4).
+clipboard() {
+	if command -v xclip >/dev/null 2>&1 && [ -n "${DISPLAY-}" ]; then xclip -o -selection clipboard 2>/dev/null
+	elif command -v pbpaste >/dev/null 2>&1; then pbpaste
+	else return 1; fi
+}
+readsecret() {
+	secret=
+	printf '%s' "Copy it, then press Enter here (or type t and Enter to type it instead): "
+	read -r how
+	[ "$how" = t ] || secret=$(clipboard | tr -d '\r') || secret=
+	case $secret in *'
+'*) secret= ; echo 'The clipboard holds more than one line; type it instead.' ;; esac
+	if [ -z "$secret" ]; then
+		printf '%s' 'Type it (not shown), then Enter: '
+		stty -echo 2>/dev/null; read -r secret; stty echo 2>/dev/null; echo
+	fi
+	[ -n "$secret" ] || die 'nothing was copied or typed; run it again when you have it'
+	if [ "$how" != t ] && command -v xclip >/dev/null 2>&1 && [ -n "${DISPLAY-}" ]; then
+		printf '' | xclip -selection clipboard 2>/dev/null && echo '(clipboard cleared)'
+	fi
+}
+
+# The sending login, checked now so a bad secret shows before anything is
+# written. The secret goes to curl on stdin, never on its command line.
+smtpcheck() {
+	[ -n "$smtp" ] && command -v curl >/dev/null 2>&1 || return 0
+	host=${smtp%:*} port=${smtp##*:}
+	case $port in 587 | 25 | 1025) url=smtp://$host:$port tls=ssl-reqd ;; *) url=smtps://$host:$port tls= ;; esac
+	esc=$(printf '%s' "$1:$secret" | sed 's/\\/\\\\/g; s/"/\\"/g')
+	{ printf 'url = "%s"\nuser = "%s"\nconnect-timeout = 10\nmax-time = 30\nsilent\n' "$url" "$esc"
+	  [ -n "$tls" ] && printf '%s\n' "$tls"
+	  [ -n "${SSL_CERT_FILE-}" ] && printf 'cacert = "%s"\n' "$SSL_CERT_FILE"; } |
+	    curl --disable --config - >/dev/null 2>&1
+	case $? in
+	0) echo "Sending login works ($host)." ;;
+	67) die "$host refused that secret for sending. Check it was copied whole, then run this again." ;;
+	*) echo "Could not reach $host to check sending (network?); going on." ;;
+	esac
+}
+
+configured() { vertrice-mail -l 2>/dev/null | awk '{ print $2 }' | grep -Fxq "$addr"; }
+
+provider
+case $kind in
+none) die "$addr is $name mail, which has no IMAP: Vertrice cannot read it. Its own app is the only way in." 3 ;;
+oauth)
+	conf=${XDG_CONFIG_HOME:-$HOME/.config}/pizauth.conf
+	mkdir -p "${conf%/*}"
+	if ! grep -q "account \"$addr\"" "$conf" 2>/dev/null; then
+		cat >>"$conf" <<EOF
+account "$addr" {
+	auth_uri = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
+	token_uri = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
+	client_id = "9e5f94bc-e8a4-4e73-b8be-63364c29d753";
+	scopes = ["https://outlook.office.com/IMAP.AccessAsUser.All", "https://outlook.office.com/SMTP.Send", "offline_access"];
+	auth_uri_fields = { "login_hint": "$addr" };
+}
+EOF
+		echo "Added $addr to $conf."
+	fi
+	echo "Outlook signs in through the browser (pizauth, packages pizauth and cyrus-sasl-xoauth2):"
+	echo "  pizauth server; pizauth show $addr   # prints a link: open it and sign in"
+	die 'Vertrice mail cannot use that sign-in yet (the mail setup reads only pass); pizauth is ready for it.' 4
+	;;
+esac
+
+mkdir -p "$state"
+if configured; then
+	echo "$addr is already set up. vertrice mail check shows how it is doing."
+	exit 0
+fi
+echo "$addr: $name mail."
+case $kind in
+app) echo "It needs an app password, not your usual password. Make one here (it may ask you to turn on 2-step sign-in first):"
+	echo "  $step" ;;
+password) echo "It takes your account password." ;;
+bridge) echo "It needs Proton's Bridge running (on this machine, or on the Mac with an ssh tunnel to ports ${imap##*:} and ${smtp##*:})."
+	echo "In Bridge, set IMAP to SSL, export its TLS certificate, and copy the mailbox password Bridge shows (not your Proton password):"
+	echo "  $step"
+	[ -n "${SSL_CERT_FILE-}" ] || [ ! -f "$state/proton-cert.pem" ] || SSL_CERT_FILE=$state/proton-cert.pem
+	[ -n "${SSL_CERT_FILE-}" ] || echo "Save the exported certificate as $state/proton-cert.pem, then run this again." ;;
+esac
+readsecret
+smtpcheck "$addr"
+
+# Answers for vertrice-mail, on stdin: resume an interrupted setup of this
+# address, confirm the server, the secret, and "later" for opening NeoMutt
+# (this command prints how to read it instead).
+pending=${XDG_CONFIG_HOME:-$HOME/.config}/mutt/.mw-pending
+resume=
+if [ -f "$pending/record" ] && [ ! -e "$pending/committed" ] &&
+    [ "$(sed -n 2p "$pending/record")" = "$addr" ]; then resume='resume
+'
+fi
+set -- --password-stdin -a "$addr"
+[ -n "$imap" ] && set -- "$@" -i "${imap%:*}" -I "${imap##*:}"
+[ -n "${SSL_CERT_FILE-}" ] && export SSL_CERT_FILE
+printf '%syes\n%s\nlater\n' "$resume" "$secret" | vertrice-mail "$@"
+status=$?
+secret=
+[ $status -eq 0 ] || die "setup stopped (above). Run 'vertrice mail add $addr' again to pick up where it stopped." $status
+printf '%s\n' "$name" >"$state/$addr"
+echo "Mail works for $addr. Read it: neomutt   Check all accounts: vertrice mail check"
