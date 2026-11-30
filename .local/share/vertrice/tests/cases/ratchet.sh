@@ -12,6 +12,7 @@ ratchet() {
 t_ratchet_classes() { ratchet classes 'a class outside the baseline, or a baseline line to strike'; }
 t_ratchet_javascript() { ratchet javascript 'JavaScript outside Pi, or a baseline line to strike'; }
 t_ratchet_gone() { ratchet gone 'a retired path or name came back'; }
+t_ratchet_migrations() { ratchet migrations 'a migration step over 90 days old: delete it and list its old path in retired'; }
 
 # The push gate: pre-push refuses a commit the full suite has not passed;
 # pass-from takes a pass only from a log whose total says nothing failed.

@@ -1,7 +1,7 @@
 # Retired paths and names that must not come back (ratchets.py gone). One
 # per line, matched as plain text in every file and path of the repository.
-# A line of code that moves an old layout once may name one if it ends with
-# a `# migration` or `// migration` comment. Add a line when you retire one.
+# Only the one-shot migrations (.local/share/openbsd/migrations/) and their
+# test may name one. Add a line when you retire one.
 cdxb
 .pi/agent
 .config/crush/skills

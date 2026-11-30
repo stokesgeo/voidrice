@@ -1,0 +1,18 @@
+#!/bin/sh
+
+# Pi from the first Vertrice layout: sign-in and settings from
+# ~/.local/share/vertrice-pi/profile, sessions from its state directory and
+# from ~/.agents/sessions/pi, into Pi's own places (~/.config/pi,
+# ~/.local/share/pi/sessions). The build trees beside the generations were
+# only rebuildable output; the profile's AGENTS.md was a copy.
+
+. "$(dirname "$0")/lib"
+app=$HOME/.local/share/vertrice-pi
+move "$app/profile/auth.json" "$agent/auth.json" &&
+	move "$app/profile/settings.json" "$agent/settings.json" &&
+	move "$app/state/sessions" "$sessions" &&
+	move "$HOME/.agents/sessions/pi" "$sessions" &&
+	rm -f "$app/profile/AGENTS.md" &&
+	empty "$app/profile" && empty "$app/state" &&
+	discard "$app/build-inputs" && discard "$app/preparations" &&
+	{ rmdir "$HOME/.agents/sessions" 2>/dev/null || :; }

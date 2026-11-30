@@ -34,7 +34,6 @@ home = Path(os.environ['HOME'])
 assets = home / '.local/share/openbsd/pi'
 app = home / '.local/share/vertrice-pi'
 agent = Path(os.environ.get('XDG_CONFIG_HOME', home / '.config')) / 'pi'
-sessions = Path(os.environ.get('XDG_DATA_HOME', home / '.local/share')) / 'pi/sessions'
 notice = home / '.cache/vertrice/notices/pi'
 
 
@@ -128,14 +127,6 @@ def select(version, gen, extras):
                                          and (old / 'installation.json').is_file())
         if not keep:
             remove(old)
-    # What earlier installs built beside the generations; their profile once
-    # its sign-in and settings moved (AGENTS.md there was a copy).
-    for old in ('build-inputs', 'preparations'):
-        if (app / old).exists():
-            remove(app / old)
-    profile = app / 'profile'
-    if profile.is_dir() and {p.name for p in profile.iterdir()} <= {'AGENTS.md'}:
-        remove(profile)
 
 
 def main(argv):
@@ -156,21 +147,6 @@ def main(argv):
     else:
         sys.exit('usage: vertrice-pi-setup [--version X.Y.Z]')
     agent.mkdir(parents=True, exist_ok=True)
-    # Earlier layouts kept sign-in, settings and sessions elsewhere: move them
-    # once to Pi's places (~/.config/pi, ~/.local/share/pi/sessions).
-    old = home / '.pi/agent'  # migration
-    for src, dst in ((old / 'auth.json', agent / 'auth.json'), (old / 'settings.json', agent / 'settings.json'),
-                     (old / 'sessions', sessions), (app / 'profile/auth.json', agent / 'auth.json'),
-                     (app / 'profile/settings.json', agent / 'settings.json'),
-                     (home / '.agents/sessions/pi', sessions), (app / 'state/sessions', sessions)):
-        if src.exists() and not dst.exists():
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(src, dst)
-    for empty in (old, home / '.pi'):
-        try:
-            empty.rmdir()
-        except OSError:
-            pass
     settings = agent / 'settings.json'
     if not settings.exists():
         shutil.copy(assets / 'settings.json', settings)

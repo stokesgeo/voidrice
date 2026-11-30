@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ratchets.py REPO classes|javascript|gone: rules the owner's values set
+"""ratchets.py REPO classes|javascript|gone|migrations: rules the owner's values set
 (~/.agents/VALUES.md) that some existing code breaks. Existing breaks are
 listed in a baseline beside this file; a new one fails, and a listed one
 that is gone fails too until it is struck from the list, so a list can only
@@ -11,8 +11,12 @@ classes     no object-oriented style: a class in Vertrice's own code fails
 javascript  JavaScript only where the host fixes it (Pi): a .js/.mjs/.cjs/.ts
             file elsewhere fails unless it is in ratchet-javascript.
 gone        retired paths and names, one per line in gone, must not come
-            back; a line ending in a `# migration` or `// migration` comment
-            (code that moves an old layout once) may name one."""
+            back, except in the one-shot migrations that move them
+            (.local/share/openbsd/migrations/) and their test.
+migrations  a migration step more than 90 days old fails: check that every
+            machine has run it, then delete it and add its old path to
+            retired, which stops an update while the old path exists."""
+import datetime
 import os
 import re
 import subprocess
@@ -30,7 +34,11 @@ JS_EXT = ('.js', '.mjs', '.cjs', '.ts')
 # Where the host fixes the language: Pi's extensions and what loads into Pi,
 # and the tests that run them.
 HOST_FIXED = ('.config/pi/', '.local/share/vertrice-agents/adapters/pi/', '.local/share/vertrice/tests/pi-')
-MIGRATION = re.compile(r'(#|//) migration\s*$')
+MIGRATIONS = '.local/share/openbsd/migrations/'
+# The migrations, and their test, name the old paths they move.
+MOVES = (MIGRATIONS, '.local/share/vertrice/tests/migrations.py')
+STEP = re.compile(r'^(\d{4}-\d{2}-\d{2})-')
+MAX_AGE = 90
 
 
 def files():
@@ -86,11 +94,20 @@ def gone(paths):
     bad = []
     for p in paths:
         bad += [f'{p}: path names retired {n}' for n in names if n in p]
-        body = None if p in own else text(p)
+        body = None if p in own or p.startswith(MOVES) else text(p)
         for i, line in enumerate((body or '').splitlines(), 1):
-            if MIGRATION.search(line):
-                continue
             bad += [f'{p}:{i}: names retired {n}' for n in names if n in line]
+    return bad
+
+
+
+def migrations(paths, today):
+    bad = []
+    for p in paths:
+        m = STEP.match(p[len(MIGRATIONS):]) if p.startswith(MIGRATIONS) else None
+        if m and (today - datetime.date.fromisoformat(m.group(1))).days > MAX_AGE:
+            bad.append(f'{p}: older than {MAX_AGE} days: once every machine has run it, delete it '
+                       f'and add its old path to {MIGRATIONS}retired')
     return bad
 
 
@@ -101,6 +118,8 @@ elif check == 'javascript':
     bad = ratchet(javascript(paths), listed('ratchet-javascript'), 'JavaScript outside Pi')
 elif check == 'gone':
     bad = gone(paths)
+elif check == 'migrations':
+    bad = migrations(paths, datetime.date.today())
 else:
     sys.exit(__doc__)
 for line in bad:

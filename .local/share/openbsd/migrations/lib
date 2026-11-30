@@ -1,0 +1,32 @@
+# Shared by the migration steps (sourced, not run).
+
+# move FROM TO: move FROM to TO and check it arrived. Nothing to do if FROM is
+# absent; if TO exists too, which to keep is the owner's call.
+move() {
+	[ -e "$1" ] || [ -L "$1" ] || return 0
+	if [ -e "$2" ] || [ -L "$2" ]; then
+		echo "migrate: both $1 and $2 exist; keep the one you want, remove the other, and run vertrice-update again" >&2
+		return 1
+	fi
+	mkdir -p "$(dirname "$2")" && mv "$1" "$2" && [ -e "$2" ] && ! [ -e "$1" ]
+}
+
+# empty DIR: remove DIR once nothing is left in it. Anything left is named
+# and the step fails, so the owner decides what to keep.
+empty() {
+	[ -d "$1" ] || return 0
+	rmdir "$1" 2>/dev/null && return 0
+	echo "migrate: $1 still holds: $(ls -A "$1" | tr '\n' ' ')" >&2
+	echo "migrate: move what you want to keep, remove the rest, and run vertrice-update again" >&2
+	return 1
+}
+
+# discard DIR: remove a tree that held only rebuildable output (build trees
+# and caches may be read-only).
+discard() {
+	[ -e "$1" ] || return 0
+	chmod -R u+w "$1" && rm -rf "$1"
+}
+
+agent=${XDG_CONFIG_HOME:-$HOME/.config}/pi
+sessions=${XDG_DATA_HOME:-$HOME/.local/share}/pi/sessions

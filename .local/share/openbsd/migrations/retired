@@ -1,0 +1,3 @@
+# Old paths whose migration step has been deleted, one per line:
+# old-path<TAB>new-path. If an old path exists, run stops the update and
+# says where its files belong. Add a line when you delete a step.

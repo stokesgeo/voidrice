@@ -662,6 +662,10 @@ plugins.
 Git refuses to overwrite a file you changed: commit or stash it with
 .Ic config
 and run it again.
+When a new layout puts files in a new place, the update moves yours once
+.Pq Pa ~/.local/share/openbsd/migrations ;
+if it cannot, or if files are still in a place that is no longer used, it
+stops and says where they belong.
 .Ic vertrice-update --user
 does only your part.
 On -current, where fixes come as snapshots, it stages the newest snapshot

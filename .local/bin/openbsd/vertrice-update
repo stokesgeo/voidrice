@@ -22,6 +22,10 @@ if config pull --ff-only origin "$(config symbolic-ref --short HEAD)"; then
 else
 	rc=1
 fi
+# Files in an old place move once, or the update stops and says where they
+# belong (~/.local/share/openbsd/migrations/run).
+echo '== Migrations'
+"$HOME/.local/share/openbsd/migrations/run" || exit 1
 if [ -e "$HOME/.local/share/vertrice-pi/current" ]; then
 	echo '== Pi'
 	vertrice-pi-setup || rc=1

@@ -88,8 +88,11 @@ t_upgrade_failure() {
 # A home repository as README makes it, from a bare clone of "upstream".
 home_repo() {
 	git init -q -b master "$T/upstream"
-	mkdir -p "$T/upstream/.local/share/openbsd"
-	printf '/notes\n/.local/share/openbsd/sparse-checkout\n' >"$T/upstream/.local/share/openbsd/sparse-checkout"
+	mkdir -p "$T/upstream/.local/share/openbsd/migrations"
+	cp "$REPO/.local/share/openbsd/migrations/run" "$REPO/.local/share/openbsd/migrations/lib" \
+		"$REPO/.local/share/openbsd/migrations/retired" "$T/upstream/.local/share/openbsd/migrations/"
+	printf '/notes\n/.local/share/openbsd/sparse-checkout\n/.local/share/openbsd/migrations/\n' \
+		>"$T/upstream/.local/share/openbsd/sparse-checkout"
 	echo one >"$T/upstream/notes"; echo skip >"$T/upstream/other"
 	git -C "$T/upstream" add -A
 	git -C "$T/upstream" -c user.name=t -c user.email=t@t commit -qm one
@@ -115,6 +118,25 @@ t_update_user_pulls() {
 	eq "pulled" two "$(cat "$HOME/notes")"
 	logged '^nvim --headless \+PlugUpdate --sync \+qa$'
 	notlogged 'crush'
+}
+
+# The one-shot migrations: run once, recorded, retried; a retired path stops
+# the update; the Pi steps move the old layouts (migrations.py).
+t_update_migrations() {
+	command -v python3 >/dev/null 2>&1 || skip 'no python3'
+	python3 "$REPO/.local/share/vertrice/tests/migrations.py" 2>&1 || fail 'migration checks'
+}
+
+t_update_user_migration_stops_it() {
+	command -v git >/dev/null 2>&1 || skip 'no git'
+	home_repo
+	printf '#!/bin/sh\necho moving\nexit 1\n' >"$T/upstream/.local/share/openbsd/migrations/2000-01-01-fails"
+	chmod +x "$T/upstream/.local/share/openbsd/migrations/2000-01-01-fails"
+	git -C "$T/upstream" add -A
+	git -C "$T/upstream" -c user.name=t -c user.email=t@t commit -qm step
+	"$VT_SH" "$REPO/.local/bin/openbsd/vertrice-update" --user >"$T/out" 2>&1 && fail "a failed migration did not stop the update"
+	has "says which" '2000-01-01-fails failed' "$(cat "$T/out")"
+	notlogged '^nvim'
 }
 
 t_update_user_keeps_your_change() {

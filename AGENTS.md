@@ -39,8 +39,11 @@ The `ratchet` cases carry out rules from `.agents/VALUES.md`: no new classes,
 no JavaScript outside Pi, no retired names (`tests/gone`). Their baselines
 (`tests/ratchet-classes`, `tests/ratchet-javascript`) list older breaks and
 may only shrink: strike a line when its break is fixed, never add one. When
-you retire a path or name, add it to `tests/gone`; code that moves an old
-layout once ends the line with `# migration`.
+you retire a path or name, add it to `tests/gone`. Files in an old place move
+by a one-shot step in `.local/share/openbsd/migrations/` (the only place that
+may name a retired path), never by code in a setup; `ratchet_migrations` fails
+on a step over 90 days old, the cue to delete it and list its old path in
+`migrations/retired`, which makes an update stop while that path exists.
 
 Runner arguments match case-name prefixes, not filenames. `-k` retains scratch
 output. The mocked suite enters native ksh and uses per-case HOME and command

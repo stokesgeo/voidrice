@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""vertrice-pi-setup with stub npm and check.py: what it selects, keeps,
-reports and moves off the old layout. Nothing is fetched."""
+"""vertrice-pi-setup with stub npm and check.py: what it selects, keeps
+and reports. Nothing is fetched."""
 import datetime
 import json
 import os
@@ -151,34 +151,6 @@ class Setup(unittest.TestCase):
         g['installed'] = lambda: {'packages': {'pi-agent-board': '0.2.5'}}
         now = datetime.datetime(2026, 11, 29, tzinfo=datetime.timezone.utc)
         self.assertEqual(g['package_versions'](now), {'pi-agent-board': '0.2.5'})
-
-    def test_old_layout_moves_and_goes(self):
-        old = self.app
-        for d in ('profile', 'state/sessions/a', 'build-inputs', 'preparations', 'generations/1.0.0-portable-x'):
-            (old / d).mkdir(parents=True)
-        (old / 'profile/auth.json').write_text('{"sign": "in"}')
-        (old / 'profile/settings.json').write_text('{"theme": "old"}')
-        (old / 'profile/AGENTS.md').write_text('copy')
-        (old / 'state/sessions/a/s.jsonl').write_text('session')
-        os.symlink('generations/1.0.0-portable-x', old / 'current')
-        self.assertEqual(self.setup('--version', '1.0.0').returncode, 0)
-        self.assertEqual((self.agent / 'auth.json').read_text(), '{"sign": "in"}')
-        self.assertEqual(json.loads((self.agent / 'settings.json').read_text())['theme'], 'old')
-        self.assertEqual((self.home / '.local/share/pi/sessions/a/s.jsonl').read_text(), 'session')
-        for gone in ('profile', 'build-inputs', 'preparations', 'generations/1.0.0-portable-x'):
-            self.assertFalse((old / gone).exists(), gone)
-
-    def test_dot_pi_moves_to_xdg(self):
-        old = self.home / '.pi/agent'  # migration
-        (old / 'sessions/b').mkdir(parents=True)
-        (old / 'auth.json').write_text('{"a": 1}')
-        (old / 'settings.json').write_text('{"theme": "x"}')
-        (old / 'sessions/b/s.jsonl').write_text('s')
-        self.assertEqual(self.setup('--version', '1.0.0').returncode, 0)
-        self.assertEqual((self.agent / 'auth.json').read_text(), '{"a": 1}')
-        self.assertEqual(json.loads((self.agent / 'settings.json').read_text())['theme'], 'x')
-        self.assertEqual((self.home / '.local/share/pi/sessions/b/s.jsonl').read_text(), 's')
-        self.assertFalse((self.home / '.pi').exists(), '~/.pi left behind')
 
     def test_release_age(self):
         newest = runpy.run_path(str(SETUP))['newest_release']

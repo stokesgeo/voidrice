@@ -1,0 +1,14 @@
+#!/bin/sh
+
+# Pi from ~/.pi/agent to its XDG places: sign-in, settings and models to
+# ~/.config/pi, sessions to ~/.local/share/pi/sessions. Vertrice's own files
+# there were tracked and left with the checkout; anything else still there
+# is named, for the owner to keep or remove.
+
+. "$(dirname "$0")/lib"
+old=$HOME/.pi/agent
+move "$old/auth.json" "$agent/auth.json" &&
+	move "$old/settings.json" "$agent/settings.json" &&
+	move "$old/models.json" "$agent/models.json" &&
+	move "$old/sessions" "$sessions" &&
+	empty "$old" && empty "$HOME/.pi"
