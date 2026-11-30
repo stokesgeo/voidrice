@@ -11,30 +11,22 @@
 # is on the other's PATH. The Mac's packages are Homebrew's, in
 # /opt/homebrew; libarchive's (bsdtar, bsdcat) are kept out of its bin,
 # so named apart.
+# pathadd first|last DIR: put DIR on PATH once, in front or at the end.
+pathadd() {
+	case $2 in ''|*:*) return ;; esac
+	case ":$PATH:" in *":$2:"*) return ;; esac
+	if [ "$1" = first ]; then PATH=$2${PATH:+:$PATH}; else PATH=${PATH:+$PATH:}$2; fi
+}
 os=$(uname | tr A-Z a-z)
 if [ "$os" = darwin ]; then
-	for dir in /opt/homebrew/opt/libarchive/bin /opt/homebrew/bin; do
-		case ":$PATH:" in
-			*":$dir:"*) ;;
-			*) PATH="$dir${PATH:+:$PATH}" ;;
-		esac
-	done
+	pathadd first /opt/homebrew/opt/libarchive/bin
+	pathadd first /opt/homebrew/bin
 fi
-dir=$HOME/.local/bin/$os
-case ":$PATH:" in
-	*":$dir:"*) ;;
-	*) PATH="$dir${PATH:+:$PATH}" ;;
-esac
-while IFS= read -r dir; do
-	[ -n "$dir" ] || continue
-	case ":$PATH:" in
-		*":$dir:"*) ;;
-		*) PATH="${PATH:+$PATH:}$dir" ;;
-	esac
-done <<EOF
+pathadd first "$HOME/.local/bin/$os"
+while IFS= read -r dir; do pathadd last "$dir"; done <<EOF
 $(find "$HOME/.local/bin" \( -name openbsd -o -name darwin \) -prune -o -type d -print)
 EOF
-unset dir
+unset -f pathadd; unset dir
 export PATH
 
 # Default programs. The key bindings and scripts read these names: change a
