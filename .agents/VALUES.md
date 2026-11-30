@@ -351,13 +351,27 @@ The measure is how much would have to be redone: easy when nothing else builds
 on the choice yet; hard when later work will (dependency, method, data format,
 file layout, interface) or when it reaches outside the repo (accounts,
 messages, money, deleted data). Provisional: wants a review pass.
+
+> Owner: "Hard to undo needs some kind of ratchet. Most technical decisions are
+> pretty easy, or obvious. There is no fundamental tradeoff that should be
+> mysterious to the agent as to what my preference would be if asked. IF there
+> is a fundamental tradoff that is obscured/mysterious, then that is where to
+> ask."
+
+Agent: the first question is whether the owner's preference follows from the
+values and past decisions; usually it does, and the agent acts and names the
+value. Only a fundamental trade-off with a hidden preference is asked, and
+then only if it is hard to undo. The ratchet: the harder to undo, the surer
+the agent must be before acting alone, and each hard-to-undo choice made alone
+is recorded in one line (choice, deciding value, what would show it wrong).
 Each records how it was reached. Viceroy, planned: an owner-shaped agent that
 decides provisionally from these values, identity packages and past owner
 decisions weighted by the care put into them, and leaves a brief for review.
 That needs owner decisions recorded with reason and weight as they are made.
 
-Means: always (tested); skill decisions. Next: a decision record, a keystone
-queue, then Viceroy, tested against the owner's real decisions.
+Means: always (rule changed, retest due); skill decisions. Next: a decision
+record that hard-to-undo choices are written to (the ratchet); a keystone
+queue; then Viceroy, tested against the owner's real decisions.
 
 Changing values: agents propose, the owner approves (the owner's choice when
 asked).

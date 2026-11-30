@@ -4,16 +4,24 @@ description: Load before raising a decision to the owner, choosing a dependency,
 ---
 # Decisions
 
-**Unclear intent.** Choose by how much would have to be redone to undo it.
-Git reverts text, not the work built on a choice. Easy: nothing else builds
-on it yet (a local name, a detail inside one piece). Hard: later work will
-build on it (dependency, method, data format, file layout, interface), or it
-reaches outside the repo (accounts, messages sent, money, deleted data).
-Easy to undo:
-take the best-supported choice, say so, keep going. Hard to undo: ask, and keep
-working on the parts that do not depend on the answer. Either way, write one or
-two lines on how you chose, so a wrong choice can be traced to its cause and
-fixed there, not only in its result.
+**When to ask.** Most technical choices follow from the owner's values and
+past decisions: take that answer and name the value that decided it. Ask only
+where a fundamental trade-off remains and the owner's preference cannot be
+worked out; that is where the owner's attention pays.
+
+When it cannot be worked out, the cost of undoing sets what to do. Git
+reverts text, not the work built on a choice. Easy: nothing else builds on it
+yet (a local name, a detail inside one piece): take the best guess and say so.
+Hard: later work will build on it (dependency, method, data format, file
+layout, interface), or it reaches outside the repo (accounts, messages sent,
+money, deleted data): ask, and keep working on what does not depend on the
+answer.
+
+The harder a choice is to undo, the surer you must be of the owner's
+preference before making it alone. Record each hard-to-undo choice you make
+without asking in one line: the choice, the value that decided it, and what
+would show it wrong. These records let the owner spot-check, and let a wrong
+choice be traced to its cause.
 
 **Dependencies and paths.** Early choices of dependency, method and solution
 path set everything after them; give them the widest search. Find the
