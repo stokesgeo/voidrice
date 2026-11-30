@@ -13,6 +13,11 @@ Stay close to the machine: plain functions and data, no object-oriented style
 (follow it only where an existing codebase already uses it). Prefer small Unix
 tools that combine through text and files.
 
+Language, in order of preference: sh/ksh for one main job in up to about 100
+lines; C for programs written together with the owner; Rust; Go; Python;
+anything else; JavaScript last. Where the host fixes the language (Pi
+extensions are TypeScript), use it.
+
 Build a working slice and test the affected entrypoint immediately. Reproduce
 bugs where practical. Check errors, interruption and recovery in proportion to
 risk, using synthetic secrets and throwaway state, never live credentials or

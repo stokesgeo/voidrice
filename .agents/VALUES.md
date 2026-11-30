@@ -28,7 +28,7 @@ Agents may propose values or new means; only the owner adds them here.
 |---|---|---|
 | Aim: do what the owner meant, nothing else | always (tested); skill review | Viceroy: provisional decisions with briefs |
 | Soundness: idiom, theory, errors, readability, tests | tool: test suite, `ksh -n`; skill coding-workflow, review | git pre-push hook: suite must pass |
-| Simplicity is the stop rule: a change removes, not adds | always (tested); skill review | review shows lines added against removed |
+| Simplicity is the stop rule: a change removes, not adds; it has layers (lines, logic, concepts, style, idea) | always (tested); skill review | review shows lines added against removed, as a first layer |
 
 ## Ownership
 
@@ -39,7 +39,9 @@ Agents may propose values or new means; only the owner adds them here.
 | No extractive capture; keep an exit | skill decisions | dependency gate (below) |
 | FOSS first; bar rises closer to the owner and family | skill decisions | dependency gate (below) |
 | Work forward from values, not vendor defaults | skill decisions | |
-| Widest search for dependency and path choices; no slop decisions | skill decisions | dependency gate: a new package, npm/pip dependency, account or network host in a change raises a decision |
+| Widest search for dependency and path choices; no slop decisions | skill decisions | |
+| Dependency risk by source: OpenBSD packages low; Go, Rust, PyPI medium (pin and lock); npm high | skill decisions | dependency gate: tiered by source; npm always raises a decision |
+| Accounts and services: fine when they move toward local and FOSS (one-time lifts, consolidating providers) | skill decisions; the owner creates accounts | a list of services we consolidate around, with reasons |
 | Updates: security first, the device owns them | tool: vertrice-update, 7-day release age, npm signatures, checks before switching, notices | |
 
 ## Craft
@@ -57,6 +59,7 @@ Agents may propose values or new means; only the owner adds them here.
 |---|---|---|
 | Rigour | skill review | |
 | Composability: small Unix tools, plain text and files | skill coding-workflow | |
+| Language order: sh/ksh, C (with the owner), Rust, Go, Python, other, JavaScript last | skill coding-workflow | Python policy (to decide) |
 | Close to the machine; no object-oriented style | skill coding-workflow | lint: new `class` in Vertrice's own code fails a test |
 | Sane security: real protection where it matters, no ceremony | tool: Crush box, Pi and Crush privacy hooks, signature checks | |
 | No walls between the owner's own tools | always (tested); tool: Crush box opens HOME | |

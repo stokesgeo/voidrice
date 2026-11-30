@@ -12,8 +12,10 @@ Ask three questions, and keep them apart:
 2. **Soundness:** is it mechanically right? Idiom, theory, error handling,
    readability, closeness to the machine, and a test of the real entry point.
 3. **Distillation:** have the solution and our understanding of it been
-   reduced to the simplest form we can find? If a change can be simpler, say
-   how. If the work shows a different method or model is simpler, propose the
+   reduced to the simplest form we can find? Simplicity has layers: lines of
+   code are a good start, but also count the logic (branches, states, special
+   cases), the concepts a reader must hold, the style, and the idea behind it.
+   If a change can be simpler on any layer, say how. If the work shows a different method or model is simpler, propose the
    jump; "already built this way" is not a reason to stay.
 
 Then check how it was reached:

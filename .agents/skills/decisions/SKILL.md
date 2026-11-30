@@ -19,6 +19,25 @@ named. Prefer a FOSS or local option, even one with problems we can handle;
 the closer a thing is to the owner and their family (data, identity, home,
 devices), the higher the bar for non-FOSS.
 
+**Where a dependency comes from sets its risk:**
+
+- OpenBSD packages and ports: low. Fine to add; say so in the change.
+- Go modules (checksum database) and Rust crates (lock file): medium. Pin and
+  lock them.
+- Python from PyPI: medium. Prefer the OpenBSD py3-* package; otherwise lock
+  exact versions with hashes (uv), never install into the system Python.
+- npm: high (install scripts and deep dependency trees are a common attack
+  path). Always a decision for the owner; exact pins, install scripts off,
+  signatures checked, releases at least a week old.
+
+**Accounts and outside services** need the owner to create the account, so
+they are a decision by nature. A non-FOSS service is fine when it moves the
+owner toward local and FOSS, for example a one-time lift such as exporting
+transcripts or data to hold locally, or a provider that consolidates many
+others behind one exit (such as OpenRouter for models). Say which kind it is.
+We learn over time which services to consolidate around; propose additions to
+that list rather than adding services one by one.
+
 **Raising a decision** (a keystone). Bring only what needs the owner. Before
 raising one, explore: follow each branch until it blocks, predict the next
 questions, and keep working elsewhere. Then give, in plain words with no
