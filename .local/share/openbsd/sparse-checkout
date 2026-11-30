@@ -9,6 +9,8 @@
 /.xsession
 /.calendar/
 /.agents/skills/
+/.agents/AGENTS.md
+/.agents/VALUES.md
 /.agents/private
 
 # All but the Mac's desktop and its sound output for mpd.
