@@ -102,6 +102,15 @@ check(() => assert.equal(render(widgets.get('subagent-workers')()), '1 running w
 await commands.workers.handler('inspect', ctx);
 const detail = render(inspector);
 check(() => assert(detail.includes('FINAL-OUTPUT') && !detail.includes('RAW-RESULT')));
+// Full names over compactness (owner): a long worker name and task are never
+// cut short or given an ellipsis; they wrap at the terminal edge.
+const longName = 'documentation-consistency-reviewer', longTask = 'Check every man page section against the installed commands and report mismatches';
+for (const width of [80, 40, 24]) {
+  const lines = helpers.resultView([row(0, { agent: longName, task: longTask })], 'single', workerState, false, theme, { state: {} }).render(width);
+  const text = lines.join('');   // the stand-in wraps by characters; Pi's own wraps at words
+  check(() => assert(text.includes(longName) && text.includes(longTask) && !text.includes('…'), `width ${width}: ${text}`));
+  check(() => assert(lines.every(l => l.length <= width), `width ${width}: a line is wider than the terminal`));
+}
 const raw = helpers.inspectorLines([row(0)], workerState, true, 120).join('\n');
 check(() => assert(raw.includes('RAW-RESULT') && raw.includes('/fixture/path')));
 launch.resolve(row(0));

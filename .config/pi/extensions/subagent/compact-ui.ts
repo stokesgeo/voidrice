@@ -1,5 +1,5 @@
 // Display only. No accounting projection, provider calls, or task-result mutation.
-import { Text, truncateToWidth, visibleWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui';
+import { Text, wrapTextWithAnsi } from '@earendil-works/pi-tui';
 
 type Row = {
   agent: string; task: string; goalTask?: string; step?: number;
@@ -14,29 +14,25 @@ export function safeText(text: string): string {
     .replace(/\t/g, ' ')
     .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '');
 }
-// Literal preview only, never a generated or inferred summary.
+// Literal preview only, never a generated or inferred summary; never cut
+// short (names and tasks wrap at the terminal edge instead).
 export function lead(text: string): string {
-  return truncateToWidth(safeText(text).replace(/\s+/g, ' ').trim() || '(not supplied)', 56);
+  return safeText(text).replace(/\s+/g, ' ').trim() || '(not supplied)';
 }
-function compactRow(r: Row, state: (r: any) => string, width: number): string {
-  const status = rowState(r, state);
-  const name = truncateToWidth(lead(r.agent ?? 'subagent'), 16);
+function compactRow(r: Row, state: (r: any) => string): string {
   const activity = /^(starting|not dispatched|not completed|(?:read|write|edit|bash|ls|find|grep|tool) (?:active|finished|failed))$/.test(r.activity ?? '')
     ? ` · last: ${r.activity}` : '';
-  // State leads so a long name/task cannot crowd it off the right edge.
-  const head = `${status} · ${name}${r.step ? ` #${r.step}` : ''}`;
-  const observed = truncateToWidth(activity, Math.max(0, width - visibleWidth(head)));
-  const room = width - visibleWidth(head + observed) - 3;
-  return truncateToWidth(head + (room > 1 ? ` · ${truncateToWidth(purpose(r), room)}` : '') + observed, width);
+  // State leads, so it stays on the first line however long the rest wraps.
+  return `${rowState(r, state)} · ${lead(r.agent ?? 'subagent')}${r.step ? ` #${r.step}` : ''} · ${purpose(r)}${activity}`;
 }
 function batchLine(mode: string, rows: Row[], state: (r: any) => string): string {
   const counts = new Map<string, number>();
   for (const r of rows) { const s = rowState(r, state); counts.set(s, (counts.get(s) ?? 0) + 1); }
   return `${mode} · ${rows.length} workers · ${[...counts].map(([s, n]) => `${n} ${s}`).join(', ')}`;
 }
-function clippedView(lines: (width: number) => string[], theme: any, color: string) {
+function wrappedView(lines: (width: number) => string[], theme: any, color: string) {
   return { invalidate() {}, render(width: number) {
-    return lines(Math.max(0, width)).map(line => width > 0 ? theme.fg(color, truncateToWidth(line, width)) : '');
+    return lines(Math.max(0, width)).flatMap(line => width > 0 ? wrapTextWithAnsi(line, width).map(l => theme.fg(color, l)) : ['']);
   } };
 }
 function finalText(r: Row): string {
@@ -86,7 +82,7 @@ export function usageDetails(r: Row): string[] {
 }
 export function purpose(r: Row): string { return lead(r.goalTask ?? r.task ?? ''); }
 export function childLines(r: Row, state: (r: any) => string, expanded: boolean): string[] {
-  if (!expanded) return [compactRow(r, state, 120)];
+  if (!expanded) return [compactRow(r, state)];
   const p = purpose(r), outcome = finalText(r);
   const template = safeText(r.goalTask ?? r.task).trim();
   const lines = [`${safeText(r.agent)}${r.step ? ` · step ${r.step}` : ''} · ${expanded ? template : p} · ${rowState(r, state)}`];
@@ -118,9 +114,9 @@ export function callView(args: any, theme: any, context: any) {
       const jobs = mode === 'chain' ? args.chain : mode === 'parallel' ? args.tasks : [{ agent: args.agent ?? 'subagent', task: args.task ?? '' }];
       const rows = jobs.map((j: any, i: number) => ({ ...j, messages: [], step: mode === 'chain' ? i + 1 : undefined }));
       const state = () => context.isError ? 'failed' : !context.isPartial ? 'incomplete' : context.executionStarted ? 'starting' : 'queued';
-      const lines = rows.map((r: Row) => compactRow(r, state, width));
+      const lines = rows.map((r: Row) => compactRow(r, state));
       if (mode !== 'single') lines.unshift(batchLine(mode, rows, state));
-      return clippedView(() => lines, theme, 'dim').render(width);
+      return wrappedView(() => lines, theme, 'dim').render(width);
     },
   };
 }
@@ -130,11 +126,11 @@ export function resultView(rows: Row[], mode: string, state: (r: any) => string,
     const status = context.isError ? 'failed' : context.isPartial ? 'running' : 'incomplete';
     const text = `${status} · worker details unavailable`;
     return expanded ? new Text(`${text}\nTool report: ${safeText(fallback ?? '') || '(not captured)'}`, 0, 0)
-      : clippedView(() => [text], theme, 'toolOutput');
+      : wrappedView(() => [text], theme, 'toolOutput');
   }
-  if (!expanded) return clippedView(width => [
+  if (!expanded) return wrappedView(width => [
     ...(mode === 'single' ? [] : [batchLine(mode, rows, state)]),
-    ...rows.map(r => compactRow(r, state, width)),
+    ...rows.map(r => compactRow(r, state)),
   ], theme, 'toolOutput');
   const lines = mode === 'single' ? [] : [batchLine(mode, rows, state)];
   for (const r of rows) lines.push(...childLines(r, state, expanded));
