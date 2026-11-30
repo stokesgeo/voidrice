@@ -28,7 +28,7 @@ if [ "$(uname)" = Darwin ]; then
 		3) notify-send "Time and date" "Left click opens Calendar. Middle click opens Reminders." ;;
 		6) detach "$TERMINAL" -e "$EDITOR" "$0" ;;
 		esac
-		date "+%Y %b %d (%a) $icon%I:%M%p"
+		date "+%Y %b %d (%a) $icon%H:%M"
 		exit
 fi
 
@@ -40,4 +40,4 @@ case $BLOCK_BUTTON in
 	6) detach "$TERMINAL" -e "$EDITOR" "$0" ;;
 esac
 
-date "+%Y %b %d (%a) $icon%I:%M%p"
+date "+%Y %b %d (%a) $icon%H:%M"

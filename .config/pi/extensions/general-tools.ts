@@ -14,7 +14,46 @@ function reply(text: string) {
 	return { content: [{ type: "text" as const, text }], details: {} };
 }
 
+// The owner is away: vertrice-viceroy answers for them, or says only the owner can.
+function viceroy(question: string, options: string[], cwd: string, signal?: AbortSignal) {
+	return new Promise<ReturnType<typeof reply>>((resolve) => {
+		let out = "";
+		const child = spawn("vertrice-viceroy", [question, ...options], { cwd, signal, timeout: 300_000, stdio: ["ignore", "pipe", "ignore"] });
+		child.stdout.on("data", (chunk) => { out += chunk; });
+		child.on("error", () => resolve(reply("Decision cancelled; the owner is away and no viceroy answered.")));
+		child.on("close", (code) => {
+			const answer = out.trim();
+			if (code !== 0 || !answer) resolve(reply("Decision cancelled; the owner is away and no viceroy answered."));
+			else if (answer.startsWith("OWNER:")) resolve(reply(`The viceroy says only the owner can answer this (${answer.slice(6).trim()}). Keep working on what does not depend on it, and list the question in your final message.`));
+			else resolve(reply(`The owner is away; their viceroy answered from the owner's values: ${answer}\nAct on it and say in your final message that the viceroy decided it.`));
+		});
+	});
+}
+
+// The last paragraph of an assistant message, when it asks something.
+export function endsWithQuestion(message: any): string | undefined {
+	if (message?.role !== "assistant") return undefined;
+	const text = (message.content ?? []).filter((part: any) => part.type === "text").map((part: any) => part.text).join("\n").trim();
+	const last = text.split(/\n\s*\n/).pop()?.trim() ?? "";
+	return last.endsWith("?") ? last : undefined;
+}
+
 export default function (pi: ExtensionAPI) {
+	// Owner away: a model that ends its work with a question in prose, instead
+	// of calling ask_user, gets the viceroy's answer and carries on (twice at most
+	// per request), so a run never stalls on a question nobody reads.
+	let lastQuestion: string | undefined, asked = 0;
+	pi.on("before_agent_start", async (event: any) => { if (event.messageType === "user") asked = 0; });
+	pi.on("turn_end", async (event: any) => { lastQuestion = endsWithQuestion(event.message); });
+	pi.on("agent_before_settle", async (event: any, ctx) => {
+		if (ctx.mode === "tui" && ctx.hasUI) return;
+		if (!lastQuestion || asked >= 2) return;
+		asked++;
+		const question = lastQuestion;
+		lastQuestion = undefined;
+		const answer = await viceroy(question, [], ctx.cwd);
+		return { entries: [...event.entries, { type: "custom_message", customType: "viceroy", content: answer.content[0].text, display: false }], continue: true };
+	});
  // Advisory, content-free cooperative spans. Never let an observer change a
  // decision's result or approval path. An entire multi-dialog answer is one span.
  const emitDecision = (category: string, phase: string, id: string) => {
@@ -35,7 +74,9 @@ export default function (pi: ExtensionAPI) {
 		}),
 		executionMode: "sequential",
 		async execute(_id, params, signal, _update, ctx) {
-			if (ctx.mode !== "tui" || !ctx.hasUI || signal?.aborted) return reply("Decision cancelled; no interactive owner decision.");
+			if (signal?.aborted) return reply("Decision cancelled.");
+			// Owner away (no terminal): the viceroy answers from the owner's values.
+			if (ctx.mode !== "tui" || !ctx.hasUI) return decision("viceroy", () => viceroy(params.question, params.options, ctx.cwd, signal));
    return decision("ask_user", async () => {
 			const options = params.options.map((option, index) => `${index + 1}. ${quoted(option)}`);
 			const free = "Write a different answer";

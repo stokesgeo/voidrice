@@ -167,9 +167,9 @@ t_sb_volume() {
 
 t_sb_clock() {
 	# 2026-09-29 03:25 UTC, a Tuesday.
-	eq "morning" "2026 Sep 29 (Tue) 🕒03:25AM" "$(VT_EPOCH=1790652300 sb-clock)"
-	eq "noon hour" "2026 Sep 29 (Tue) 🕛12:10PM" "$(VT_EPOCH=1790683800 sb-clock)"
-	eq "evening" "2026 Sep 29 (Tue) 🕚11:59PM" "$(VT_EPOCH=1790726340 sb-clock)"
+	eq "morning" "2026 Sep 29 (Tue) 🕒03:25" "$(VT_EPOCH=1790652300 sb-clock)"
+	eq "noon hour" "2026 Sep 29 (Tue) 🕛12:10" "$(VT_EPOCH=1790683800 sb-clock)"
+	eq "evening" "2026 Sep 29 (Tue) 🕚23:59" "$(VT_EPOCH=1790726340 sb-clock)"
 }
 
 # OpenBSD's wc prints each count as " %7lld" (usr.bin/wc/wc.c,

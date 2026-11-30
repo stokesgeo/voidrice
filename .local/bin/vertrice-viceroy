@@ -1,0 +1,59 @@
+#!/bin/sh
+# vertrice-viceroy QUESTION [OPTION...]: answer an agent's question for the
+# owner while the owner is away. A second model decides as the owner would:
+# from the owner's values (~/.agents/VALUES.md), the decisions skill and the
+# viceroy's past answers, and, for any real choice, from what the most
+# competent, honest practitioners of that domain do. Where their practice
+# fits the values it is adopted; where it clashes and the owner has not
+# settled that clash, the question goes back to the owner with the trade-off.
+# It may read the repo in the current directory, and prints one answer.
+#
+# Kept for the owner, in $XDG_STATE_HOME/vertrice/: viceroy.md, every question
+# and answer (an answer the owner corrects there teaches the next), and
+# viceroy-clashes.md, each clash between practice and values, with its
+# trade-off and likely cause, to be settled upstream (in VALUES.md or here).
+# VERTRICE_VICEROY_MODEL picks the model (a Pi model id).
+[ $# -ge 1 ] || { echo 'usage: vertrice-viceroy QUESTION [OPTION...]' >&2; exit 2; }
+question=$1; shift
+state=${XDG_STATE_HOME:-$HOME/.local/state}/vertrice
+log=$state/viceroy.md clashes=$state/viceroy-clashes.md
+mkdir -p "$state" && touch "$log" "$clashes" || exit 1
+a=$HOME/.agents
+options=
+for o; do options="$options
+- $o"; done
+
+answer=$(pi -p --no-session --no-context-files --no-skills --no-extensions --tools read,grep,find,ls \
+	--model "${VERTRICE_VICEROY_MODEL:-openai/gpt-6.2-sol}" \
+	--append-system-prompt "$a/VALUES.md" --append-system-prompt "$a/skills/decisions/SKILL.md" \
+	"You are the owner's viceroy: you answer one question for the owner, who is away. You do not do the work, review it or plan it; a coding agent in $(pwd) does that and asked this question. Read files only to check a fact the answer turns on.
+
+How to decide, in this order:
+1. Practice first, before you weigh the owner's values: unless the choice is trivial (a name inside one piece, a format detail), what do the recognizably most competent and effective practitioners of this domain, the honest, high-integrity ones doing values-aligned work, do here, and why? Describe the common best practice as it is, not the version that agrees with the owner.
+2. Then the owner's values (VALUES.md, in your instructions), the decisions skill and the past answers below. Where the owner corrected a past answer, the correction wins.
+3. Compare. If practice and the values agree, adopt it. If they differ and the values or a past answer settle that difference explicitly, follow the owner and call it a settled clash. If they differ and nothing settles it, it is a real trade-off: do not decide it; send it to the owner.
+4. A choice later work builds on (a data format, a file layout, a dependency, an interface) or one that reaches outside the repo (accounts, money, messages, deleted data) goes to the owner unless the values or a past answer settle it, however sure you are of the better option.
+5. Otherwise prefer the simpler, smaller choice: the owner wants work fast and not overbuilt.
+
+Reply in exactly this form and nothing else:
+<the answer: the chosen option word for word, or your own, in one or two sentences>
+Decided by: <the value or values>
+Practice: <what the best practitioners do, in one sentence> (fits | settled clash: <how the owner differs> | trivial)
+
+Send it to the owner instead when the values cannot settle it and it would be hard to undo (accounts, money, data sent or deleted, a dependency or data format later work builds on), or when practice clashes with the values and nothing settles it:
+OWNER: <the question, put plainly>
+Trade-off: <what each side gains and loses>
+Practice: <what the best practitioners do, and why>
+Cause: <values | workflow | other>: <your best guess at why practice and the owner part here, or why only the owner can answer>
+
+Question: $question
+Options:${options:-
+(none: write the answer)}
+
+Past answers (newest last):
+$(tail -n 200 "$log")" </dev/null 2>/dev/null)
+[ -n "$answer" ] || { echo 'viceroy: no answer from the model' >&2; exit 1; }
+entry=$(printf '## %s, %s\nQ: %s%s\nA: %s' "$(date '+%Y-%m-%d %H:%M')" "$(pwd)" "$question" "$options" "$answer")
+printf '\n%s\n' "$entry" >>"$log"
+case $answer in *Trade-off:*|*'settled clash'*) printf '\n%s\n' "$entry" >>"$clashes" ;; esac
+printf '%s\n' "$answer"
