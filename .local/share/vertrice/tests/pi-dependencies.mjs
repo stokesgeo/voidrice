@@ -9,18 +9,17 @@ const ext = name => import(pathToFileURL(path.join(repo, '.config/pi/extensions'
 const { judge, default: extension } = await ext('dependencies.ts');
 const { changes } = await ext('changes.ts');
 
-const bash = (command, env = {}) => judge('bash', { command }, env);
+const bash = command => judge('bash', { command });
 for (const c of ['npm install left-pad', 'npm i -D x', 'cd web && npm ci', 'echo x; npm install', 'npx create-thing',
 	'pnpm add x', 'yarn add x', 'bun add x', 'bunx x'])
 	assert.equal(bash(c), 'npm', c);
 for (const c of ['npm test', 'npm run build', 'npm audit signatures', 'ls node_modules'])
 	assert.equal(bash(c), 'allow', c);
-assert.equal(bash('pip install requests'), 'pip');
-assert.equal(bash('python3 -m pip install requests'), 'pip');
-assert.equal(bash('pip install requests', { VIRTUAL_ENV: '/x/.venv' }), 'allow', 'inside a venv');
-assert.equal(bash('.venv/bin/pip install requests'), 'allow');
-assert.equal(bash('uv pip install requests'), 'allow');
-for (const c of ['doas pkg_add jq', 'uv add httpx', 'uv sync --frozen', 'go get example.com/x', 'cargo add serde'])
+for (const c of ['pip install requests', 'python3 -m pip install requests', '.venv/bin/pip install requests',
+	'uv pip install requests', 'uv add httpx', 'uv tool install ruff', 'go get example.com/x',
+	'go install example.com/x@latest', 'cargo add serde', 'cargo install ripgrep'])
+	assert.equal(bash(c), 'add', c);
+for (const c of ['doas pkg_add jq', 'uv sync --frozen', 'go mod download', 'go build ./...', 'cargo build --locked'])
 	assert.equal(bash(c), 'allow', c);
 assert.equal(judge('edit', { path: 'web/package.json' }), 'npm-list');
 assert.equal(judge('write', { path: '/r/.local/share/openbsd/pi/packages' }), 'npm-list');
@@ -42,11 +41,11 @@ answers.push(true);
 assert.equal(await call('bash', { command: 'npm install x' }), undefined);
 assert.match((await call('bash', { command: 'npm install x' }, ctx(false))).reason, /ask the owner/);
 assert.match((await call('edit', { path: 'package.json' }, ctx(false))).reason, /ask the owner/);
-assert.equal(await call('bash', { command: 'pip install x' }, ctx(false)), undefined, 'print mode: pip allowed');
+assert.equal(await call('bash', { command: 'pip install x' }, ctx(false)), undefined, 'print mode: medium tier allowed');
 assert.equal(answers.length, 0);
 
 assert.equal(changes(' 3 files changed, 120 insertions(+), 340 deletions(-)\n'), '+120 −340');
 assert.equal(changes(' 1 file changed, 1 insertion(+)\n'), '+1 −0');
 assert.equal(changes(' 1 file changed, 2 deletions(-)\n'), '+0 −2');
 assert.equal(changes(''), undefined);
-console.log('PASS dependencies: npm asks (refused headless), pip asks outside a venv, the rest allowed; changes status');
+console.log('PASS dependencies: npm asks (refused headless), pip/uv/go/cargo adds ask, pkg_add and lock installs allowed; changes status');

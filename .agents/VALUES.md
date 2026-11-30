@@ -1,113 +1,320 @@
 # Values
 
-The owner's values, listed so they can be built into tools. This is the
-starting line, not the end: each value should be carried out by the most
-deterministic means we can build, and by prose only as a last resort.
+The owner's values, so they are known and can be built into tools. This file
+is the holdout: the frame that agent work is judged against, legible to the
+owner and to agents. Each value has:
 
-This file is written for the owner, in words that make sense to them. It is
-the frame that agent work is judged against: a holdout that keeps the owner
-and agents aligned. Everything agents read (AGENTS.md, skills, hooks, harness
-config) is agent-maintained and tuned for behaviour, not for the owner to
-read; it may take any form that works, and is tested against this file.
+- **Owner:** the owner's own words, verbatim (typos kept). This is the source.
+- **Agent:** an agent's elaboration and clarification. The owner checks it
+  against the words above in any review; where they differ, the owner's words
+  win and the elaboration is fixed.
+- **Means:** what carries the value out today, and **Next:** what to build.
+  Means, strongest first: tool (code enforces it), hook (the harness stops or
+  asks), skill (loaded when relevant), always (a line in AGENTS.md, kept only
+  if tested to change behaviour), none.
 
-Means, strongest first:
+Agent-facing text (AGENTS.md, skills, hooks, harness config) is not held to
+this file's form: it is tuned for behaviour and tested against this file.
+Agents may propose values or changes; only the owner adds them.
 
-- **tool**: enforced by code: a setup check, harness hook, test, lint or
-  install gate. It happens whether or not an agent remembers.
-- **hook**: a harness hook that stops or asks at the moment it matters.
-- **skill**: guidance in ~/.agents/skills, loaded when the task calls for it.
-- **always**: a line in ~/.agents/AGENTS.md, read every session. Kept only for
-  lines tested to change agent behaviour.
-- **none**: known, not yet carried out by anything.
+## How values are carried out
 
-Prose does not direct the style of code the owner will not read (type hints,
-formatting and the like). Tools may: a linter, formatter or language server in
-the harness is welcome when it provably improves the output. The aim is always
-a better harness: more of the work checked and improved by deterministic
-tools, so agents have clear targets to meet.
+> Owner: "get the values into tooling that is as deterministic and automated
+> and enforced as possible. Prose as a last resort. My writing them out is so
+> that they are known and enumerated, so we can build the tools that enable
+> the values to actualize." / "trying to micromanage an llm writing code that
+> I will never read is probably not something that we want prose to direct,
+> tools only, and tool maxing is fine if it provably increases the quality of
+> output." / "I want more productive harness tools that make more work
+> deterministically checked and improved so agents have better targets to
+> optimize. Thats always just a better harness."
 
-Agents may propose values or new means; only the owner adds them here.
+Agent: every value should end up enforced by a tool, hook or test where
+possible. Prose (skills, AGENTS.md) is the fallback while no tool exists. Code
+style the owner will not read (type hints, formatting) is set by tools such as
+linters or language servers, if they provably help, never by prose.
+
+> Owner: "I've never read my AGENTS.md file on principle. It matters that
+> behavior works, and the agents can read it, and enact my desired outcome,
+> regardless of if its legible/elegant to me." / "holdout doesn't need to be
+> literally my words, tho that is the simple rule. It should probably have a
+> verbatim + agent elaboration and clarification appended. It needs to be
+> legible to both of us."
+
+Agent: two kinds of text. Agent-facing text is optimised for behaviour, in
+any form that works. This file is the shared frame, kept legible to both.
 
 ## Core
 
-| Value | Means today | Next |
-|---|---|---|
-| Do what works, and leave the simplest form of the solution and of our understanding of it | always; skill review | review agent |
+> Owner: "do what works in a way that boundles in a distillation into
+> understanding." / "Does this work, and have we reduced our understanding and
+> solution to the simplest form we can muster at this order of magnitude of
+> effort? (eg not perfectionism for its own sake, but distilling to a core form
+> thats accessible, even if that requires a major path dependence jump to a
+> better method and model now that we understand that form is better." /
+> "threshold of effort needs to frame better, agents don't care about effort,
+> and so we shouldn't train that as a value."
+
+Agent: work is done when it works and both the solution and our understanding
+of it are reduced to their simplest accessible form. If a better method or
+model appears, propose the jump. Effort is not the measure; simplicity is.
+
+Means: always; skill review. Next: a review agent.
 
 ## Correctness
 
-| Value | Means today | Next |
-|---|---|---|
-| Aim: do what the owner meant, nothing else | always (tested); skill review | Viceroy: provisional decisions with briefs |
-| Soundness: idiom, theory, errors, readability, tests | tool: test suite, `ksh -n`; skill coding-workflow, review | git pre-push hook: suite must pass |
-| Simplicity is the stop rule: a change removes, not adds; it has layers (lines, logic, concepts, style, idea) | always (tested); skill review; tool: Pi shows lines added and removed (changes.ts), a first layer | measures for the other layers |
+### Aim
+
+> Owner: "correctness to me holds two different things that need to be
+> separated. First is "does this solution actually address user intent." THis
+> is like 80% of "correctness" in terms of agents. Solving problems in ways I
+> don't want and didn't ask for." / "its probably from the agents being stupid
+> while working in separate directories to preseve old paths, which I hate,
+> things should be default and sane."
+
+Agent: do what the owner meant, nothing else: no widened scope, no nearby
+problem solved instead, no old paths, fallbacks or aliases kept "for safety".
+
+Means: always (tested); skill review. Next: Viceroy (see Deciding).
+
+### Soundness
+
+> Owner: ""Does this solution have full suite process sanity" is roughly the
+> other form of correctness, and packages idiom, technical theory, and errors,
+> and readability, and locality to computer internals, and such as its frame.
+> This is more what correctness assumes from agents as a word. Its pretty
+> mechanical."
+
+Agent: mechanically right: idiomatic, sound in theory, handles errors,
+readable, close to the machine, tested at the real entry point.
+
+Means: tool: test suite, `ksh -n`; skill coding-workflow, review. Next: push
+gate (suite must pass before a push).
+
+### Simplicity
+
+> Owner: ""Can we make this simpler, do it." is basically always true. Jersey
+> school, not MIT school. Worse is better sort of stuff. Better is better
+> effort is mostly not what I want from my agents." / "Simplicity has layers,
+> not just LoC, but also logic, philosophy, code style, etc." / "simplicity is
+> often closeness to machine. (tho optimization does disrupt that)."
+
+Agent: simplicity is the stop rule: a change should remove, not add; "better"
+that adds is not wanted. Measure it on every layer: lines, logic (branches,
+states, special cases), concepts a reader must hold, style, and the idea.
+An optimisation that moves away from the machine must earn it by measurement.
+
+Means: always (tested); skill review; tool: Pi shows lines added and removed.
+Next: measures beyond lines.
 
 ## Ownership
 
-| Value | Means today | Next |
-|---|---|---|
-| Self-ownership: infrastructure the owner owns and understands | none | |
-| Consolidation: fewer tools, one way to do each thing | skill review | |
-| No extractive capture; keep an exit | skill decisions | dependency gate (below) |
-| FOSS first; bar rises closer to the owner and family | skill decisions | dependency gate (below) |
-| Work forward from values, not vendor defaults | skill decisions | |
-| Widest search for dependency and path choices; no slop decisions | skill decisions | |
-| Dependency risk by source: OpenBSD packages low; Go, Rust, PyPI medium (pin and lock); npm high | skill decisions; hook: Pi dependencies.ts asks before npm installs and npm list edits (refused headless) and pip outside a venv; Crush dependency-hook refuses npm installs; tool: suite fails on an npm package missing from npm-approved | |
-| Accounts and services: fine when they move toward local and FOSS (one-time lifts, consolidating providers) | skill decisions; the owner creates accounts | a list of services we consolidate around, with reasons |
-| Updates: security first, the device owns them | tool: vertrice-update, 7-day release age, npm signatures, checks before switching, notices | |
+> Owner: "consolidating all those concerns into a more consolidated self-owned
+> infrastructure that I can administer with agents and make consistent, easy
+> to maintain and manage and works forward from my values, rather than being
+> captured by entities seeking to extract from me." / "self-ownership,
+> consolidate, admin with agents, consistency, maintainablilty, manage
+> elegantly, working forward from my values, and avoiding extractive capture
+> in my life, those are all values, and should hold consistent, and frame
+> problems, but they aren't task queues, they are frames on tasks."
 
-## Craft
+Agent: self-ownership, consolidation, administration by agents, consistency,
+maintainability, elegance, working forward from the owner's values, and no
+extractive capture. They frame tasks; they are not tasks. Projects such as a
+homelab are means to them, not ends.
 
-| Value | Means today | Next |
-|---|---|---|
-| Simplicity, consistency, maintainability, elegance | skill review | |
-| Power-user minimalism | none | |
-| Efficient across the learning curve (the vi ideal) | none | |
-| Learnability: systems, names and docs that teach their own model | skill naming | |
+Means: skill decisions, review. Next: none yet for self-ownership.
 
-## Engineering
+### Dependencies and paths
 
-| Value | Means today | Next |
-|---|---|---|
-| Rigour | skill review | |
-| Composability: small Unix tools, plain text and files | skill coding-workflow | |
-| Language order: sh/ksh, C (with the owner), Rust, Go (to learn it, or Go projects), the core (what the owner runs, reads or lives in) in sh, ksh, C or Rust; the agent zone (port setup, packaging, tests, one-off work) may use Python; JavaScript only where the host fixes it, otherwise a sign of a bad earlier decision | skill coding-workflow | Python policy (to decide); test: new .js/.ts outside host-fixed places fails |
-| Close to the machine; no object-oriented style | skill coding-workflow | lint: new `class` in Vertrice's own code fails a test |
-| Sane security: real protection where it matters, no ceremony | tool: Crush box, Pi and Crush privacy hooks, signature checks | |
-| No walls between the owner's own tools | always (tested); tool: Crush box opens HOME | |
-| Privacy by asking before private paths | hook: Pi privacy.ts, Crush privacy-hook, list in ~/.agents/private | |
-| Testing at the real entry point, on the real host | tool: test suite on the VM; skill coding-workflow | |
-| Avoid stupid, cruft and overengineering | always (tested, in part); skill review | test: no references to removed paths |
+> Owner: "the upfront decisions of dependences, and solution paths and such
+> (the path dependence decisions) these are where more effort and a wide and
+> high effort scope is most warrented. (Agents should be really good at
+> evaluation and finding the optimial and true solution, and finding alternate
+> to obvious solutions.) Avoid making slop decisions. Keep an exit yes, flag
+> each as keystone, yes. Avoid where possible, if there is a local/foss
+> solution that has issues we can handle, then yes. The closer to me and mine
+> things get the higher the standard is to adopt non-foss." / "adding package
+> from obsd is basically fine, adding from npm is high risk because javaslop is
+> horrid about dependency toolchain attacks, pip is fine, mostly"
 
-## Knowing
+Agent: early choices of dependency and path get the widest search. FOSS or
+local first, even with problems we can handle. Each non-FOSS dependency is a
+decision for the owner, with an exit. Risk by source: OpenBSD packages low;
+Go, Rust and PyPI medium (pin and lock); npm high (always the owner's call).
 
-| Value | Means today | Next |
-|---|---|---|
-| Find what is actually correct and best practice; learn from the best practitioners | skill decisions, review | |
-| Build a real model, not cargo cult | skill review | |
-| Follow evidence, and reason past it; say which is which | skill review | |
-| Merge qualitative and quantitative models | none | |
-| Evolutionary view: prefer forms that can change | none | |
-| Mind second-order effects | skill review | |
-| Frame complicated and complex problems in their domains | skill review | |
+Means: skill decisions; hook: Pi asks before npm (refuses without a UI) and before
+pip, uv, Go and cargo adds; Crush
+refuses npm installs; tool: npm packages must be on the approved list.
 
-## Naming
+### Accounts and services
 
-| Value | Means today | Next |
-|---|---|---|
-| Plain names, STE style: clear, interoperable, domain-precise, no collisions | skill naming | test: names checked against a plain-word list and the repo for collisions |
+> Owner: "Creating accounts/using external tools usually needs me for account
+> creation currently, so that is a natural gate, but probably deserves its own
+> polcy. But ideally we learn as we go what tools and providers are the ones to
+> consolidate around, as there are definitely services that aren't foss that
+> enable us to move local and foss. ... lots of those kinds of services are
+> quasi onetime for scale of the lift tool paths that are entirely fine in my
+> philosophy."
 
-## Spirit
+Agent: a non-FOSS service is fine when it moves the owner toward local and
+FOSS: a one-time lift (export data to hold locally) or a provider that
+consolidates many behind one exit (such as OpenRouter).
 
-| Value | Means today | Next |
-|---|---|---|
-| Artfulness, beauty, wonder, richness of culture, paradigm, meaning, imagination and insight | none | strongest in life streams, writing and names, and the owner's own prose; also UI and visuals; in code only as a second filter |
+Means: skill decisions; the owner creates accounts. Next: a list of services
+we consolidate around, with reasons.
+
+### Updates
+
+> Owner: "it owns update (security primary) for every piece of code on the
+> system so I don't have to micro manage all that."
+
+Agent: the device updates everything itself, security first, choosing
+releases at least a week old, checking before switching, keeping the previous
+one, and leaving a notice when something fails.
+
+Means: tool: vertrice-update and the setups (release age, signatures, checks,
+notices).
+
+## Craft, engineering and knowing
+
+> Owner: "simplicity. FOSS, Learnability, effeciency across the curve (the vi
+> ideal), power user minimalism, artfulness, good naming (anglo-saxon STE for
+> clarity, interperability, domain precision and avoidance of messy semantic
+> collisions), beauty, wonder, richness (of culture, paradigm, meaning,
+> imagination, insight)." / "Rigour, composability (unix philosophy), security
+> (sane), avoiding stupid, avoiding cruft, avoiding overengineering,
+> discovering what is actually correct and best practice, looking to elite
+> practitioners in a domain for lessions, building an actual model of the
+> work/goal/domain rather than faking and operating on cargo cult, testing,
+> following evidence, evaluating beyond evidence to track actual reality,
+> merging qualitative modeling and quantative modeling, taking a evolutionary
+> viewpoint, having a good concept of second order effects, framing both
+> complicated and complex problems in their relevant domains."
+
+Agent, per value:
+
+| Value | Clarification | Means | Next |
+|---|---|---|---|
+| Learnability | systems, names and docs teach their own model | skill naming | |
+| Efficiency across the curve | usable on day one, faster with every hour of practice, no ceiling | none | |
+| Power-user minimalism | few parts, each powerful | none | |
+| Rigour | know why it works, and check it | skill review | |
+| Composability | small Unix tools that combine through text and files | skill coding-workflow | |
+| Sane security | real protection where it matters (keys, private data, the irreversible), no ceremony | tool: Crush box, signatures; hook: privacy prompts | |
+| Testing | test the real entry point, on the real host | tool: suite on the VM | push gate |
+| No stupid, cruft or overengineering | remove what is not needed; no machinery around small changes | always (tested); skill review | stale-path test |
+| What is actually correct | real best practice, lessons from elite practitioners | skill decisions, review | |
+| A real model, not cargo cult | understand the work and domain; no copied forms | skill review | |
+| Evidence, and past it | evidence first, then judgement; say which is which | skill review | |
+| Qualitative with quantitative | measure what can be measured, model the rest | none | |
+| Evolutionary view | prefer forms that can change | none | |
+| Second-order effects | ask what a change causes beyond its aim | skill review | |
+| Complicated vs complex | analyse the complicated; probe and learn the complex | skill review | |
+
+### Close to the machine
+
+> Owner: "Also locality to internals (avoid obtuse abstraction) is another
+> value. There is no reason agents should be writing object oriented type
+> code, because those abstractions only frame value for domain parity between
+> world and programmer and that is a convience for poorly skilled human
+> programmers" / "I'm not too agressive on oop ban everywhere, but if we can
+> achieve it reasonably trivially, why not just full send?"
+
+Agent: plain functions and data, no object-oriented design anywhere. Allowed:
+subclassing that an API forces (unittest, http.server, exceptions, stand-ins
+for a host's classes in tests).
+
+Means: skill coding-workflow. Next: no-OOP ratchet (existing classes listed,
+the list may only shrink).
+
+### Languages and the core
+
+> Owner: "sh/ksh oneliner (one major expression, maybe 100 lines max?
+> flexible), C program written together, rust (slop, but the least awful
+> ai-is-good-at-it lang), go, python, basically-anything-else, javascript
+> last." / "What idiocy lead us to seriously considering using js to solve our
+> problem?" / "really go is after rust, because the only reason we would be
+> using go is if I want to learn it" / "Its really the slop / not slop
+> boundary in vertrice that matters, not python perse." / "I don't mind python
+> for agent maintained scripts. (like port packaging) thats outside of
+> vertrice proper. sh/ksh is more for the userland stuff that I might invoke."
+> / "agent harnesses/config are agent maintained"
+
+Agent: the boundary that matters is the core (what the owner runs, reads or
+lives in: commands, desktop, config) against the agent zone (port setup and
+packaging, tests, harness config, one-off work). The core is sh, ksh, C or
+Rust; the agent zone may use Python. Go when the owner wants to learn it or
+the project is Go. JavaScript only where a host fixes it; otherwise reaching
+for it is a sign of a bad earlier decision.
+
+Means: skill coding-workflow. Next: JavaScript ratchet; a file listing which
+paths are core.
+
+### No walls between the owner's tools
+
+> Owner: "I don't care about inter-harness security too much at this point" /
+> "Id want config rules that protect my privacy/data from accidental reads via
+> ask prompts. But I'm file with ask prompts to like read/change between
+> different harnesses, and part of the idea is that if a harness breaks,
+> another harness can fix it for me."
+
+Agent: Pi, Crush, Hermes and OpenCode may read and fix each other's files.
+Privacy comes from asking before private paths, not from walls.
+
+Means: always (tested); tool: the Crush box opens HOME; hook: Pi and Crush
+privacy prompts, list in ~/.agents/private.
+
+### Naming
+
+> Owner: "I want good clear, simple but precise names, with an anglo-saxon STE
+> style preference." / "good naming (anglo-saxon STE for clarity,
+> interperability, domain precision and avoidance of messy semantic
+> collisions)"
+
+Agent: short common English words, mostly old English, one meaning each, no
+collisions with existing meanings in the tools around them.
+
+Means: skill naming. Next: a test of names against a plain-word list and the
+repo.
+
+### Spirit
+
+> Owner: "We can test artfulness in terms of code as craft, espeically if I am
+> learning code, but generally its not so much where I am putting effort. Its
+> likely to cause friction and delays and such if left to free reign. Its like
+> an alternate filter maybe? Sometimes ab test, especially if we are
+> upstreaming something. Value applies strongest in life streams and
+> writing/names/ and especially my own writing and prose work."
+
+Agent: artfulness, beauty, wonder and richness apply most in life streams,
+writing and names, the owner's own prose, and UI. In code only as a second
+filter, such as comparing two forms before upstreaming.
+
+Means: none. Next: none yet.
 
 ## Deciding
 
-| Value | Means today | Next |
-|---|---|---|
-| Unclear intent: decide by how easy it is to undo; say how you chose | always (tested); skill decisions | |
-| Raise only keystones: plain question, value at stake, trade-off, options, recommendation | skill decisions | keystone queue |
-| Owner decisions recorded with reason and weight | none | decision record; Viceroy reads it, weighted by the care the owner put in |
-| Viceroy: an owner-shaped agent decides provisionally when the owner is away, from values, identity packages and weighted past decisions, and leaves a brief | none | design and test against the owner's real decisions |
+> Owner: "sort of reversibility based ask and keep working elsewhere shaped.
+> There should be elevation to some kind of my identity/values shaped agent
+> system/holdout that can think deeply on the ask and form a best
+> recommendation that can run provisionally, and create a tractable brief I can
+> review in post, of how it reached the key decision. That way, we can keep
+> working without blocking on me, and when we hit something stupid, we can
+> trace how the stupid happened and fix the upstream" / "viceroy should
+> probably include an integrated review of past relevant decisions from me
+> weighted by approximate effort/intent that I put into the decisions, as well
+> as values, identity packages, etc?"
+
+Agent: when intent is unclear, an easy-to-undo choice goes ahead with the best
+guess, said aloud; a hard-to-undo one is asked, while other work continues.
+Each records how it was reached. Viceroy, planned: an owner-shaped agent that
+decides provisionally from these values, identity packages and past owner
+decisions weighted by the care put into them, and leaves a brief for review.
+That needs owner decisions recorded with reason and weight as they are made.
+
+Means: always (tested); skill decisions. Next: a decision record, a keystone
+queue, then Viceroy, tested against the owner's real decisions.
+
+Changing values: agents propose, the owner approves (the owner's choice when
+asked).
