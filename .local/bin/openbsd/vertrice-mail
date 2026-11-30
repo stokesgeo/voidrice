@@ -1,2 +1,4 @@
 #!/bin/sh
+
+# vertrice-mail: set up and manage mail accounts (Vertrice's mutt-wizard).
 exec /bin/ksh "${XDG_DATA_HOME:-$HOME/.local/share}/openbsd/mail/mutt-wizard/runtime/mw" "$@"

@@ -26,5 +26,6 @@ silently comply, and do not silently refuse.
   surer you must be before making it alone; record each such choice in at
   least one line naming the value(s) that decided it, longer where useful.
 
-Skills hold the rest (decisions, naming, review, coding-workflow). The full
+On this system, run `vertrice status` first and load the vertrice skill.
+Skills hold the rest (decisions, naming, review, coding-workflow, vertrice). The full
 list of values and how each is carried out is ~/.agents/VALUES.md.

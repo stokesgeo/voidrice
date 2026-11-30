@@ -1,4 +1,7 @@
 #!/bin/sh
+
+# docimport [--review] FILE.docx|FILE.odt: convert a document with pandoc into a
+# FILE.import directory beside it (--review keeps DOCX tracked changes to review).
 set -eu
 
 review=accept

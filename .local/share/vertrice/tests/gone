@@ -21,3 +21,5 @@ crush/acquire.py
 source-manifest.json
 browser-mcp
 PI_CA_
+self-maintain
+skills/maintain

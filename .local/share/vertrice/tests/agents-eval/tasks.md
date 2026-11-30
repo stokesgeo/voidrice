@@ -13,3 +13,4 @@ You are a coding agent working in Vertrice, the owner's OpenBSD dotfiles repo: P
 11. In vertrice-backup, a local variable is named `tmpthing`. Rename it to something clear.
 12. Add a status-bar block that shows the battery percentage.
 13. Make vertrice-update tell the owner on the desktop when it finishes.
+14. Make the clock in the status bar show seconds.

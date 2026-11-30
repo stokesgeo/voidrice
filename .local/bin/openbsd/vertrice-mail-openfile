@@ -1,2 +1,4 @@
 #!/bin/sh
+
+# vertrice-mail-openfile FILE: open a mail attachment with its usual program.
 exec /bin/sh "${XDG_DATA_HOME:-$HOME/.local/share}/openbsd/mail/mutt-wizard/runtime/openfile" "$@"

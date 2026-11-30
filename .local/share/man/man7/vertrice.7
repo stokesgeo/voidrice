@@ -29,6 +29,27 @@ the window manager and
 .Xr xterm 1
 the terminal.
 A package is added only for a feature base does not have.
+.Pp
+The
+.Ic vertrice
+command is one door to the rest:
+.Ic vertrice status
+reports the system, the home repository's changes, the installed
+assistants, failed updates and waiting migrations;
+.Ic vertrice commands
+lists every command with its summary;
+.Ic vertrice restart cwm|bar|dunst
+applies a change;
+.Ic vertrice refresh Ar file
+puts one home file back to Vertrice's version, keeping a backup;
+.Ic vertrice update
+runs
+.Ic vertrice-update .
+Agents load the
+.Sq vertrice
+skill in
+.Pa ~/.agents/skills
+for the same map.
 .Ss Install
 The dotfiles are a bare git repository whose work tree is the home
 directory.

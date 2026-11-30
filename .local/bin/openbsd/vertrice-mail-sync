@@ -1,2 +1,4 @@
 #!/bin/sh
+
+# vertrice-mail-sync: fetch and send mail for every account (mutt-wizard's mailsync).
 exec /bin/sh "${XDG_DATA_HOME:-$HOME/.local/share}/openbsd/mail/mutt-wizard/runtime/mailsync" "$@"

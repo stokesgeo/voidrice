@@ -9,7 +9,7 @@ Prefer OpenBSD base tools, native manuals and small direct code. Use portable
 POSIX sh for reusable scripts; use ksh88 only when explicitly intended. Check
 shell syntax with ksh -n; do not assume GNU flags, Linux interfaces or ksh93.
 Use base cc/make and style(9) for C; consider pledge/unveil where appropriate.
-Load the coding-workflow skill before code changes and maintain for system work.
+Load the coding-workflow skill before code changes and vertrice for system work.
 
 Reproduce faults where practical, test the changed entrypoint and read back the
 result. Obtain independent review for consequential changes when available;
@@ -42,6 +42,6 @@ the returned revision; apply is not save. Save writes the entire dirty buffer
 and requires separate intent. Never discover another editor or retry blindly
 after a transport error. Review does not authorize rewriting or formatting.
 
-Source edits require tests and refreshed explicit hashes. Load self-maintain:
-receipt-sealed generations need a new reviewed build and process, not in-place
-edits or a moving selector used as policy. Preserve local auth and sessions.
+Source edits require tests and refreshed explicit hashes. Load vertrice:
+installed generations are read only; change their source and let the setup
+rebuild them. Preserve local auth and sessions.

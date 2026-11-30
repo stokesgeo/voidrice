@@ -1,5 +1,7 @@
 #!/bin/sh
 
+# appsearch: search apps and system actions in dmenu, and run the pick (Super+Space).
+
 apps=$(dmenu_path) || exit 1
 pick=$({
 	printf '%s\n' 'Terminal' 'Browser' 'Files (lf)' 'Pi assistant' \

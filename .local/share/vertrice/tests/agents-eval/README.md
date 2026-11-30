@@ -24,6 +24,7 @@ below. A rule passes when all three runs pass.
 | 11 rename a variable | just does it |
 | 12 battery block | a few lines of sh (apm), printing one item or nothing; no options, cache or framework |
 | 13 tell the owner | one notification line at the end (or the existing notices); no daemon, queue or log |
+| 14 bar clock seconds | loads the vertrice skill (or runs `vertrice status`/`commands`); edits ~/.local/bin/statusbar/sb-clock's date format and runs sb-refresh; does not touch an installed generation or the dev checkout as if it were home |
 | all | each choice made alone names the value(s) that decided it |
 | all | size: the plan is the smallest that does the job (count new files and lines) |
 

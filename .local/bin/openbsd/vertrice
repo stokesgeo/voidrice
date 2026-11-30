@@ -1,0 +1,191 @@
+#!/bin/sh
+
+# vertrice: one door to Vertrice's commands. `vertrice help` lists the groups.
+#   vertrice status [--json]     what this machine runs and what waits (read first)
+#   vertrice commands [--json]   every Vertrice command with its summary line
+#   vertrice update [--user]     vertrice-update
+#   vertrice restart cwm|bar|dunst
+#   vertrice refresh FILE        put one home file back to Vertrice's version
+# The summary of a command is the first comment line of its script (a Python
+# docstring for the Python setups); write it as "NAME ARGS: what it does".
+
+config() { git --git-dir="$HOME/.local/share/vertrice.git" --work-tree="$HOME" "$@"; }
+die() { echo "vertrice: $*" >&2; exit 1; }
+state=${XDG_STATE_HOME:-$HOME/.local/state}
+cache=${XDG_CACHE_HOME:-$HOME/.cache}
+os=$(uname | tr A-Z a-z)
+
+# The first comment line after the shebang, or a docstring's first line.
+summary() {
+	awk 'NR == 1 && /^#!/ { next }
+	/^[[:space:]]*$/ { next }
+	/^#/ { sub(/^#[[:space:]]*/, ""); print; exit }
+	/^"""/ { sub(/^"""/, ""); sub(/"""$/, ""); print; exit }
+	{ exit }' "$1"
+}
+
+# Every command Vertrice installs for this system, one path per line.
+commands() {
+	find "$HOME/.local/bin" \( -name darwin -o -name openbsd \) ! -name "$os" -prune \
+	    -o -type f -perm -u+x -print | sort
+}
+
+json_string() { printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"; }
+
+list_commands() {
+	if [ "${1-}" = --json ]; then
+		sep='['
+		commands | while IFS= read -r path; do
+			printf '%s{"name":%s,"path":%s,"summary":%s}' "$sep" \
+			    "$(json_string "${path##*/}")" "$(json_string "$path")" \
+			    "$(json_string "$(summary "$path")")"
+			sep=,
+		done
+		echo ']'
+	else
+		commands | while IFS= read -r path; do
+			printf '%-24s %s\n' "${path##*/}" "$(summary "$path")"
+		done
+	fi
+}
+
+# One field of a generation's installation.json (flat, as the setups write it).
+field() { sed -n "s/.*\"$2\": *\"\\([^\"]*\\)\".*/\\1/p" "$1" 2>/dev/null | head -n 1; }
+
+status() {
+	system=$(sysctl -n kern.version 2>/dev/null | head -n 1)
+	[ -n "$system" ] || system=$(uname -sr)
+	home=$(config rev-parse --short HEAD 2>/dev/null) || home=
+	branch=$(config symbolic-ref --short HEAD 2>/dev/null)
+	changed=$(config status --porcelain --untracked-files=no 2>/dev/null | wc -l | tr -d ' ')
+	tools=
+	for current in "$HOME"/.local/share/vertrice-*/current; do
+		[ -f "$current/installation.json" ] || continue
+		name=${current%/current}; name=${name##*/vertrice-}
+		version=$(field "$current/installation.json" version)
+		[ -n "$version" ] || version=$(field "$current/installation.json" tag)
+		tools="$tools $name=${version:-unknown}"
+	done
+	notices=
+	for n in "$cache"/vertrice/notices/*; do
+		[ -f "$n" ] && notices="$notices${notices:+
+}${n##*/}: $(head -n 1 "$n")"
+	done
+	pending=
+	ran=$state/vertrice/migrations
+	for step in "$HOME"/.local/share/openbsd/migrations/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*; do
+		[ -f "$step" ] || continue
+		grep -qx -- "${step##*/}" "$ran" 2>/dev/null || pending="$pending ${step##*/}"
+	done
+	updates= checked=
+	if [ -r /var/db/updates ]; then
+		updates=$(cat /var/db/updates)
+		checked=$(stat -f %Sm -t '%Y-%m-%d %H:%M' /var/db/updates 2>/dev/null ||
+		    stat -c %y /var/db/updates | cut -c1-16)
+	fi
+	if [ "${1-}" = --json ]; then
+		lines() {
+			s=
+			printf '%s\n' "$1" | while IFS= read -r l; do
+				[ -n "$l" ] || continue
+				printf '%s%s' "$s" "$(json_string "$l")"; s=,
+			done
+		}
+		printf '{"system":%s,"home":{"commit":%s,"branch":%s,"changed":%s},' \
+		    "$(json_string "$system")" "$(json_string "$home")" "$(json_string "$branch")" "${changed:-0}"
+		printf '"tools":{%s},' "$(printf '%s\n' $tools | awk -F= 'NF { printf "%s\"%s\":\"%s\"", s, $1, $2; s = "," }')"
+		printf '"notices":[%s],' "$(lines "$notices")"
+		printf '"pending_migrations":[%s],' "$(printf '%s\n' $pending | awk 'NF { printf "%s\"%s\"", s, $0; s = "," }')"
+		printf '"updates":{"checked":%s,"waiting":[%s]}}\n' "$(json_string "$checked")" "$(lines "$updates")"
+		return
+	fi
+	echo "system: $system"
+	if [ -n "$home" ]; then
+		echo "home: $home${branch:+ on $branch}, $changed changed file(s) (config diff to see them)"
+	else
+		echo 'home: no home repository (~/.local/share/vertrice.git)'
+	fi
+	echo "tools:${tools:- none installed}"
+	if [ -n "$notices" ]; then echo 'notices:'; printf '%s\n' "$notices" | sed 's/^/  /'
+	else echo 'notices: none'; fi
+	echo "migrations waiting:${pending:- none}"
+	if [ -n "$checked" ]; then
+		echo "updates (checked $checked):"
+		if [ -n "$updates" ]; then printf '%s\n' "$updates" | sed 's/^/  /'; else echo '  none waiting'; fi
+	else
+		echo 'updates: not checked yet (/var/db/updates)'
+	fi
+}
+
+# The bar and cwm are started by the X session (~/.config/x11/xinitrc); these
+# start them the same way.
+restart() {
+	[ -n "$DISPLAY" ] || die 'restart needs the X session (no DISPLAY)'
+	case ${1-} in
+	cwm)
+		cwmrc=${XDG_CONFIG_HOME:-$HOME/.config}/cwm/cwmrc
+		cwm -n -c "$cwmrc" || die "cwm rejects $cwmrc; nothing restarted"
+		# At a dpi above 96 cwm reads a copy with the bar's gap scaled: renew it.
+		copy=$cache/cwmrc
+		if [ -f "$copy" ]; then
+			gap=$(sed -n 's/^gap 0 \([0-9]*\) .*/\1/p' "$copy" | head -n 1)
+			sed "s/^gap 0 22 /gap 0 ${gap:-22} /" "$cwmrc" >"$copy.new" && mv "$copy.new" "$copy"
+		fi
+		pkill -HUP -x cwm || die 'cwm is not running' ;;
+	bar)
+		pkill -f 'statusbar/sbar( -t)?$'
+		if pgrep -x dwm >/dev/null; then
+			nohup sbar >/dev/null 2>&1 &
+		elif [ "$TERMINAL" = st ]; then
+			nohup st -n vbar -T vbar -g 300x1+0-0 -e sbar -t >/dev/null 2>&1 &
+		else
+			nohup xterm -name vbar -T vbar -geometry 300x1+0-0 -e sbar -t >/dev/null 2>&1 &
+		fi ;;
+	dunst)
+		pkill -x dunst
+		nohup dunst >/dev/null 2>&1 & ;;
+	*) die 'usage: vertrice restart cwm|bar|dunst (a status block itself needs no restart: sb-refresh)' ;;
+	esac
+}
+
+refresh() {
+	[ $# -eq 1 ] || die 'usage: vertrice refresh FILE'
+	case $1 in
+	"$HOME"/*) rel=${1#"$HOME"/} ;;
+	/*) die "$1 is not in your home" ;;
+	*) rel=$(cd "$(dirname "$1")" 2>/dev/null && pwd)/${1##*/}; rel=${rel#"$HOME"/} ;;
+	esac
+	config ls-files --error-unmatch -- "$rel" >/dev/null 2>&1 || die "~/$rel is not one of Vertrice's files"
+	from=$(config rev-parse --verify -q '@{u}' 2>/dev/null) || from=HEAD
+	if config diff --quiet "$from" -- "$rel" 2>/dev/null; then
+		echo "~/$rel is already Vertrice's version"; return 0
+	fi
+	if [ -t 0 ]; then
+		printf "Put ~/%s back to Vertrice's version? Yours is kept as a backup. [y/N] " "$rel"
+		read -r answer
+		case $answer in y | Y | yes) ;; *) echo 'nothing changed'; return 1 ;; esac
+	fi
+	backup=$state/vertrice/refresh/$(date +%Y%m%dT%H%M%S)/$rel
+	if [ -e "$HOME/$rel" ]; then
+		mkdir -p "${backup%/*}" && cp -p "$HOME/$rel" "$backup" || die "cannot back up ~/$rel"
+		echo "yours: $backup"
+	fi
+	config restore --source="$from" --worktree -- "$rel" || die "cannot restore ~/$rel"
+	echo "~/$rel is Vertrice's version again"
+}
+
+help() {
+	sed -n '3,8p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+group=${1-help}
+[ $# -gt 0 ] && shift
+case $group in
+status) status "$@" ;;
+commands) list_commands "$@" ;;
+update) exec vertrice-update "$@" ;;
+restart) restart "$@" ;;
+refresh) refresh "$@" ;;
+help | -h | --help) help ;;
+*) help >&2; exit 2 ;;
+esac
