@@ -4,6 +4,12 @@ The owner's values, listed so they can be built into tools. This is the
 starting line, not the end: each value should be carried out by the most
 deterministic means we can build, and by prose only as a last resort.
 
+This file is written for the owner, in words that make sense to them. It is
+the frame that agent work is judged against: a holdout that keeps the owner
+and agents aligned. Everything agents read (AGENTS.md, skills, hooks, harness
+config) is agent-maintained and tuned for behaviour, not for the owner to
+read; it may take any form that works, and is tested against this file.
+
 Means, strongest first:
 
 - **tool**: enforced by code: a setup check, harness hook, test, lint or

@@ -21,7 +21,7 @@ Vertrice has a boundary that matters more than language. The core is what the
 owner runs, reads or lives in: commands, desktop, config, status blocks. It is
 held to the full standard and written in sh, ksh, C or Rust. The agent zone is
 what agents maintain for the owner: port setup and packaging, checks, tests,
-one-off work. Python is fine there, and the bar is that it works, is tested
+harness config (Pi, Crush and the others, AGENTS.md, skills), one-off work. Python is fine there, and the bar is that it works, is tested
 and stays out of the core's way. Do not let agent-zone code leak into the core. Where the
 host fixes the language (Pi extensions are TypeScript), use it. Otherwise
 JavaScript is not an option: if a problem seems to need it, stop and ask what
