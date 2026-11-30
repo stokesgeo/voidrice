@@ -271,7 +271,8 @@ for it is a sign of a bad earlier decision.
 
 Means: skill coding-workflow; tool: ratchet_javascript (no new JavaScript
 outside host-fixed places). Next: a file listing which paths are core; the
-owner confirmed the line as written above.
+owner confirmed the line as written above, provisionally: it wants a review
+pass for more clarity.
 
 ### No walls between the owner's tools
 
@@ -332,7 +333,8 @@ Agent: when intent is unclear, an easy-to-undo choice goes ahead with the best
 guess, said aloud; a hard-to-undo one is asked, while other work continues.
 Easy to undo means anything git can revert, even once pushed; effects outside
 git (accounts, messages sent, money, deleted data) are hard to undo (owner's
-answer).
+answer). Provisional: good enough for now, wants a
+review pass for more clarity.
 Each records how it was reached. Viceroy, planned: an owner-shaped agent that
 decides provisionally from these values, identity packages and past owner
 decisions weighted by the care put into them, and leaves a brief for review.
