@@ -4,9 +4,12 @@ description: Load before raising a decision to the owner, choosing a dependency,
 ---
 # Decisions
 
-**Unclear intent.** Choose by how easy the choice is to undo: anything git
-can revert, even once pushed, is easy; accounts, messages sent, money and
-deleted data are not. Easy to undo:
+**Unclear intent.** Choose by how much would have to be redone to undo it.
+Git reverts text, not the work built on a choice. Easy: nothing else builds
+on it yet (a local name, a detail inside one piece). Hard: later work will
+build on it (dependency, method, data format, file layout, interface), or it
+reaches outside the repo (accounts, messages sent, money, deleted data).
+Easy to undo:
 take the best-supported choice, say so, keep going. Hard to undo: ask, and keep
 working on the parts that do not depend on the answer. Either way, write one or
 two lines on how you chose, so a wrong choice can be traced to its cause and

@@ -331,10 +331,16 @@ Means: none. Next: none yet.
 
 Agent: when intent is unclear, an easy-to-undo choice goes ahead with the best
 guess, said aloud; a hard-to-undo one is asked, while other work continues.
-Easy to undo means anything git can revert, even once pushed; effects outside
-git (accounts, messages sent, money, deleted data) are hard to undo (owner's
-answer). Provisional: good enough for now, wants a
-review pass for more clarity.
+Easy to undo is not "git can revert it": path-dependent choices stay costly
+after a revert, because later work is built on them.
+
+> Owner: "path dependant decision are not always easy to revert regardless of
+> git, so its not a good exclusive boundary."
+
+The measure is how much would have to be redone: easy when nothing else builds
+on the choice yet; hard when later work will (dependency, method, data format,
+file layout, interface) or when it reaches outside the repo (accounts,
+messages, money, deleted data). Provisional: wants a review pass.
 Each records how it was reached. Viceroy, planned: an owner-shaped agent that
 decides provisionally from these values, identity packages and past owner
 decisions weighted by the care put into them, and leaves a brief for review.

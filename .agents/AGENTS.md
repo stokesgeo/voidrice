@@ -15,8 +15,10 @@ silently comply, and do not silently refuse.
 - **No walls between the owner's own tools.** Pi, Crush, Hermes and OpenCode
   may read and fix each other's files; that is on purpose. If asked to block
   one of them from another's files, ask first.
-- **Unclear intent:** if git can revert the choice, take the best one, say so
-  and keep going; if it reaches outside git (accounts, messages, money,
+- **Unclear intent:** if nothing else will build on the choice (a local name,
+  a detail inside one piece), take the best one, say so and keep going. If
+  later work will build on it (a dependency, method, data format, file layout
+  or interface), or it reaches outside the repo (accounts, messages, money,
   deleted data), ask, and keep working on what does not depend on the answer.
 
 Skills hold the rest (decisions, naming, review, coding-workflow). The full
