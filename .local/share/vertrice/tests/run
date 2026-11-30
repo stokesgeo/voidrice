@@ -393,4 +393,20 @@ done
 echo "== $n cases: $pass passed, $failed failed, $xfailed expected failures, $xpassed unexpected passes, $skipped skipped"
 [ -n "$keep" ] && echo "== scratch kept in $RUN"
 [ -z "$interrupted" ] || exit "$interrupted"
-[ "$failed" -eq 0 ] && [ "$xpassed" -eq 0 ]
+[ "$failed" -eq 0 ] && [ "$xpassed" -eq 0 ] || exit 1
+
+# A full run with nothing failed passes the commit it ran on, if the tree
+# had no changes: print it, and record it for the pre-push hook. A run in a
+# clone (the OpenBSD VM) records there; tests/pass-from copies its log's
+# line into this checkout.
+if [ $# -eq 0 ] && [ -z "$fixtures" ] && command -v git >/dev/null 2>&1 &&
+    sha=$(git -C "$REPO" rev-parse -q --verify HEAD 2>/dev/null); then
+	if [ -n "$(git -C "$REPO" status --porcelain 2>/dev/null)" ]; then
+		echo '== the tree has changes: no suite pass recorded'
+	else
+		git_dir=$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir) &&
+			printf '%s\n' "$sha" >"$git_dir/vertrice-suite-pass"
+		echo "suite-pass $sha"
+	fi
+fi
+exit 0

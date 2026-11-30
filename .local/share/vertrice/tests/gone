@@ -1,0 +1,23 @@
+# Retired paths and names that must not come back (ratchets.py gone). One
+# per line, matched as plain text in every file and path of the repository.
+# A line of code that moves an old layout once may name one if it ends with
+# a `# migration` or `// migration` comment. Add a line when you retire one.
+cdxb
+.pi/agent
+.config/crush/skills
+crush-terminal
+npm-admission
+doas-agent.conf
+openbsd/pi/portable
+openbsd/pi/acquire
+workflow-cost
+openbsd/codex
+hermes/SUPPORT.md
+check-context.mjs
+instruction-inputs.mjs
+vertrice-pi/profile
+native_wheels
+crush/acquire.py
+source-manifest.json
+browser-mcp
+PI_CA_

@@ -74,6 +74,8 @@ Means: always; skill review. Next: a review agent.
 
 Agent: do what the owner meant, nothing else: no widened scope, no nearby
 problem solved instead, no old paths, fallbacks or aliases kept "for safety".
+A one-time move is fine (move the data to the new place once, then remove the
+old path); a lasting fallback, alias or dual read is not (owner's answer).
 
 Means: always (tested); skill review. Next: Viceroy (see Deciding).
 
@@ -88,8 +90,8 @@ Means: always (tested); skill review. Next: Viceroy (see Deciding).
 Agent: mechanically right: idiomatic, sound in theory, handles errors,
 readable, close to the machine, tested at the real entry point.
 
-Means: tool: test suite, `ksh -n`; skill coding-workflow, review. Next: push
-gate (suite must pass before a push).
+Means: tool: test suite, `ksh -n`, pre-push hook (the full suite passed on
+the commit being pushed); skill coding-workflow, review.
 
 ### Simplicity
 
@@ -104,8 +106,27 @@ that adds is not wanted. Measure it on every layer: lines, logic (branches,
 states, special cases), concepts a reader must hold, style, and the idea.
 An optimisation that moves away from the machine must earn it by measurement.
 
+Things the owner asked for are fine to add, in their simplest form; the rule
+is against adding beyond the request.
+
+> Owner: "I think our frame around simplicity needs to get more refinement, I
+> don't think either of us have it right yet. A good example is that I like
+> both Obsd and Mac OS more than linux. (well, except now for Omarchy, and
+> probably something like LCOS, or something) Mac is simple in a different way
+> to obsd's simple. I like obsd's simple better, but its a hard kind of simple.
+> Mac simple is an easy kind of simple (until it really isn't christ is making
+> macOS into a server not going well.) ... simple is a rather complex idea for
+> me, ironically, and one we really want to tune and dial."
+
+Agent (open, to refine): there are at least two kinds. Hard simple (OpenBSD):
+few parts, each visible and understandable, asking understanding of the user
+in return. Easy simple (macOS): little effort to use, with the complexity
+hidden, until it leaks. The owner prefers hard simple, but neither is the
+whole answer. A possible frame to test: Rich Hickey's "simple" (not tangled
+together) against "easy" (near at hand). Not settled.
+
 Means: always (tested); skill review; tool: Pi shows lines added and removed.
-Next: measures beyond lines.
+Next: refine this frame with the owner; measures beyond lines.
 
 ## Ownership
 
@@ -202,8 +223,8 @@ Agent, per value:
 | Rigour | know why it works, and check it | skill review | |
 | Composability | small Unix tools that combine through text and files | skill coding-workflow | |
 | Sane security | real protection where it matters (keys, private data, the irreversible), no ceremony | tool: Crush box, signatures; hook: privacy prompts | |
-| Testing | test the real entry point, on the real host | tool: suite on the VM | push gate |
-| No stupid, cruft or overengineering | remove what is not needed; no machinery around small changes | always (tested); skill review | stale-path test |
+| Testing | test the real entry point, on the real host | tool: suite on the VM, pre-push hook | |
+| No stupid, cruft or overengineering | remove what is not needed; no machinery around small changes | always (tested); skill review; tool: ratchet_gone (retired paths and names stay gone) | |
 | What is actually correct | real best practice, lessons from elite practitioners | skill decisions, review | |
 | A real model, not cargo cult | understand the work and domain; no copied forms | skill review | |
 | Evidence, and past it | evidence first, then judgement; say which is which | skill review | |
@@ -225,8 +246,8 @@ Agent: plain functions and data, no object-oriented design anywhere. Allowed:
 subclassing that an API forces (unittest, http.server, exceptions, stand-ins
 for a host's classes in tests).
 
-Means: skill coding-workflow. Next: no-OOP ratchet (existing classes listed,
-the list may only shrink).
+Means: skill coding-workflow; tool: ratchet_classes (no new classes; the
+existing ones are listed and the list may only shrink).
 
 ### Languages and the core
 
@@ -248,8 +269,9 @@ Rust; the agent zone may use Python. Go when the owner wants to learn it or
 the project is Go. JavaScript only where a host fixes it; otherwise reaching
 for it is a sign of a bad earlier decision.
 
-Means: skill coding-workflow. Next: JavaScript ratchet; a file listing which
-paths are core.
+Means: skill coding-workflow; tool: ratchet_javascript (no new JavaScript
+outside host-fixed places). Next: a file listing which paths are core; the
+owner confirmed the line as written above.
 
 ### No walls between the owner's tools
 
@@ -308,6 +330,9 @@ Means: none. Next: none yet.
 
 Agent: when intent is unclear, an easy-to-undo choice goes ahead with the best
 guess, said aloud; a hard-to-undo one is asked, while other work continues.
+Easy to undo means anything git can revert, even once pushed; effects outside
+git (accounts, messages sent, money, deleted data) are hard to undo (owner's
+answer).
 Each records how it was reached. Viceroy, planned: an owner-shaped agent that
 decides provisionally from these values, identity packages and past owner
 decisions weighted by the care put into them, and leaves a brief for review.

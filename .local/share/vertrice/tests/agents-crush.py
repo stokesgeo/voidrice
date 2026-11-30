@@ -53,7 +53,7 @@ def probe(binary, root, server, present):
            'CRUSH_GLOBAL_CONFIG': str(home / '.config/crush'),
            'CRUSH_GLOBAL_DATA': str(home / '.local/share/crush'),
            'CRUSH_CACHE_DIR': str(home / '.cache/crush'),
-           'CRUSH_SKILLS_DIR': str(home / '.config/crush/skills'),
+           'CRUSH_SKILLS_DIR': str(home / '.agents/skills'),
            'CRUSH_DISABLE_METRICS': 'true', 'CRUSH_DISABLE_PROVIDER_AUTO_UPDATE': 'true'}
     for key in ('HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy'):
         env[key] = proxy

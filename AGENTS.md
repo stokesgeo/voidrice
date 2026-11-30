@@ -25,6 +25,23 @@ python3 .local/share/vertrice/tests/candidate-selection.py
 python3 .local/share/vertrice/tests/crush-portable.py /absolute/path/to/crush
 ```
 
+Push only a commit the full suite passed on. A full `tests/run` (no names)
+with nothing failed on a clean tree prints `suite-pass SHA` and records it;
+for a run in a clone (the OpenBSD VM), save its output and run
+`.local/share/vertrice/tests/pass-from LOG` here. The hook refuses anything
+else; enable it once per checkout:
+
+```sh
+ln -s ../../.local/share/vertrice/tests/pre-push .git/hooks/pre-push
+```
+
+The `ratchet` cases carry out rules from `.agents/VALUES.md`: no new classes,
+no JavaScript outside Pi, no retired names (`tests/gone`). Their baselines
+(`tests/ratchet-classes`, `tests/ratchet-javascript`) list older breaks and
+may only shrink: strike a line when its break is fixed, never add one. When
+you retire a path or name, add it to `tests/gone`; code that moves an old
+layout once ends the line with `# migration`.
+
 Runner arguments match case-name prefixes, not filenames. `-k` retains scratch
 output. The mocked suite enters native ksh and uses per-case HOME and command
 fixtures. Do not confuse it with `--live` or the installed-system `tests/check`.

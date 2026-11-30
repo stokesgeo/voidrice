@@ -13,7 +13,7 @@ const root = process.argv[2];
 assert(root, "source root required");
 const policyPath = root + "/.config/pi/extensions/subagent/child-policy.ts";
 const extensionDir = path.dirname(policyPath);
-const fixtureProcess = { env: { PI_CODING_AGENT_DIR: "/fixture/profile", PI_CA_AGENT: "/fixture/profile" } };
+const fixtureProcess = { env: { PI_CODING_AGENT_DIR: "/fixture/profile" } };
 const js = stripTypeScriptTypes(readFileSync(policyPath, "utf8")).replace(/^import .*;\n/gm, "").replaceAll("export function", "function");
 const { childArgs, superviseCancellation } = compileFunction(js + "\nreturn { childArgs, superviseCancellation };", ["setTimeout", "clearTimeout", "path", "__dirname", "process"])(setTimeout, clearTimeout, path, extensionDir, fixtureProcess);
 let checks = 0;

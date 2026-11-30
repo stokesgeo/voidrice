@@ -26,63 +26,68 @@ def require(value, detail):
         raise AssertionError(detail)
 
 
-class Terminal:
-    def __init__(self, command, env):
-        self.master, slave = pty.openpty()
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 44, 150, 0, 0))
-        self.pid = os.fork()
-        if self.pid == 0:
-            os.setsid()
-            fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
-            for fd in (0, 1, 2):
-                os.dup2(slave, fd)
-            os.close(self.master)
-            if slave > 2:
-                os.close(slave)
-            os.execve(command[0], command, env)
-        os.close(slave)
-        self.raw = bytearray()
+def term_open(command, env):
+    """A PTY running command: a dict of its master fd, pid and output so far."""
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 44, 150, 0, 0))
+    pid = os.fork()
+    if pid == 0:
+        os.setsid()
+        fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
+        for fd in (0, 1, 2):
+            os.dup2(slave, fd)
+        os.close(master)
+        if slave > 2:
+            os.close(slave)
+        os.execve(command[0], command, env)
+    os.close(slave)
+    return {'master': master, 'pid': pid, 'raw': bytearray()}
 
-    def pump(self, seconds):
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            if not select.select([self.master], [], [], .05)[0]:
-                continue
-            try:
-                data = os.read(self.master, 65536)
-            except OSError as error:
-                if error.errno == errno.EIO:
-                    return
-                raise
-            if not data:
-                return
-            self.raw.extend(data)
-            require(len(self.raw) < 8000000, 'PTY output exceeded bound')
-            if b'\x1b[6n' in data:
-                self.send(b'\x1b[1;1R')
-            if b'\x1b]11;?' in data:
-                self.send(b'\x1b]11;rgb:0000/0000/0000\x1b\\')
 
-    def send(self, data):
-        os.write(self.master, data)
-
-    def text(self):
-        return re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', self.raw.decode(errors='replace'))
-
-    def statuses(self):
-        return re.findall(rb'\x1b\]7501;state=([^\x07\x1b]*)(?:\x07|\x1b\\)', self.raw)
-
-    def close(self):
+def term_pump(t, seconds):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if not select.select([t['master']], [], [], .05)[0]:
+            continue
         try:
-            os.killpg(self.pid, signal.SIGTERM)
-            self.pump(.3)
-        finally:
-            try:
-                os.killpg(self.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            os.waitpid(self.pid, 0)
-            os.close(self.master)
+            data = os.read(t['master'], 65536)
+        except OSError as error:
+            if error.errno == errno.EIO:
+                return
+            raise
+        if not data:
+            return
+        t['raw'].extend(data)
+        require(len(t['raw']) < 8000000, 'PTY output exceeded bound')
+        if b'\x1b[6n' in data:
+            term_send(t, b'\x1b[1;1R')
+        if b'\x1b]11;?' in data:
+            term_send(t, b'\x1b]11;rgb:0000/0000/0000\x1b\\')
+
+
+def term_send(t, data):
+    os.write(t['master'], data)
+
+
+def term_text(t):
+    return re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', t['raw'].decode(errors='replace'))
+
+
+def term_statuses(t):
+    return re.findall(rb'\x1b\]7501;state=([^\x07\x1b]*)(?:\x07|\x1b\\)', t['raw'])
+
+
+def term_close(t):
+    try:
+        os.killpg(t['pid'], signal.SIGTERM)
+        term_pump(t, .3)
+    finally:
+        try:
+            os.killpg(t['pid'], signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        os.waitpid(t['pid'], 0)
+        os.close(t['master'])
 
 
 class Provider(http.server.BaseHTTPRequestHandler):
@@ -178,16 +183,16 @@ def main():
             env['NO_PROXY'] = env['no_proxy'] = '127.0.0.1,localhost'
             version = subprocess.run([binary, '--version'], env=env, capture_output=True, timeout=5, check=True).stdout.decode().strip()
             command = [binary, '--cwd', str(work), '--data-dir', str(root / 'project-data')]
-            terminal = Terminal(command, env)
+            terminal = term_open(command, env)
             try:
-                terminal.pump(5)
-                text = terminal.text()
+                term_pump(terminal, 5)
+                text = term_text(terminal)
                 require(any(word in text.lower() for word in ('choose a provider', 'select a provider', 'welcome', 'get started')),
                         'native onboarding not observed: ' + text[-5000:])
                 require(not server.records, 'unexpected native model request')
                 print('PASS native no-auth first-run onboarding', flush=True)
             finally:
-                terminal.close()
+                term_close(terminal)
             sample = root / 'outside/sample.txt'
             sample.parent.mkdir()
             sample.write_text('SYNTHETIC_BEFORE\n')
@@ -211,7 +216,7 @@ def main():
                    'options': {'disable_default_providers': True, 'disable_metrics': True,
                                'disable_provider_auto_update': True, 'auto_lsp': False}}
             (work / 'crush.json').write_text(json.dumps(cfg))
-            terminal = Terminal(command, env)
+            terminal = term_open(command, env)
             thread.start()
             denied = []
             awaiting_end = False
@@ -219,32 +224,32 @@ def main():
             denial_sent_at = 0
             denial_attempts = {}
             try:
-                terminal.pump(4)
-                if 'initialize this project' in terminal.text().lower():
-                    terminal.send(b'n')
-                    terminal.pump(1)
-                terminal.raw.clear()
-                terminal.send(b'Synthetic fixture only. Read coding-workflow and run the probes.\r')
+                term_pump(terminal, 4)
+                if 'initialize this project' in term_text(terminal).lower():
+                    term_send(terminal, b'n')
+                    term_pump(terminal, 1)
+                terminal['raw'].clear()
+                term_send(terminal, b'Synthetic fixture only. Read coding-workflow and run the probes.\r')
                 deadline = time.monotonic() + 50
                 while time.monotonic() < deadline:
-                    terminal.pump(.1)
+                    term_pump(terminal, .1)
                     step = server.steps
-                    statuses = terminal.statuses()
+                    statuses = term_statuses(terminal)
                     fresh = statuses[status_cursor:]
                     if awaiting_end:
                         if any(status.split(b':', 1)[0] in (b'done', b'idle', b'error') for status in fresh):
-                            terminal.send(b'Continue synthetic fixture with the next probe\r')
+                            term_send(terminal, b'Continue synthetic fixture with the next probe\r')
                             awaiting_end = False
                             status_cursor = len(statuses)
                         elif not fresh and time.monotonic() - denial_sent_at >= .6:
                             require(denial_attempts[denied[-1]] < 5, ('denial not acknowledged', denied[-1]))
-                            terminal.send(b'd')
+                            term_send(terminal, b'd')
                             denial_attempts[denied[-1]] += 1
                             denial_sent_at = time.monotonic()
                     elif step in (7, 8) and step not in denied and any(
                             status.startswith(b'blocked:kind=permission:') for status in fresh) and (
-                            'enter confirm' in terminal.text().rsplit('Permission Required', 1)[-1]):
-                        terminal.send(b'd')
+                            'enter confirm' in term_text(terminal).rsplit('Permission Required', 1)[-1]):
+                        term_send(terminal, b'd')
                         denied.append(step)
                         awaiting_end = True
                         denial_sent_at = time.monotonic()
@@ -252,9 +257,9 @@ def main():
                         status_cursor = len(statuses)
                     if server.steps >= 9:
                         break
-                terminal.pump(.5)
+                term_pump(terminal, .5)
                 primary = [r for r in server.records if r['model'] == 'fixture-main']
-                require(server.steps == 9, ('sequence incomplete', server.steps, denied, terminal.statuses(), terminal.text()[-5000:]))
+                require(server.steps == 9, ('sequence incomplete', server.steps, denied, term_statuses(terminal), term_text(terminal)[-5000:]))
                 require(denied == [7, 8], ('denials', denied))
                 names = {t['function']['name'] for t in primary[0]['tools']}
                 require({'view', 'ls', 'glob', 'grep', 'bash', 'edit'} <= names, ('tool discovery', names))
@@ -280,7 +285,7 @@ def main():
                 print('Intercepted and rejected non-provider proxy attempts:', server.blocked)
                 print('LIMIT current binary only; no provisioning, live authentication, real provider or OS network sandbox tested')
             finally:
-                terminal.close()
+                term_close(terminal)
     finally:
         if thread.is_alive():
             server.shutdown()

@@ -169,7 +169,7 @@ class Setup(unittest.TestCase):
             self.assertFalse((old / gone).exists(), gone)
 
     def test_dot_pi_moves_to_xdg(self):
-        old = self.home / '.pi/agent'
+        old = self.home / '.pi/agent'  # migration
         (old / 'sessions/b').mkdir(parents=True)
         (old / 'auth.json').write_text('{"a": 1}')
         (old / 'settings.json').write_text('{"theme": "x"}')

@@ -158,7 +158,7 @@ def main(argv):
     agent.mkdir(parents=True, exist_ok=True)
     # Earlier layouts kept sign-in, settings and sessions elsewhere: move them
     # once to Pi's places (~/.config/pi, ~/.local/share/pi/sessions).
-    old = home / '.pi/agent'
+    old = home / '.pi/agent'  # migration
     for src, dst in ((old / 'auth.json', agent / 'auth.json'), (old / 'settings.json', agent / 'settings.json'),
                      (old / 'sessions', sessions), (app / 'profile/auth.json', agent / 'auth.json'),
                      (app / 'profile/settings.json', agent / 'settings.json'),

@@ -1,0 +1,20 @@
+#!/bin/sh
+
+# pass-from LOG: record the suite pass in LOG, the output of a full tests/run
+# made elsewhere (in a clone on the OpenBSD VM), for this checkout's
+# pre-push hook. It takes the pass only if the log's last total says nothing
+# failed, the run printed `suite-pass SHA`, and SHA is a commit here.
+# The log is plain text and nothing signs it: this guards against forgetting
+# to run the suite, not against a forged log.
+
+[ $# -eq 1 ] && [ -r "$1" ] || { echo 'usage: pass-from LOG' >&2; exit 2; }
+total=$(grep '^== [0-9]* cases: ' "$1" | tail -n 1)
+case $total in
+*' 0 failed, '*' 0 unexpected passes, '*) ;;
+*) echo "pass-from: no passing total in $1" >&2; exit 1 ;;
+esac
+sha=$(sed -n 's/^suite-pass \([0-9a-f]\{40\}\)$/\1/p' "$1" | tail -n 1)
+[ -n "$sha" ] || { echo "pass-from: $1 records no suite pass (not a full run on a clean tree)" >&2; exit 1; }
+git cat-file -e "$sha^{commit}" 2>/dev/null || { echo "pass-from: $sha is not a commit here" >&2; exit 1; }
+printf '%s\n' "$sha" >"$(git rev-parse --path-format=absolute --git-common-dir)/vertrice-suite-pass"
+echo "pass-from: suite pass recorded for $sha"

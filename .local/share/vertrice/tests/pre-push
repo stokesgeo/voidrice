@@ -1,0 +1,16 @@
+#!/bin/sh
+
+# pre-push: refuse a push unless the full suite passed on the commit being
+# pushed (tests/run records it; tests/pass-from records a run made in a
+# clone). Enable it in this checkout:
+#	ln -s ../../.local/share/vertrice/tests/pre-push .git/hooks/pre-push
+
+pass=$(cat "$(git rev-parse --path-format=absolute --git-common-dir)/vertrice-suite-pass" 2>/dev/null)
+zero=0000000000000000000000000000000000000000
+while read -r _ local_sha _ _; do
+	case $local_sha in "$zero"|'') continue ;; esac # a delete pushes nothing
+	[ "$local_sha" = "$pass" ] && continue
+	echo "pre-push: the full suite has not passed on $local_sha; run tests/run (or tests/pass-from LOG)" >&2
+	exit 1
+done
+exit 0

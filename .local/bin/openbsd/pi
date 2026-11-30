@@ -12,7 +12,7 @@ pi=$HOME/.local/share/vertrice-pi/current/node_modules/.bin/pi
 PI_CODING_AGENT_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/pi
 PI_CODING_AGENT_SESSION_DIR=${XDG_DATA_HOME:-$HOME/.local/share}/pi/sessions
 # Board's and Messenger's state, beside the sessions (both default to ~/.pi).
-# Messenger still writes a migration marker to ~/.pi/agent/messenger and reads
+# Messenger still writes a migration marker under ~/.pi and reads
 # its own settings there: it ignores PI_CODING_AGENT_DIR.
 AGENT_BOARD_ROOT=${XDG_DATA_HOME:-$HOME/.local/share}/pi/agent-board
 PI_MESSENGER_DIR=${XDG_DATA_HOME:-$HOME/.local/share}/pi/messenger
