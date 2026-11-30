@@ -11,6 +11,10 @@ provider), then point ~/.local/share/vertrice-pi/current at it, keeping the
 one before. Vertrice's extensions, skills, themes and AGENTS.md are in
 ~/.config/pi, where Pi looks for them; the first install also writes
 ~/.config/pi/settings.json from ~/.local/share/openbsd/pi/settings.json.
+The Pi packages in ~/.local/share/openbsd/pi/packages (Board, Messenger)
+go into the same generation; their native modules (node-pty) are then built
+here, the only install step that runs package code. Board loads from
+settings.json's packages, Messenger only in pi-campaign.
 If a step fails, current stays as it was and ~/.cache/vertrice/notices/pi
 says why. vertrice-update runs this on every update; `pi update` too."""
 import datetime
@@ -24,7 +28,6 @@ import tempfile
 import urllib.request
 
 PACKAGE = '@earendil-works/pi-coding-agent'
-REGISTRY = 'https://registry.npmjs.org/' + PACKAGE.replace('/', '%2f')
 MIN_AGE = datetime.timedelta(days=7)
 
 home = Path(os.environ['HOME'])
@@ -35,9 +38,32 @@ sessions = Path(os.environ.get('XDG_DATA_HOME', home / '.local/share')) / 'pi/se
 notice = home / '.cache/vertrice/notices/pi'
 
 
-def published():
-    with urllib.request.urlopen(REGISTRY, timeout=30) as response:
+def published(package=PACKAGE):
+    url = 'https://registry.npmjs.org/' + package.replace('/', '%2f')
+    with urllib.request.urlopen(url, timeout=30) as response:
         return json.load(response)['time']
+
+
+def packages():
+    """(name, version or None, how it loads, native modules) from the packages file."""
+    listed = []
+    for line in (assets / 'packages').read_text().splitlines():
+        fields = line.split('#')[0].split()
+        if fields:
+            name, version = fields[0], None
+            if '@' in name[1:]:  # name@version, or @scope/name@version
+                name, version = name.rsplit('@', 1)
+            listed.append((name, version, fields[1], fields[2:]))
+    return listed
+
+
+def package_versions(now):
+    """name -> version for each listed package: its pin, else its newest release
+    a week old, else the one installed (a package with none is left out)."""
+    have = installed().get('packages', {})
+    chosen = {name: version or newest_release(now, published(name)) or have.get(name)
+              for name, version, _, _ in packages()}
+    return {name: version for name, version in chosen.items() if version}
 
 
 def newest_release(now, times):
@@ -62,28 +88,38 @@ def remove(tree):
     shutil.rmtree(tree, ignore_errors=True)
 
 
-def build(version, gen):
-    """Install Pi version into gen and check it. Raises on any failure."""
+def build(version, gen, extras):
+    """Install Pi version and the packages into gen and check them. Raises on any failure."""
     npm = ['npm', '--prefix', str(gen), '--no-fund', '--no-update-notifier']
-    run = lambda *a: subprocess.run(a, check=True, stdin=subprocess.DEVNULL)
+    run = lambda *a, **k: subprocess.run(a, check=True, stdin=subprocess.DEVNULL, **k)
     try:
         run(*npm, 'install', '--ignore-scripts', '--no-audit', '--omit=dev', '--save-exact',
-            f'{PACKAGE}@{version}')
+            f'{PACKAGE}@{version}', *(f'{name}@{v}' for name, v in extras.items()))
     except subprocess.CalledProcessError:
         raise RuntimeError(f'{version}: npm install fails')
     try:
         run(*npm, 'audit', 'signatures')
     except subprocess.CalledProcessError:
         raise RuntimeError(f'{version}: npm signatures do not verify')
+    # Only the listed native modules run their build, against the system Node.
+    native = sorted({module for _, _, _, modules in packages() for module in modules})
+    if native:
+        try:
+            run(*npm, 'rebuild', *native, env=dict(os.environ, npm_config_nodedir='/usr/local', MAKE='gmake'))
+        except subprocess.CalledProcessError:
+            raise RuntimeError(f'{version}: building {" ".join(native)} fails')
+    modules = gen / 'node_modules'
     try:
-        run(sys.executable, str(assets / 'check.py'), str(gen / 'node_modules/.bin/pi'))
+        run(sys.executable, str(assets / 'check.py'), str(modules / '.bin/pi'),
+            *(str(modules / name) for name, _, _, _ in packages()))
     except subprocess.CalledProcessError:
         raise RuntimeError(f'{version}: Pi fails its check')
 
 
-def select(version, gen):
+def select(version, gen, extras):
     before = os.readlink(app / 'current') if (app / 'current').is_symlink() else None
-    (gen / 'installation.json').write_text(json.dumps({'package': PACKAGE, 'version': version}) + '\n')
+    (gen / 'installation.json').write_text(json.dumps({'package': PACKAGE, 'version': version,
+                                                       'packages': extras}) + '\n')
     staged = app / ('current.' + gen.name)
     os.symlink('generations/' + gen.name, staged)
     os.rename(staged, app / 'current')
@@ -138,8 +174,20 @@ def main(argv):
     settings = agent / 'settings.json'
     if not settings.exists():
         shutil.copy(assets / 'settings.json', settings)
+    # Packages that load everywhere are declared once, the way `pi install`
+    # would; a packages list you have edited is left alone.
+    declared = json.loads(settings.read_text())
+    if 'packages' not in declared:
+        declared['packages'] = [str(app / 'current/node_modules' / name)
+                                for name, _, loads, _ in packages() if loads == 'settings']
+        settings.write_text(json.dumps(declared, indent=2, ensure_ascii=False) + '\n')
+    try:
+        extras = package_versions(datetime.datetime.now(datetime.timezone.utc))
+    except (OSError, ValueError, KeyError) as error:
+        extras = installed().get('packages', {})
+        print(f'vertrice-pi-setup: cannot read the registry for packages ({error}); keeping {extras}', file=sys.stderr)
     now = installed()
-    if now.get('version') == versions[0]:
+    if now.get('version') == versions[0] and now.get('packages', {}) == extras:
         print(f'vertrice-pi-setup: Pi {versions[0]} is up to date')
         notice.unlink(missing_ok=True)
         return 0
@@ -149,8 +197,8 @@ def main(argv):
         gen = Path(tempfile.mkdtemp(prefix=f'{version}-', dir=app / 'generations'))
         try:
             print(f'vertrice-pi-setup: installing Pi {version}')
-            build(version, gen)
-            select(version, gen)
+            build(version, gen, extras)
+            select(version, gen, extras)
             print(f'vertrice-pi-setup: Pi {version} installed')
             notice.unlink(missing_ok=True)
             return 0

@@ -1,0 +1,9 @@
+#!/bin/sh
+
+# pi-campaign: Pi with pi-messenger, for work shared between several Pi
+# agents: they join a project's room, reserve files, message each other, and
+# run Crew (plan, work in waves, review). Start one in each terminal on the
+# same project; pi_messenger({ action: "join" }) in each, or ask Pi to.
+# Ordinary pi sessions leave Messenger out.
+
+exec pi -e "$HOME/.local/share/vertrice-pi/current/node_modules/pi-messenger" "$@"

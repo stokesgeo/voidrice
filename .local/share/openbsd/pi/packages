@@ -1,0 +1,5 @@
+# Pi packages vertrice-pi-setup installs into each Pi generation, beside Pi.
+# A name takes its newest release at least a week old; name@version pins one.
+#	name		loads			native modules built here
+pi-agent-board		settings		node-pty
+pi-messenger		pi-campaign

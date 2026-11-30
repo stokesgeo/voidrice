@@ -39,6 +39,7 @@ ibm-plex
 obsdfreqd
 node
 fd
+ripgrep
 poppler-utils
 mediainfo
 ffmpegthumbnailer

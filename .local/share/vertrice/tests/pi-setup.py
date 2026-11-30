@@ -16,7 +16,7 @@ SETTINGS = Path(__file__).resolve().parents[4] / '.local/share/openbsd/pi/settin
 
 NPM = r'''#!/bin/sh
 echo "npm $*" >>"$STATE/log"
-while [ "$1" != install ] && [ "$1" != audit ]; do
+while [ "$1" != install ] && [ "$1" != audit ] && [ "$1" != rebuild ]; do
 	[ "$1" = --prefix ] && prefix=$2
 	shift
 done
@@ -25,9 +25,12 @@ install) [ ! -e "$STATE/fail-install" ] || exit 1
 	mkdir -p "$prefix/node_modules/.bin"; printf '#!/bin/sh\necho pi\n' >"$prefix/node_modules/.bin/pi"
 	chmod +x "$prefix/node_modules/.bin/pi" ;;
 audit) [ ! -e "$STATE/fail-signatures" ] ;;
+rebuild) echo "rebuild env: $npm_config_nodedir $MAKE" >>"$STATE/log"; [ ! -e "$STATE/fail-native" ] ;;
 esac
 '''
-CHECK = 'import os, sys\nsys.exit(1 if os.path.exists(os.environ["STATE"] + "/fail-check") else 0)\n'
+CHECK = ('import os, sys\nopen(os.environ["STATE"] + "/check", "w").write(" ".join(sys.argv[1:]))\n'
+         'sys.exit(1 if os.path.exists(os.environ["STATE"] + "/fail-check") else 0)\n')
+PACKAGES = 'pi-agent-board@0.2.5\tsettings\tnode-pty\npi-messenger@0.15.2\tpi-campaign\n'
 
 
 class Setup(unittest.TestCase):
@@ -44,6 +47,8 @@ class Setup(unittest.TestCase):
         (assets / 'known-good').write_text('1.0.0\n')
         (assets / 'check.py').write_text(CHECK)
         (assets / 'settings.json').write_text(SETTINGS.read_text())
+        (assets / 'packages').write_text(PACKAGES)
+        self.assets = assets
         self.app = self.home / '.local/share/vertrice-pi'
         self.agent = self.home / '.config/pi'
         self.notice = self.home / '.cache/vertrice/notices/pi'
@@ -77,7 +82,30 @@ class Setup(unittest.TestCase):
         self.agent.mkdir(parents=True)
         (self.agent / 'settings.json').write_text('{"theme": "mine"}')
         self.setup('--version', '1.0.0')
-        self.assertEqual((self.agent / 'settings.json').read_text(), '{"theme": "mine"}')
+        board = str(self.app / 'current/node_modules/pi-agent-board')
+        self.assertEqual(json.loads((self.agent / 'settings.json').read_text()),
+                         {'theme': 'mine', 'packages': [board]}, 'Board declared once, nothing else changed')
+        (self.agent / 'settings.json').write_text('{"packages": []}')
+        self.setup('--version', '1.1.0')
+        self.assertEqual((self.agent / 'settings.json').read_text(), '{"packages": []}', 'your packages list kept')
+
+    def test_packages_native_build_and_check(self):
+        self.assertEqual(self.setup('--version', '1.0.0').returncode, 0)
+        log = self.log.read_text()
+        self.assertIn('--ignore-scripts', log)
+        self.assertIn('pi-agent-board@0.2.5 pi-messenger@0.15.2', log)
+        self.assertIn('rebuild node-pty', log)
+        self.assertIn('rebuild env: /usr/local gmake', log)
+        modules = (self.app / 'current').resolve() / 'node_modules'
+        self.assertEqual((self.state / 'check').read_text(),
+                         f'{modules}/.bin/pi {modules}/pi-agent-board {modules}/pi-messenger')
+        self.assertEqual(json.loads((self.app / 'current/installation.json').read_text())['packages'],
+                         {'pi-agent-board': '0.2.5', 'pi-messenger': '0.15.2'})
+        (self.state / 'fail-native').touch()
+        (self.assets / 'packages').write_text(PACKAGES.replace('0.2.5', '0.2.6'))
+        self.assertEqual(self.setup('--version', '1.0.0').returncode, 1, 'a package update rebuilds')
+        self.assertIn('building node-pty fails', self.notice.read_text())
+        self.assertIn('staying on 1.0.0', self.notice.read_text())
 
     def test_new_release_keeps_previous_only(self):
         for v in ('1.0.0', '1.1.0', '1.2.0'):
@@ -103,15 +131,26 @@ class Setup(unittest.TestCase):
         os.environ.update(HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / '.config'), XDG_DATA_HOME=str(self.home / '.local/share'), PATH=self.env['PATH'], STATE=str(self.state))
         module = runpy.run_path(str(SETUP))
         g = module['main'].__globals__
-        g['published'] = lambda: {'9.0.0': '2000-01-01T00:00:00Z'}
+        g['published'] = lambda package=None: {'9.0.0': '2000-01-01T00:00:00Z'}
+        g['assets'] = self.assets
         real_build = g['build']
-        def build(version, gen):
+        def build(version, gen, extras):
             if version == '9.0.0':
                 raise RuntimeError('9.0.0: npm install fails')
-            real_build(version, gen)
+            real_build(version, gen, extras)
         g['build'] = build
         self.assertEqual(module['main']([]), 0)
         self.assertEqual(self.selected(), '1.0.0')
+
+    def test_package_without_week_old_release(self):
+        os.environ.update(HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / '.config'))
+        g = runpy.run_path(str(SETUP))['main'].__globals__
+        g['assets'] = self.assets
+        (self.assets / 'packages').write_text('pi-agent-board\tsettings\nnew-pkg\tpi-campaign\n')
+        g['published'] = lambda package=None: {'1.0.0': '2026-11-28T00:00:00Z'}
+        g['installed'] = lambda: {'packages': {'pi-agent-board': '0.2.5'}}
+        now = datetime.datetime(2026, 11, 29, tzinfo=datetime.timezone.utc)
+        self.assertEqual(g['package_versions'](now), {'pi-agent-board': '0.2.5'})
 
     def test_old_layout_moves_and_goes(self):
         old = self.app
@@ -124,7 +163,7 @@ class Setup(unittest.TestCase):
         os.symlink('generations/1.0.0-portable-x', old / 'current')
         self.assertEqual(self.setup('--version', '1.0.0').returncode, 0)
         self.assertEqual((self.agent / 'auth.json').read_text(), '{"sign": "in"}')
-        self.assertEqual((self.agent / 'settings.json').read_text(), '{"theme": "old"}')
+        self.assertEqual(json.loads((self.agent / 'settings.json').read_text())['theme'], 'old')
         self.assertEqual((self.home / '.local/share/pi/sessions/a/s.jsonl').read_text(), 'session')
         for gone in ('profile', 'build-inputs', 'preparations', 'generations/1.0.0-portable-x'):
             self.assertFalse((old / gone).exists(), gone)
@@ -137,7 +176,7 @@ class Setup(unittest.TestCase):
         (old / 'sessions/b/s.jsonl').write_text('s')
         self.assertEqual(self.setup('--version', '1.0.0').returncode, 0)
         self.assertEqual((self.agent / 'auth.json').read_text(), '{"a": 1}')
-        self.assertEqual((self.agent / 'settings.json').read_text(), '{"theme": "x"}')
+        self.assertEqual(json.loads((self.agent / 'settings.json').read_text())['theme'], 'x')
         self.assertEqual((self.home / '.local/share/pi/sessions/b/s.jsonl').read_text(), 's')
         self.assertFalse((self.home / '.pi').exists(), '~/.pi left behind')
 
