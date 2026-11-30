@@ -15,6 +15,8 @@ Ask three questions, and keep them apart:
    reduced to the simplest form we can find? Simplicity has layers: lines of
    code are a good start, but also count the logic (branches, states, special
    cases), the concepts a reader must hold, the style, and the idea behind it.
+   Simpler is often closer to the machine; optimisation can pull away from
+   that, so an optimisation must earn its distance with a measurement.
    If a change can be simpler on any layer, say how. If the work shows a different method or model is simpler, propose the
    jump; "already built this way" is not a reason to stay.
 
