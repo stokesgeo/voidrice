@@ -42,6 +42,8 @@
 !extensions/work.ts
 !extensions/footer.ts
 !extensions/privacy.ts
+!extensions/dependencies.ts
+!extensions/changes.ts
 !ipe-client.mjs
 !native-context.md
 !prompts/

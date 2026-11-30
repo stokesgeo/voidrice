@@ -5,6 +5,10 @@ option ui compact true
 if [[ -f "$HOME/.local/share/openbsd/crush/privacy-hook" ]]; then
   hook add PreToolUse --matcher '^(view|ls|glob|grep|edit|write|multiedit|bash)$' --command 'python3 "$HOME/.local/share/openbsd/crush/privacy-hook"' --name vertrice-privacy
 fi
+# npm-family installs are refused with a reason, so the model asks the owner.
+if [[ -f "$HOME/.local/share/openbsd/crush/dependency-hook" ]]; then
+  hook add PreToolUse --matcher '^bash$' --command 'python3 "$HOME/.local/share/openbsd/crush/dependency-hook"' --name vertrice-dependencies
+fi
 # Optional shared instructions, read after Crush's own context files.
 option global-context-path "$HOME/.config/crush/CRUSH.md"
 option global-context-path "$HOME/.config/AGENTS.md"

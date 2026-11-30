@@ -48,6 +48,7 @@ def probe(binary, root, provider, present, repetitions):
     hook = root / 'home/.local/share/openbsd/crush/privacy-hook'
     hook.parent.mkdir(parents=True)
     shutil.copyfile(SOURCE / '.local/share/openbsd/crush/privacy-hook', hook)
+    shutil.copyfile(SOURCE / '.local/share/openbsd/crush/dependency-hook', hook.parent / 'dependency-hook')
     fixture = root / 'bin/vertrice-agents'
     fixture.write_text('#!/bin/sh\nprintf "SYNTHETIC_HELP_ONLY\\n"\n')
     fixture.chmod(0o700)
@@ -111,6 +112,7 @@ def probe(binary, root, provider, present, repetitions):
     for number in (5, 6):
         require('outside the project' in tools.get('probe_' + str(number), ''), ('outside search not refused', number, tools))
     require('privacy-hook' in rc, 'privacy hook not configured')
+    require('dependency-hook' in rc, 'dependency hook not configured')
     require(rcpath.read_text() == rc and json.loads(config.read_text()) == cfg, 'configuration changed')
     require(not provider.unexpected, provider.unexpected)
     print('PASS adapter=' + str(present) + ' block repetitions=' + str(repetitions)

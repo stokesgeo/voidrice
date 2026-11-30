@@ -35,3 +35,8 @@ t_pi_privacy() {
 	command -v node >/dev/null 2>&1 || skip 'Node unavailable for privacy checks'
 	node "$REPO/.local/share/vertrice/tests/pi-privacy.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
 }
+
+t_pi_dependencies() {
+	command -v node >/dev/null 2>&1 || skip 'Node unavailable for dependency checks'
+	node "$REPO/.local/share/vertrice/tests/pi-dependencies.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+}

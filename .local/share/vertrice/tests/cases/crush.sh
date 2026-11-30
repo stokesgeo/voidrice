@@ -101,3 +101,8 @@ t_crush_privacy_hook() {
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
 	python3 "$REPO/.local/share/vertrice/tests/crush-privacy-hook.py" "$REPO" 2>&1 || fail 'privacy hook'
 }
+
+t_crush_dependency_hook() {
+	command -v python3 >/dev/null 2>&1 || skip 'no python3'
+	python3 "$REPO/.local/share/vertrice/tests/dependencies.py" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+}

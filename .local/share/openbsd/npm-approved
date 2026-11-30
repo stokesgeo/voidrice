@@ -1,0 +1,7 @@
+# npm packages Vertrice may install, each approved by the owner. npm is high
+# risk (install scripts, deep dependency trees), so a new one needs a line
+# here first; the suite fails while a setup installs one that is not listed.
+#	name				why
+@earendil-works/pi-coding-agent	Pi, the primary harness
+pi-agent-board			Board: parallel Pi sessions
+pi-messenger			Messenger and Crew for pi-campaign
