@@ -77,7 +77,17 @@ problem solved instead, no old paths, fallbacks or aliases kept "for safety".
 A one-time move is fine (move the data to the new place once, then remove the
 old path); a lasting fallback, alias or dual read is not (owner's answer).
 
-Means: always (tested); skill review. Next: Viceroy (see Deciding).
+> Owner: "Oneshot and break loudly are the right choices for vertrice."
+
+Agent: Vertrice has one owner and a known set of machines, so it can know when
+every machine has moved, unlike tools such as git that keep fallbacks forever.
+A move is a one-shot migration step: it runs once per machine, records that
+it ran, and is deleted once every machine has run it. After that, an old path
+found on a machine breaks loudly: the update stops and says where the files
+belong, with no code to move them.
+
+Means: always (tested); skill review; tool: ratchet_gone. Next: one-shot
+migration steps and loud breaks; Viceroy (see Deciding).
 
 ### Soundness
 
