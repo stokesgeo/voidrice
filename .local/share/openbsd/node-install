@@ -1,0 +1,47 @@
+#!/bin/sh
+
+# vertrice-node-install: put a Node that vertrice-opencode-setup built where
+# Node can run. Node's JIT needs a wxallowed filesystem (/usr/local), and a
+# runtime agents use should not be theirs to change, so it is root's. Run as
+# `doas /usr/local/sbin/vertrice-node-install ...`; doas lets wheel run it
+# without a password so nightly updates need none. It does nothing else.
+#
+# NODE ID     install the file NODE as /usr/local/libexec/vertrice/node/ID/node
+# -r ID       remove /usr/local/libexec/vertrice/node/ID
+#
+# ID is VERSION-HASH (26.4.0-0123456789ab). NODE is read as the caller, so it
+# can only install what the caller can read; it is installed mode 555, never
+# setuid, and an existing ID is never replaced.
+
+set -eu
+
+die() { echo "vertrice-node-install: $*" >&2; exit 1; }
+checkid() {
+	case $1 in
+	*[!0-9a-f.-]*|.*|*..*) die "bad id $1" ;;
+	[0-9]*.[0-9]*.[0-9]*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
+	*) die "bad id $1" ;;
+	esac
+}
+
+user=${DOAS_USER:?vertrice-node-install must be run through doas}
+root=/usr/local/libexec/vertrice/node
+
+case ${1-} in
+-r)
+	[ $# -eq 2 ] || die "usage: -r ID"
+	checkid "$2"
+	rm -rf "$root/$2"
+	;;
+*)
+	[ $# -eq 2 ] || die "usage: NODE ID | -r ID"
+	checkid "$2"
+	[ ! -e "$root/$2" ] || die "$2 is already installed"
+	install -d -o root -g wheel -m 755 "$root"
+	tmp=$(mktemp "$root/.new.XXXXXXXXXX")
+	trap 'rm -f "$tmp"' EXIT
+	su -s /bin/sh "$user" -c 'exec cat -- "$0"' "$1" >"$tmp" || die "cannot read $1"
+	install -d -o root -g wheel -m 755 "$root/$2"
+	install -o root -g bin -m 555 "$tmp" "$root/$2/node"
+	;;
+esac

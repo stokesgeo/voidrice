@@ -5,3 +5,8 @@
 @earendil-works/pi-coding-agent	Pi, the primary harness
 pi-agent-board			Board: parallel Pi sessions
 pi-messenger			Messenger and Crew for pi-campaign
+# OpenCode's own tree comes from its release's bun.lock (sha512-checked, no
+# install scripts); these are the ones vertrice-opencode-setup adds.
+node-pty			OpenCode's terminals, compiled for OpenBSD (vertrice-opencode-setup)
+node-addon-api			node-pty's C++ headers, for that compile
+@rollup/wasm-node		Rollup for OpenCode's bundle: Rollup's OpenBSD binary needs an older libc

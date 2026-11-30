@@ -31,3 +31,5 @@ libheif
 py3-cryptography
 py3-cffi
 py3-Pillow
+zig
+libffi

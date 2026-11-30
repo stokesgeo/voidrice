@@ -76,6 +76,10 @@ install -m 755 hotplug-attach /etc/hotplug/attach
 install -m 755 hotplug-detach /etc/hotplug/detach
 install -o root -g wheel -m 755 usbctl /usr/local/bin/usbctl
 install -o root -g wheel -m 755 upgrade.sh /usr/local/sbin/vertrice-upgrade
+install -o root -g wheel -m 755 node-install /usr/local/sbin/vertrice-node-install
+# vertrice-opencode-setup builds Node here: Node's build runs JIT code, which
+# only a wxallowed filesystem (/usr/local) permits.
+install -d -o "$u" -m 700 /usr/local/vertrice-build
 # It writes each new disk's name here, for hotplug-watch. Made once: a
 # second run must not look like an attach.
 [ -e /var/db/hotplug-disk ] || install -m 644 /dev/null /var/db/hotplug-disk

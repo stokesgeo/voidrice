@@ -1,11 +1,11 @@
 #!/bin/sh
-# vertrice:summary=Update everything: the system, Vertrice's files, Pi, Crush, Hermes, Neovim plugins
+# vertrice:summary=Update everything: the system, Vertrice's files, Pi, Crush, Hermes, OpenCode, Neovim plugins
 # vertrice:args=[--user [--boot]]
 
 # vertrice-update: update the machine (doas vertrice-upgrade), then yours
 # (--user, which cron runs nightly): Vertrice's files, the newest releases of
-# Pi and Crush (and Hermes, if installed) through their setup scripts, and
-# Neovim's plugins. The setups run at low priority (nice), so they yield to
+# Pi and Crush (and Hermes and OpenCode, if installed) through their setup
+# scripts, and Neovim's plugins. The setups run at low priority (nice), so they yield to
 # the owner's work. Git refuses to overwrite files you changed: commit or
 # stash them (config stash) and run it again. Cron runs --user at 03:50 and
 # after every reboot (--user --boot; the user part is safe to run again).
@@ -88,6 +88,10 @@ fi
 if [ -e "$HOME/.local/share/vertrice-hermes/current" ]; then
 	echo '== Hermes'
 	nice vertrice-hermes-setup || rc=1
+fi
+if [ -e "$HOME/.local/share/vertrice-opencode/current" ]; then
+	echo '== OpenCode'
+	nice vertrice-opencode-setup || rc=1
 fi
 echo '== Neovim plugins'
 nvim --headless +'PlugUpdate --sync' +qa || rc=1

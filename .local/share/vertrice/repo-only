@@ -11,6 +11,5 @@
 /.local/share/vertrice/KEYS.svg
 /.local/share/bg
 /.local/share/vertrice/repo-only
-/.local/share/vertrice/experiments/opencode-openbsd/
 /.local/share/vertrice/tests/
 /AGENTS.md

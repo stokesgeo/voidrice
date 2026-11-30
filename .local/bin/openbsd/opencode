@@ -1,0 +1,14 @@
+#!/bin/sh
+
+# opencode: the OpenCode that vertrice-opencode-setup built, on the Node it
+# was built for, with upstream's flags but --use-system-ca: that reads a
+# certificate directory OpenBSD does not have, and Node's own list of
+# certificate authorities serves instead. OpenCode
+# keeps its settings in ~/.config/opencode and its data in
+# ~/.local/share/opencode. `opencode update` (or upgrade) runs the setup.
+
+# The generation itself, so an update while it runs leaves its files alone.
+g=$(readlink -f "$HOME/.local/share/vertrice-opencode/current" 2>/dev/null)
+[ -f "$g/opencode.mjs" ] || { echo 'opencode: not installed; run vertrice opencode setup' >&2; exit 1; }
+case ${1-} in update|upgrade) exec "$HOME/.local/bin/openbsd/vertrice-opencode-setup" ;; esac
+exec "$g/node" --experimental-ffi --disable-warning=ExperimentalWarning "$g/opencode.mjs" "$@"

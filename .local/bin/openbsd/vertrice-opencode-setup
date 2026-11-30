@@ -1,0 +1,544 @@
+#!/usr/bin/env python3
+# vertrice:summary=Build, check and select the newest OpenCode a week old
+# vertrice:args=[--tag vX.Y.Z]
+
+"""vertrice-opencode-setup [--tag vX.Y.Z]: build OpenCode for OpenBSD and
+select it. Without --tag: the newest upstream release at least a week old (a
+hijacked release is usually caught by then), or the known-good one when the
+releases cannot be read, or on a first install whose newest release fails.
+
+OpenCode is a Node program with native parts upstream builds only for macOS,
+Linux and Windows. Steps, all from ~/.local/share/openbsd/opencode:
+- clone the tag and apply opencode.patch;
+- the Node upstream builds with (NODE_VERSION in build-node.ts), with FFI:
+  the system's when it is that new and has FFI, else Node built from
+  nodejs.org's source (checksums from its SHASUMS256.txt) with node.patch,
+  OpenBSD's port patches. Its build runs in /usr/local/vertrice-build and
+  vertrice-node-install puts it in /usr/local/libexec/vertrice/node (JIT
+  code needs a wxallowed filesystem); a built Node is reused until its
+  version or patch changes;
+- the packages bun.lock pins, from the npm registry, each checked against the
+  lock's sha512, with upstream's patches to them, no install scripts;
+- OpenTUI's native library (Zig) from the source of the version the lock
+  pins, with opentui.patch, and node-pty (node-pty.patch) compiled against
+  that Node;
+- the bundle and its assets with upstream's Vite configuration (build.mjs);
+- check.py: this OpenCode against a loopback provider;
+then point ~/.local/share/vertrice-opencode/current at it, keeping the one
+before. If a step fails, current stays and
+~/.local/state/vertrice/notices/opencode says why. vertrice-update runs this when OpenCode is installed."""
+import base64
+from concurrent.futures import ThreadPoolExecutor
+import datetime
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import resource
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
+
+UPSTREAM = 'https://github.com/anomalyco/opencode'
+RELEASES = 'https://api.github.com/repos/anomalyco/opencode/releases?per_page=30'
+REGISTRY = 'https://registry.npmjs.org/'
+NODE_DIST = 'https://nodejs.org/dist/'
+MIN_AGE = datetime.timedelta(days=7)
+# OpenBSD's port of Node (lang/node), plus FFI from the system's libffi.
+CONFIGURE = ['--prefix=/usr/local', '--dest-cpu=x64', '--with-intl=system-icu', '--shared-cares', '--shared-libuv',
+             '--shared-nghttp2', '--shared-nghttp3', '--shared-simdutf', '--shared-zlib', '--shared-openssl',
+             '--shared-openssl-libpath=/usr/local/lib/eopenssl35', '--shared-openssl-includes=/usr/local/include/eopenssl35',
+             '--shared-ffi', '--shared-ffi-includes=/usr/local/include', '--shared-ffi-libpath=/usr/local/lib',
+             '--v8-disable-temporal-support']
+NODE_FLAGS = ['--experimental-ffi', '--disable-warning=ExperimentalWarning']
+NODES = Path('/usr/local/libexec/vertrice/node')
+NODE_BUILD = Path('/usr/local/vertrice-build')
+NODE_INSTALL = '/usr/local/sbin/vertrice-node-install'
+NODE_GYP = '/usr/local/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js'
+# npm packages it installs beyond bun.lock's (on ~/.local/share/openbsd/npm-approved).
+NPM_PACKAGES = ('node-pty', 'node-addon-api', '@rollup/wasm-node')
+ASSETS = ('opencode.patch', 'node.patch', 'opentui.patch', 'node-pty.patch', 'build.mjs', 'check.py')
+
+home = Path(os.environ['HOME'])
+assets = home / '.local/share/openbsd/opencode'
+app = home / '.local/share/vertrice-opencode'
+notice = Path(os.environ.get('XDG_STATE_HOME', home / '.local/state')) / 'vertrice/notices/opencode'
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def run(*args, **kw):
+    subprocess.run(args, check=True, stdin=subprocess.DEVNULL, **kw)
+
+
+def fetch(url):
+    with urllib.request.urlopen(url, timeout=300) as response:
+        return response.read()
+
+
+def releases():
+    request = urllib.request.Request(RELEASES, headers={'Accept': 'application/vnd.github+json'})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.load(response)
+
+
+def newest_release(now, listed):
+    """The newest vX.Y.Z (not draft or prerelease) published at least MIN_AGE ago.
+    The repository also tags other components (process-daemon-v...)."""
+    def key(r):
+        return tuple(int(n) for n in r['tag_name'][1:].split('.'))
+    ok = [r for r in listed if re.fullmatch(r'v\d+\.\d+\.\d+', r['tag_name']) and not r['draft']
+          and not r['prerelease']
+          and now - datetime.datetime.fromisoformat(r['published_at'].replace('Z', '+00:00')) >= MIN_AGE]
+    return max(ok, key=key)['tag_name'] if ok else None
+
+
+def recipe():
+    """What a generation is built from, beside the tag: a change rebuilds."""
+    return sha256(b''.join(sha256((assets / a).read_bytes()).encode() for a in ASSETS))[:16]
+
+
+def installed():
+    try:
+        return json.loads((app / 'current/installation.json').read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def remove(tree):
+    for root, dirs, files in os.walk(tree):
+        os.chmod(root, 0o700)
+    shutil.rmtree(tree, ignore_errors=True)
+
+
+# --- Node --------------------------------------------------------------------
+
+def version_tuple(v):
+    return tuple(int(n) for n in v.split('.'))
+
+
+def node_version(node):
+    try:
+        p = subprocess.run([node, *NODE_FLAGS, '-p', 'require("node:ffi") && process.versions.node'],
+                           capture_output=True, text=True, timeout=60)
+    except OSError:
+        return None
+    return p.stdout.strip() if p.returncode == 0 else None
+
+
+def node_sums(version):
+    """{file name: sha256} from nodejs.org's SHASUMS256.txt for version."""
+    text = fetch(f'{NODE_DIST}v{version}/SHASUMS256.txt').decode()
+    return {name: digest for digest, name in (line.split() for line in text.splitlines() if line.strip())}
+
+
+def node_runtime(version):
+    """A Node at least version, with FFI: (path, id). id is 'system' or the
+    private build's VERSION-HASH."""
+    system = node_version('/usr/local/bin/node')
+    if system and version_tuple(system) >= version_tuple(version):
+        return '/usr/local/bin/node', 'system'
+    tarball = f'node-v{version}.tar.xz'
+    digest = node_sums(version)[tarball]
+    ident = f'{version}-' + sha256(' '.join([digest, sha256((assets / 'node.patch').read_bytes()),
+                                             *CONFIGURE]).encode())[:12]
+    node = NODES / ident / 'node'
+    if node.exists():
+        return str(node), ident
+    if not NODE_BUILD.is_dir() or NODE_BUILD.stat().st_uid != os.getuid():
+        raise RuntimeError(f'Node {version} needs a build: run vertrice-install (it makes {NODE_BUILD})')
+    work = Path(tempfile.mkdtemp(prefix='node-', dir=NODE_BUILD))
+    try:
+        print(f'vertrice-opencode-setup: building Node {version}')
+        data = fetch(f'{NODE_DIST}v{version}/{tarball}')
+        if sha256(data) != digest:
+            raise RuntimeError(f'Node {version}: {tarball} does not match SHASUMS256.txt')
+        (work / tarball).write_bytes(data)
+        del data
+        run('tar', '-xJf', tarball, cwd=work)
+        src = work / f'node-v{version}'
+        try:
+            run('patch', '-s', '-p0', '-F0', '-E', '-i', str(assets / 'node.patch'), cwd=src)
+        except subprocess.CalledProcessError:
+            raise RuntimeError(f'Node {version}: node.patch does not apply')
+        env = dict(os.environ, CC='cc', CXX='c++', CFLAGS='-idirafter /usr/local/include',
+                   CXXFLAGS='-idirafter /usr/local/include', TMPDIR=str(work))
+        run('./configure', *CONFIGURE, cwd=src, env=env)
+        # A V8 compile job can take over a GiB: no more jobs than memory allows.
+        mem = int(subprocess.run(['sysctl', '-n', 'hw.physmem'], capture_output=True, text=True).stdout)
+        jobs = max(1, min(os.cpu_count() or 1, mem // (1536 << 20)))
+        try:
+            run('nice', 'gmake', f'-j{jobs}', cwd=src, env=env)
+        except subprocess.CalledProcessError:
+            raise RuntimeError(f'Node {version} does not build')
+        try:
+            run('doas', '-n', NODE_INSTALL, str(src / 'out/Release/node'), ident)
+        except subprocess.CalledProcessError:
+            raise RuntimeError(f'Node {version} is built but doas -n {NODE_INSTALL} fails: '
+                               'run vertrice-install (doas.conf allows it)')
+    finally:
+        remove(work)
+    if node_version(str(node)) != version:
+        raise RuntimeError(f'Node {version}: the built Node has no FFI')
+    return str(node), ident
+
+
+def node_headers(version, dest):
+    """Node's headers for version, for node-gyp; returns their directory."""
+    name = f'node-v{version}-headers.tar.gz'
+    data = fetch(f'{NODE_DIST}v{version}/{name}')
+    if sha256(data) != node_sums(version)[name]:
+        raise RuntimeError(f'Node {version}: {name} does not match SHASUMS256.txt')
+    with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+        tar.extractall(dest, filter='data')
+    return dest / f'node-v{version}'
+
+
+# --- packages from bun.lock ----------------------------------------------------
+
+def load_lock(src):
+    """bun.lock is JSON with trailing commas."""
+    return json.loads(re.sub(r',(\s*[}\]])', r'\1', (src / 'bun.lock').read_text()))
+
+
+def chain(key):
+    """A lock key names a package by where it is nested: 'a/@b/c' -> ['a', '@b/c']."""
+    parts, out = key.split('/'), []
+    while parts:
+        p = parts.pop(0)
+        out.append(p + '/' + parts.pop(0) if p.startswith('@') else p)
+    return out
+
+
+def for_openbsd(meta):
+    for field, value in (('os', 'openbsd'), ('cpu', 'x64')):
+        allowed = meta.get(field, 'none')
+        if allowed == 'none':
+            continue
+        allowed = [allowed] if isinstance(allowed, str) else allowed
+        if '!' + value in allowed or (not any(a.startswith('!') for a in allowed) and value not in allowed):
+            return False
+    return True
+
+
+def closure(lock, root):
+    """The lock's packages that workspace root needs, and the workspaces it
+    needs, as bun resolves them: a dependency is the nearest key up the
+    requiring package's nesting. Workspaces' devDependencies too: they hold
+    the build tools and optional parts the bundle takes in (the Claude SDK)."""
+    pkgs, spaces = lock['packages'], lock['workspaces']
+    packages, workspaces, todo = set(), {root}, [('ws', root)]
+
+    def need(owner, deps, optional=()):
+        for name in deps:
+            key = next((k for k in ('/'.join(owner[:i] + [name]) for i in range(len(owner), -1, -1)) if k in pkgs), None)
+            if key is None:
+                if name not in optional:
+                    raise RuntimeError(f'bun.lock has no {name} for {"/".join(owner) or "the root"}')
+            elif '@workspace:' in pkgs[key][0]:
+                ws = pkgs[key][0].split('@workspace:')[1]
+                if ws not in workspaces:
+                    workspaces.add(ws)
+                    todo.append(('ws', ws))
+            elif key not in packages:
+                packages.add(key)
+                todo.append(('pkg', key))
+
+    while todo:
+        kind, it = todo.pop()
+        if kind == 'ws':
+            w = spaces[it]
+            owner = [w['name']] if it else []
+            need(owner, w.get('dependencies', {}))
+            need(owner, w.get('optionalDependencies', {}), w.get('optionalDependencies', {}))
+            need(owner, w.get('devDependencies', {}))
+            continue
+        entry = pkgs[it]
+        meta = entry[2] if len(entry) > 2 and isinstance(entry[2], dict) else {}
+        if not for_openbsd(meta):
+            packages.discard(it)
+            continue
+        owner = chain(it)
+        need(owner, meta.get('dependencies', {}))
+        need(owner, meta.get('optionalDependencies', {}), meta.get('optionalDependencies', {}))
+        peers, optional = meta.get('peerDependencies', {}), set(meta.get('optionalPeers', []))
+        need(owner, {p: v for p, v in peers.items() if p not in optional}, peers)
+    return sorted(packages), sorted(workspaces)
+
+
+def lock_path(lock, key):
+    """Where bun puts key: under a workspace when the key starts with its name."""
+    names = {v['name']: path for path, v in lock['workspaces'].items() if path and 'name' in v}
+    c = chain(key)
+    head = [names[c.pop(0)]] if c[0] in names and len(c) > 1 else []
+    return Path(*head, *[x for n in c for x in ('node_modules', n)])
+
+
+def unpack(data, dest):
+    """An npm tarball's package/ into dest, regular files and directories only."""
+    dest.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as tar:
+        for m in tar.getmembers():
+            name = m.name.split('/', 1)
+            if len(name) < 2 or not name[1] or not (m.isdir() or m.isfile()):
+                continue
+            m.name = name[1]
+            if m.isfile():
+                m.mode = 0o755 if m.mode & 0o111 else 0o644
+            tar.extract(m, dest, filter='data')
+
+
+def registry_tarball(ident, entry_url, integrity):
+    name, version = ident.rsplit('@', 1)
+    data = fetch(entry_url or f'{REGISTRY}{name}/-/{name.split("/")[-1]}-{version}.tgz')
+    algo, digest = integrity.split('-', 1)
+    if base64.b64encode(hashlib.new(algo, data).digest()).decode() != digest:
+        raise RuntimeError(f'{ident} does not match its integrity hash')
+    return data
+
+
+def install_packages(src, lock, root='packages/cli'):
+    """Install root's packages into src as bun would, from the registry."""
+    packages, workspaces = closure(lock, root)
+    pkgs = lock['packages']
+    for key in packages:
+        if not isinstance(pkgs[key][1], str) or not re.fullmatch(r'(@[^/@]+/)?[^/@]+@\d[^@:/]*', pkgs[key][0]):
+            raise RuntimeError(f'{key}: only registry packages are supported')
+
+    def one(key):
+        entry = pkgs[key]
+        unpack(registry_tarball(entry[0], entry[1], entry[-1]), src / lock_path(lock, key))
+
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(one, packages))
+    for ws in workspaces:
+        if ws:
+            link = src / 'node_modules' / lock['workspaces'][ws]['name']
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(os.path.relpath(src / ws, link.parent))
+    # Rollup's OpenBSD binary is linked against an older libc than -current's:
+    # its WebAssembly build, the same release, takes its place.
+    for key in packages:
+        name, version = pkgs[key][0].rsplit('@', 1)
+        if name == 'rollup':
+            meta = registry_version('@rollup/wasm-node', version)
+            remove(src / lock_path(lock, key))
+            unpack(registry_tarball(f'@rollup/wasm-node@{version}', meta['dist']['tarball'],
+                                    meta['dist']['integrity']), src / lock_path(lock, key))
+    for ident, patch in lock.get('patchedDependencies', {}).items():
+        for key in packages:
+            if pkgs[key][0] == ident:
+                run('patch', '-s', '-p1', '-F0', '-E', '-i', str(src / patch), cwd=src / lock_path(lock, key))
+    return {k: pkgs[k][0] for k in packages}
+
+
+# --- native parts ----------------------------------------------------------------
+
+def registry_version(name, version):
+    return json.loads(fetch(f'{REGISTRY}{name.replace("/", "%2f")}/{version}'))
+
+
+def build_opentui(version, work):
+    """libopentui.so for OpenTUI version, from the commit npm says it was built from."""
+    commit = registry_version('@opentui/core', version)['gitHead']
+    data = fetch(f'https://codeload.github.com/anomalyco/opentui/tar.gz/{commit}')
+    with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+        tar.extractall(work, filter='data')
+    native = work / f'opentui-{commit}/packages/native'
+    try:
+        run('patch', '-s', '-p1', '-F0', '-E', '-i', str(assets / 'opentui.patch'), cwd=native)
+    except subprocess.CalledProcessError:
+        raise RuntimeError(f'OpenTUI {version}: opentui.patch does not apply')
+    env = dict(os.environ, ZIG_GLOBAL_CACHE_DIR=str(work / 'zig-global'), ZIG_LOCAL_CACHE_DIR=str(work / 'zig-local'))
+    run('sh', 'scripts/prepare-zig-deps.sh', cwd=native)
+    try:
+        run('zig', 'build', '-Dlibrary-target=x86_64-openbsd', '-Doptimize=ReleaseFast', '--prefix',
+            str(work / 'out'), cwd=native, env=env)
+    except subprocess.CalledProcessError:
+        raise RuntimeError(f'OpenTUI {version} does not build')
+    return work / 'lib/x86_64-openbsd/libopentui.so', commit  # beside the prefix, not in it
+
+
+def build_pty(version, node, headers, pty):
+    """node-pty version, compiled for node, in pty."""
+    def get(name, v):
+        meta = registry_version(name, v)
+        return meta, registry_tarball(f'{name}@{v}', meta['dist']['tarball'], meta['dist']['integrity'])
+    meta, data = get('node-pty', version)
+    unpack(data, pty)
+    for name, spec in meta.get('dependencies', {}).items():
+        if name not in NPM_PACKAGES:
+            raise RuntimeError(f'node-pty {version} needs {name}, which is not approved')
+        if not re.fullmatch(r'\^?\d+\.\d+\.\d+', spec):
+            raise RuntimeError(f'node-pty {version}: cannot pin {name}@{spec}')
+        unpack(get(name, spec.lstrip('^'))[1], pty / 'node_modules' / name)
+    try:
+        run('patch', '-s', '-p1', '-F0', '-E', '-i', str(assets / 'node-pty.patch'), cwd=pty)
+    except subprocess.CalledProcessError:
+        raise RuntimeError(f'node-pty {version}: node-pty.patch does not apply')
+    env = dict(os.environ, HOME=str(pty), PATH=f'{Path(node).parent}:{os.environ["PATH"]}')
+    try:
+        run(node, NODE_GYP, 'rebuild', f'--nodedir={headers}', f'--jobs={os.cpu_count() or 1}', cwd=pty, env=env)
+    except subprocess.CalledProcessError:
+        raise RuntimeError(f'node-pty {version} does not build')
+    # What OpenCode loads; the rest (sources, objects) would become assets.
+    keep = {'package.json', 'LICENSE', 'lib', 'build'}
+    for path in pty.iterdir():
+        if path.name not in keep:
+            remove(path) if path.is_dir() else path.unlink()
+    for path in (pty / 'build').iterdir():
+        if path.name != 'Release':
+            remove(path) if path.is_dir() else path.unlink()
+    for path in (pty / 'build/Release').iterdir():
+        if path.name != 'pty.node':
+            remove(path) if path.is_dir() else path.unlink()
+
+
+# --- the build -----------------------------------------------------------------------
+
+def build(tag, work):
+    """Build tag in work; returns (dist directory, receipt). Raises on any failure."""
+    src = work / 'src'
+    git = dict(os.environ, GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL='/dev/null')
+    run('git', 'clone', '-q', '--depth', '1', '--branch', tag, UPSTREAM, str(src), env=git)
+    commit = subprocess.run(['git', '-C', str(src), 'rev-parse', 'HEAD'], check=True, env=git,
+                            capture_output=True, text=True).stdout.strip()
+    try:
+        run('git', '-C', str(src), 'apply', str(assets / 'opencode.patch'), env=git)
+    except subprocess.CalledProcessError:
+        raise RuntimeError(f'{tag}: opencode.patch does not apply')
+    wanted = re.search(r'const NODE_VERSION = "(\d+\.\d+\.\d+)"',
+                       (src / 'packages/cli/script/build-node.ts').read_text()).group(1)
+    node, node_id = node_runtime(wanted)
+    version = node_version(node)
+    lock = load_lock(src)
+    print(f'vertrice-opencode-setup: {tag}: packages from bun.lock')
+    locked = install_packages(src, lock)
+
+    def pinned(name):
+        return next(v for v in locked.values() if v.rsplit('@', 1)[0] == name).rsplit('@', 1)[1]
+    print(f'vertrice-opencode-setup: {tag}: OpenTUI and node-pty')
+    tui = pinned('@opentui/core')
+    library, tui_commit = build_opentui(tui, work / 'opentui')
+    # Where upstream's asset collection looks: OpenTUI's per-platform package,
+    # which @opentui/core must know for openbsd, and node-pty.
+    core = src / 'node_modules/@opentui/core'
+    table = '  linux: "libopentui.so",\n'
+    tables = [f for f in core.glob('*.js') if table in f.read_text()]
+    if not tables:
+        raise RuntimeError(f'OpenTUI {tui}: no table of native library names to add openbsd to')
+    for f in tables:
+        f.write_text(f.read_text().replace(table, table + '  openbsd: "libopentui.so",\n'))
+    native = src / 'node_modules/@opentui/core-openbsd-x64'
+    native.mkdir()
+    shutil.copy(library, native / 'libopentui.so')
+    shutil.copy(work / f'opentui/opentui-{tui_commit}/LICENSE', native / 'LICENSE')
+    (native / 'index.js').write_text(
+        'import { fileURLToPath } from "node:url"\n\n'
+        'export default fileURLToPath(new URL("./libopentui.so", import.meta.url))\n')
+    (native / 'package.json').write_text(json.dumps(
+        {'name': '@opentui/core-openbsd-x64', 'version': tui, 'type': 'module', 'main': 'index.js',
+         'exports': {'.': {'import': './index.js'}}, 'os': ['openbsd'], 'cpu': ['x64']}, indent=2) + '\n')
+    build_pty(pinned('@lydell/node-pty'), node, node_headers(version, work / 'headers'), src / 'node_modules/node-pty')
+    print(f'vertrice-opencode-setup: {tag}: the bundle')
+    cli = src / 'packages/cli'
+    shutil.copy(assets / 'build.mjs', cli / 'vertrice-build.mjs')
+    dist = work / 'dist'
+    try:
+        # Bun, which upstream builds with, has no heap limit; the bundle needs ~3 GiB,
+        # more than the login class's soft data limit (4 GiB) leaves Node after its
+        # reservations, so the build may use up to the hard one.
+        def more_data():
+            resource.setrlimit(resource.RLIMIT_DATA, (resource.getrlimit(resource.RLIMIT_DATA)[1],) * 2)
+        run(node, '--max-old-space-size=8192', 'vertrice-build.mjs', tag.lstrip('v'), str(dist), cwd=cli,
+            env=dict(os.environ, TMPDIR=str(work)), preexec_fn=more_data)
+    except subprocess.CalledProcessError:
+        raise RuntimeError(f'{tag}: the bundle does not build')
+    shutil.copy2(src / 'LICENSE', dist / 'LICENSE')
+    shutil.copy2(native / 'LICENSE', dist / 'LICENSE.opentui')
+    os.symlink(node, dist / 'node')
+    try:
+        run(sys.executable, str(assets / 'check.py'), str(dist))
+    except subprocess.CalledProcessError:
+        raise RuntimeError(f'{tag}: the built OpenCode fails its check')
+    return dist, {'tag': tag, 'upstream': UPSTREAM, 'commit': commit, 'recipe': recipe(), 'node': node_id,
+                  'node_version': version, 'opentui_commit': tui_commit}
+
+
+def install(dist, receipt):
+    """Make dist a generation and select it; keep the previous one, and the Nodes
+    those two use."""
+    before = os.readlink(app / 'current') if (app / 'current').is_symlink() else None
+    gen = Path(tempfile.mkdtemp(prefix='gen-', dir=app / 'generations'))
+    gen.rmdir()
+    shutil.move(dist, gen)
+    (gen / 'installation.json').write_text(json.dumps(receipt, indent=2) + '\n')
+    staged = app / ('current.' + gen.name)
+    os.symlink('generations/' + gen.name, staged)
+    os.rename(staged, app / 'current')
+    used = set()
+    for old in (app / 'generations').glob('gen-*'):
+        if 'generations/' + old.name in ('generations/' + gen.name, before):
+            used.add(json.loads((old / 'installation.json').read_text()).get('node'))
+        else:
+            remove(old)
+    for node in NODES.glob('*') if NODES.is_dir() else ():
+        if node.name not in used and re.fullmatch(r'\d+\.\d+\.\d+-[0-9a-f]{12}', node.name):
+            subprocess.run(['doas', '-n', NODE_INSTALL, '-r', node.name], stdin=subprocess.DEVNULL)
+    return gen
+
+
+def main(argv):
+    if os.getuid() == 0:
+        sys.exit('vertrice-opencode-setup: run it as yourself, not root')
+    known_good = (assets / 'known-good').read_text().strip()
+    if argv[:1] == ['--tag'] and len(argv) == 2:
+        tags = [argv[1]]
+    elif not argv:
+        try:
+            newest = newest_release(datetime.datetime.now(datetime.timezone.utc), releases())
+        except (OSError, ValueError, KeyError) as error:
+            print(f'vertrice-opencode-setup: cannot read releases ({error}); using {known_good}', file=sys.stderr)
+            newest = None
+        tags = [newest or known_good]
+        if not (app / 'current').exists() and tags[0] != known_good:
+            tags.append(known_good)  # a first install falls back to the known-good release
+    else:
+        sys.exit('usage: vertrice-opencode-setup [--tag vX.Y.Z]')
+    now = installed()
+    if now.get('tag') == tags[0] and now.get('recipe') == recipe():
+        print(f'vertrice-opencode-setup: OpenCode {tags[0]} is up to date')
+        notice.unlink(missing_ok=True)
+        return 0
+    (app / 'generations').mkdir(parents=True, exist_ok=True, mode=0o700)
+    failures = []
+    for tag in tags:
+        work = Path(tempfile.mkdtemp(prefix='setup-', dir=app))
+        try:
+            print(f'vertrice-opencode-setup: building OpenCode {tag}')
+            gen = install(*build(tag, work))
+            print(f'vertrice-opencode-setup: OpenCode {tag} installed ({gen.name})')
+            notice.unlink(missing_ok=True)
+            return 0
+        except (RuntimeError, subprocess.CalledProcessError, OSError, KeyError, StopIteration) as error:
+            failures.append(str(error) if isinstance(error, RuntimeError) else f'{tag}: {error!r}')
+        finally:
+            remove(work)
+    staying = f'staying on {now["tag"]}' if now.get('tag') else 'not installed'
+    message = f'opencode {"; ".join(failures)} ({staying})'
+    notice.parent.mkdir(parents=True, exist_ok=True)
+    notice.write_text(message + '\n')
+    print('vertrice-opencode-setup: ' + message, file=sys.stderr)
+    return 1
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    sys.exit(main(sys.argv[1:]))

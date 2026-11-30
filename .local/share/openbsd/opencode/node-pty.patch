@@ -1,0 +1,18 @@
+node-pty for OpenBSD (patch -p1 in the package): the child closes the
+descriptors it inherited before exec, as on Linux, with closefrom(2).
+
+--- a/src/unix/pty.cc
++++ b/src/unix/pty.cc
+@@ -145,6 +145,12 @@
+     if (SetCloseOnExec(fd) && fd > 15)
+       break;
+ }
++#elif defined(__OpenBSD__)
++
++static void
++pty_close_inherited_fds() {
++  closefrom(3);
++}
+ #endif
+
+ void SetupExitCallback(Napi::Env env, Napi::Function cb, pid_t pid) {

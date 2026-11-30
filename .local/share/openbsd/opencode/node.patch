@@ -1,0 +1,981 @@
+Node for OpenBSD (patch -p0 in nodejs.org's source of the version OpenCode
+builds with). OpenBSD's port patches (ports lang/node) rebased from Node 24:
+V8's code with CET/IBT landing pads, kernel-chosen V8 mappings, W^X-friendly
+embedded builtins, immutable flags, the trap handler's signal checks, regexps
+interpreted (V8's native regexp code rewrites return addresses, which retguard
+forbids), the eopenssl rpath. Then FFI (src/ffi): its fast call stubs have no ENDBR64
+landing pad, so on OpenBSD FFI calls go through libffi, as for other calls.
+
+And -z nobtcfi: IBT is off for this Node only (OpenCode's), not the system
+or other programs. OpenTUI's native library is built with Zig, and Zig emits
+no ENDBR64 landing pads, so with IBT on, Node dies (SIGILL, ILL_BTCFI) at
+its first call into it. Remove this once Zig emits landing pads.
+
+--- common.gypi.orig
++++ common.gypi
+@@ -43,6 +43,9 @@
+     'v8_embedder_string': '-node.21',
+ 
+     ##### V8 defaults for Node.js #####
++
++    # Enable CET / IBT
++    'v8_enable_cet_ibt': 'true',
+ 
+     # Turn on SipHash for hash seed generation, addresses HashWick
+     'v8_use_siphash': 'true',
+@@ -195,7 +198,6 @@
+             }],
+           ],
+         },
+-        'cflags': [ '-O3' ],
+         'conditions': [
+           ['enable_lto=="true"', {
+             'cflags': ['<(lto)'],
+@@ -583,8 +585,11 @@
+             'standalone_static_library': 1,
+           }],
+           ['OS=="openbsd"', {
+-            'cflags': [ '-I/usr/local/include' ],
+-            'ldflags': [ '-Wl,-z,wxneeded' ],
++            'cflags': [ '-idirafter /usr/local/include' ],
++            'ldflags': [ '-Wl,-z,wxneeded'
++                , '-Wl,-rpath,/usr/local/lib/eopenssl35'
++                , '-Wl,-z,nobtcfi'
++            ],
+           }],
+           ['_toolset=="host"', {
+             'conditions': [
+@@ -596,7 +600,7 @@
+                 'cflags': [ '-m64' ],
+                 'ldflags': [ '-m64' ],
+               }],
+-              [ 'host_arch=="ppc64" and OS not in "aix os400"', {
++              [ 'host_arch=="ppc64" and OS not in "aix os400 openbsd"', {
+                 'conditions': [
+                   [ 'clang==0', {
+                     'cflags': [ '-mminimal-toc' ],
+--- deps/ada/ada.cpp.orig
++++ deps/ada/ada.cpp
+@@ -11266,7 +11266,7 @@
+       return "Special Authority Slashes";
+     case ada::state::SPECIAL_RELATIVE_OR_AUTHORITY:
+       return "Special Relative or Authority";
+-    case ada::state::QUERY:
++    case ada::state::ADAQUERY:
+       return "Query";
+     case ada::state::PATH:
+       return "Path";
+@@ -13649,7 +13649,7 @@
+           // state to query state.
+           if ((input_position != input_size) &&
+               (url_data[input_position] == '?')) {
+-            state = state::QUERY;
++            state = state::ADAQUERY;
+           }
+           // Otherwise, if c is not the EOF code point:
+           else if (input_position != input_size) {
+@@ -13741,7 +13741,7 @@
+ 
+         break;
+       }
+-      case state::QUERY: {
++      case state::ADAQUERY: {
+         ada_log("QUERY ", helpers::substring(url_data, input_position));
+         if constexpr (store_values) {
+           // Let queryPercentEncodeSet be the special-query percent-encode set
+@@ -13824,7 +13824,7 @@
+         size_t location = view.find('?');
+         if (location != std::string_view::npos) {
+           view.remove_suffix(view.size() - location);
+-          state = state::QUERY;
++          state = state::ADAQUERY;
+           input_position += location + 1;
+         } else {
+           input_position = input_size + 1;
+@@ -13885,7 +13885,7 @@
+         // set url's query to the empty string and state to query state.
+         else if ((input_position != input_size) &&
+                  (url_data[input_position] == '?')) {
+-          state = state::QUERY;
++          state = state::ADAQUERY;
+         }
+         // Otherwise, if c is not the EOF code point:
+         else if (input_position != input_size) {
+@@ -13909,7 +13909,7 @@
+         // Furthermore, we can immediately locate the '?'.
+         size_t locofquestionmark = view.find('?');
+         if (locofquestionmark != std::string_view::npos) {
+-          state = state::QUERY;
++          state = state::ADAQUERY;
+           view.remove_suffix(view.size() - locofquestionmark);
+           input_position += locofquestionmark + 1;
+         } else {
+@@ -14071,7 +14071,7 @@
+           // If c is U+003F (?), then set url's query to the empty string and
+           // state to query state.
+           if (input_position != input_size && url_data[input_position] == '?') {
+-            state = state::QUERY;
++            state = state::ADAQUERY;
+           }
+           // Otherwise, if c is not the EOF code point:
+           else if (input_position != input_size) {
+--- deps/ada/ada.h.orig
++++ deps/ada/ada.h
+@@ -6723,7 +6723,7 @@
+   /**
+    * @see https://url.spec.whatwg.org/#query-state
+    */
+-  QUERY,
++  ADAQUERY,
+ 
+   /**
+    * @see https://url.spec.whatwg.org/#path-state
+--- deps/llhttp/common.gypi.orig
++++ deps/llhttp/common.gypi
+@@ -15,7 +15,7 @@
+       },
+       'Release': {
+         'defines': [ 'NDEBUG' ],
+-        'cflags': [ '-Wall', '-Wextra', '-O3' ],
++        'cflags': [ '-Wall', '-Wextra', '-O2' ],
+         'msvs_settings': {
+           'VCCLCompilerTool': {
+             'RuntimeLibrary': 0, # static release
+--- deps/v8/include/v8-internal.h.orig
++++ deps/v8/include/v8-internal.h
+@@ -218,7 +218,7 @@
+ #ifdef V8_ENABLE_SANDBOX
+ 
+ // Size of the sandbox, excluding the guard regions surrounding it.
+-#if defined(V8_TARGET_OS_ANDROID)
++#if defined(V8_TARGET_OS_ANDROID) || defined(V8_TARGET_OS_OPENBSD)
+ // On Android, most 64-bit devices seem to be configured with only 39 bits of
+ // virtual address space for userspace. As such, limit the sandbox to 128GB (a
+ // quarter of the total available address space).
+--- deps/v8/include/v8config.h.orig
++++ deps/v8/include/v8config.h
+@@ -207,6 +207,8 @@
+   && !defined(V8_TARGET_OS_IOS) \
+   && !defined(V8_TARGET_OS_TVOS) \
+   && !defined(V8_TARGET_OS_LINUX) \
++  && !defined(V8_TARGET_OS_OPENBSD) \
++  && !defined(V8_TARGET_OS_FREEBSD) \
+   && !defined(V8_TARGET_OS_MACOS) \
+   && !defined(V8_TARGET_OS_WIN) \
+   && !defined(V8_TARGET_OS_CHROMEOS)
+@@ -220,6 +222,8 @@
+   || defined(V8_TARGET_OS_IOS) \
+   || defined(V8_TARGET_OS_TVOS) \
+   || defined(V8_TARGET_OS_LINUX) \
++  || defined(V8_TARGET_OS_OPENBSD) \
++  || defined(V8_TARGET_OS_FREEBSD) \
+   || defined(V8_TARGET_OS_MACOS) \
+   || defined(V8_TARGET_OS_WIN) \
+   || defined(V8_TARGET_OS_CHROMEOS)
+@@ -245,6 +249,16 @@
+ 
+ #ifdef V8_OS_LINUX
+ # define V8_TARGET_OS_LINUX
++#endif
++
++#ifdef V8_OS_OPENBSD
++# define V8_TARGET_OS_OPENBSD
++# define V8_TARGET_OS_BSD
++#endif
++
++#ifdef V8_OS_FREEBSD
++# define V8_TARGET_OS_FREEBSD
++# define V8_TARGET_OS_BSD
+ #endif
+ 
+ #ifdef V8_OS_MACOS
+@@ -394,6 +408,7 @@
+ #if (defined(_M_X64) || defined(__x86_64__)            /* x64 (everywhere) */  \
+      || ((defined(__AARCH64EL__) || defined(_M_ARM64)) /* arm64, but ... */    \
+          && !defined(_WIN32)))                         /* not on windows */    \
++     && !defined(__OpenBSD__)                          /* not on OpenBSD */    \
+      && !defined(COMPONENT_BUILD)                      /* no component build */\
+      && __clang_major__ >= 17                          /* clang >= 17 */
+ # define V8_HAS_ATTRIBUTE_PRESERVE_MOST (__has_attribute(preserve_most))
+--- deps/v8/src/api/api.cc.orig
++++ deps/v8/src/api/api.cc
+@@ -164,7 +164,7 @@
+ 
+ #include "src/strings/string-hasher-inl.h"
+ 
+-#if V8_OS_LINUX || V8_OS_DARWIN || V8_OS_FREEBSD
++#if V8_OS_LINUX || V8_OS_DARWIN || V8_OS_FREEBSD || V8_OS_OPENBSD
+ #include <signal.h>
+ #include <unistd.h>
+ 
+@@ -6387,7 +6387,7 @@
+   return true;
+ }
+ 
+-#if V8_OS_LINUX || V8_OS_DARWIN
++#if V8_OS_LINUX || V8_OS_DARWIN || V8_OS_FREEBSD || V8_OS_OPENBSD
+ bool TryHandleWebAssemblyTrapPosix(int sig_code, siginfo_t* info,
+                                    void* context) {
+ #if V8_ENABLE_WEBASSEMBLY && V8_TRAP_HANDLER_SUPPORTED
+--- deps/v8/src/base/platform/platform-openbsd.cc.orig
++++ deps/v8/src/base/platform/platform-openbsd.cc
+@@ -6,6 +6,7 @@
+ // POSIX-compatible parts, the implementation is in platform-posix.cc.
+ 
+ #include <pthread.h>
++#include <pthread_np.h>
+ #include <semaphore.h>
+ #include <signal.h>
+ #include <stdlib.h>
+@@ -122,6 +123,17 @@
+ 
+ void OS::AdjustSchedulingParams() {}
+ 
++// static
++Stack::StackSlot Stack::ObtainCurrentThreadStackStart() {
++  stack_t ss;
++  void *base;
++  if (pthread_stackseg_np(pthread_self(), &ss) != 0)
++    return nullptr;
++
++  base = (void*)((size_t) ss.ss_sp - ss.ss_size);
++  return reinterpret_cast<uint8_t*>(base) + ss.ss_size;
++}
++
+ std::optional<OS::MemoryRange> OS::GetFirstFreeMemoryRangeWithin(
+     OS::Address boundary_start, OS::Address boundary_end, size_t minimum_size,
+     size_t alignment) {
+--- deps/v8/src/base/platform/platform-posix.cc.orig
++++ deps/v8/src/base/platform/platform-posix.cc
+@@ -78,7 +78,7 @@
+ #include <sys/syscall.h>
+ #endif
+ 
+-#if V8_OS_FREEBSD || V8_OS_DARWIN || V8_OS_OPENBSD || V8_OS_SOLARIS
++#if V8_OS_FREEBSD || V8_OS_DARWIN || V8_OS_BSD || V8_OS_SOLARIS
+ #define MAP_ANONYMOUS MAP_ANON
+ #endif
+ 
+@@ -371,6 +371,13 @@
+   }
+ }
+ 
++#if V8_OS_OPENBSD
++// Allow OpenBSD's mmap to select a random address on OpenBSD 
++// static
++void* OS::GetRandomMmapAddr() {
++  return nullptr;
++}
++#else
+ // static
+ void* OS::GetRandomMmapAddr() {
+   uintptr_t raw_addr;
+@@ -469,6 +476,7 @@
+ #endif
+   return reinterpret_cast<void*>(raw_addr);
+ }
++#endif
+ 
+ // TODO(bbudge) Move Cygwin and Fuchsia stuff into platform-specific files.
+ #if !V8_OS_CYGWIN && !V8_OS_FUCHSIA
+@@ -784,7 +792,7 @@
+ #if !V8_OS_ZOS
+ // static
+ bool OS::HasLazyCommits() {
+-#if V8_OS_AIX || V8_OS_LINUX || V8_OS_DARWIN
++#if V8_OS_AIX || V8_OS_LINUX || V8_OS_DARWIN || V8_OS_BSD
+   return true;
+ #else
+   // TODO(bbudge) Return true for all POSIX platforms.
+@@ -1434,7 +1442,7 @@
+ // keep this version in POSIX as most Linux-compatible derivatives will
+ // support it. MacOS and FreeBSD are different here.
+ #if !defined(V8_OS_FREEBSD) && !defined(V8_OS_DARWIN) && !defined(_AIX) && \
+-    !defined(V8_OS_SOLARIS)
++    !defined(V8_OS_SOLARIS) && !defined(V8_OS_OPENBSD)
+ 
+ namespace {
+ #if DEBUG
+--- deps/v8/src/base/platform/memory.h.orig
++++ deps/v8/src/base/platform/memory.h
+@@ -21,13 +21,13 @@
+ #include <malloc/malloc.h>
+ #elif V8_OS_OPENBSD
+ #include <sys/malloc.h>
+-#elif V8_OS_ZOS
++#elif (V8_OS_ZOS || V8_OS_BSD)
+ #include <stdlib.h>
+ #else
+ #include <malloc.h>
+ #endif
+ 
+-#if (V8_OS_POSIX && !V8_OS_AIX && !V8_OS_SOLARIS && !V8_OS_ZOS && !V8_OS_OPENBSD) || V8_OS_WIN
++#if (V8_OS_POSIX && !V8_OS_AIX && !V8_OS_SOLARIS && !V8_OS_ZOS && !V8_OS_BSD) || V8_OS_WIN
+ #define V8_HAS_MALLOC_USABLE_SIZE 1
+ #endif
+ 
+--- deps/v8/src/base/sys-info.cc.orig
++++ deps/v8/src/base/sys-info.cc
+@@ -36,7 +36,7 @@
+ // static
+ int SysInfo::NumberOfProcessors() {
+ #if V8_OS_OPENBSD
+-  int mib[2] = {CTL_HW, HW_NCPU};
++  int mib[2] = {CTL_HW, HW_NCPUONLINE};
+   int ncpu = 0;
+   size_t len = sizeof(ncpu);
+   if (sysctl(mib, arraysize(mib), &ncpu, &len, nullptr, 0) != 0) {
+--- deps/v8/src/diagnostics/perf-jit.cc.orig
++++ deps/v8/src/diagnostics/perf-jit.cc
+@@ -30,8 +30,7 @@
+ #include "src/common/assert-scope.h"
+ #include "src/flags/flags.h"
+ 
+-// Only compile the {PerfJitLogger} on Linux & Darwin.
+-#if V8_OS_LINUX || V8_OS_DARWIN
++#if 1
+ 
+ #include <fcntl.h>
+ #include <sys/mman.h>
+--- deps/v8/src/diagnostics/perf-jit.h.orig
++++ deps/v8/src/diagnostics/perf-jit.h
+@@ -30,8 +30,7 @@
+ 
+ #include "include/v8config.h"
+ 
+-// {PerfJitLogger} is only implemented on Linux & Darwin.
+-#if V8_OS_LINUX || V8_OS_DARWIN
++#if 1
+ 
+ #include "src/logging/log.h"
+ 
+--- deps/v8/src/execution/isolate.cc.orig
++++ deps/v8/src/execution/isolate.cc
+@@ -177,6 +177,10 @@
+ #include "src/execution/simulator-base.h"
+ #endif
+ 
++#if defined(V8_OS_OPENBSD)
++#include <sys/mman.h>
++#endif
++
+ extern "C" const uint8_t v8_Default_embedded_blob_code_[];
+ extern "C" uint32_t v8_Default_embedded_blob_code_size_;
+ extern "C" const uint8_t v8_Default_embedded_blob_data_[];
+@@ -5324,6 +5328,13 @@
+   const uint8_t* data = DefaultEmbeddedBlobData();
+   uint32_t data_size = DefaultEmbeddedBlobDataSize();
+ 
++#if defined(V8_OS_OPENBSD) && !defined(V8_TARGET_ARCH_IA32)
++  if (code_size > 0) {
++    mprotect(reinterpret_cast<void *>(const_cast<uint8_t *>(code)),
++            code_size, PROT_READ | PROT_EXEC);
++  }
++#endif
++
+   if (StickyEmbeddedBlobCode() != nullptr) {
+     base::MutexGuard guard(current_embedded_blob_refcount_mutex_.Pointer());
+     // Check again now that we hold the lock.
+--- deps/v8/src/flags/flag-definitions.h.orig
++++ deps/v8/src/flags/flag-definitions.h
+@@ -3289,7 +3289,12 @@
+ DEFINE_BOOL(regexp_unroll, true, "unroll small {} repeats when optimizing")
+ DEFINE_BOOL(regexp_quick_check, true,
+             "generate quickcheck code when optimizing")
++#ifdef V8_OS_OPENBSD
++// Irregexp JIT rewrites a C++ return address, conflicting with retguard.
++DEFINE_BOOL(regexp_interpret_all, true, "interpret all regexp code")
++#else
+ DEFINE_BOOL(regexp_interpret_all, false, "interpret all regexp code")
++#endif
+ #ifdef V8_TARGET_BIG_ENDIAN
+ #define REGEXP_PEEPHOLE_OPTIMIZATION_BOOL false
+ #else
+--- deps/v8/src/flags/flags.cc.orig
++++ deps/v8/src/flags/flags.cc
+@@ -16,6 +16,10 @@
+ #include <set>
+ #include <sstream>
+ #include <unordered_map>
++
++#if V8_OS_OPENBSD
++#include <sys/mman.h>
++#endif
+ 
+ #include "src/base/fpu.h"
+ #include "src/base/hashing.h"
+@@ -870,6 +874,10 @@
+   // Note that for string flags we only protect the pointer itself, but not the
+   // string storage. TODO(12887): Fix this.
+   base::OS::SetDataReadOnly(&v8_flags, sizeof(v8_flags));
++#if V8_OS_OPENBSD
++  if (mimmutable(&v8_flags, sizeof(v8_flags)) == -1)
++    FATAL("unable to set immutability of v8_flags");
++#endif
+ }
+ 
+ // static
+--- deps/v8/src/regexp/gen-regexp-special-case.cc.orig
++++ deps/v8/src/regexp/gen-regexp-special-case.cc
+@@ -16,6 +16,10 @@
+ static const base::uc32 kSurrogateStart = 0xd800;
+ static const base::uc32 kSurrogateEnd = 0xdfff;
+ static const base::uc32 kNonBmpStart = 0x10000;
++
++static void RemoveSupplementary(icu::UnicodeSet& set) {
++  set.remove(static_cast<UChar32>(kNonBmpStart), 0x10ffff);
++}
+ 
+ // The following code generates "src/regexp/special-case.cc".
+ void PrintSet(std::ofstream& out, const char* name,
+@@ -63,6 +67,7 @@
+     }
+     current.set(i, i);
+     current.closeOver(USET_CASE_INSENSITIVE);
++    RemoveSupplementary(current);
+ 
+     // Check to see if all characters in the case-folding equivalence
+     // class as defined by UnicodeSet::closeOver all map to the same
+@@ -112,6 +117,7 @@
+       UChar32 canonical = RegExpCaseFolding::Canonicalize(c);
+       current.set(c, c);
+       current.closeOver(USET_CASE_INSENSITIVE);
++      RemoveSupplementary(current);
+       current.removeAll(ignore);
+       for (int32_t j = 0; j < current.getRangeCount(); j++) {
+         for (UChar32 c2 = current.getRangeStart(j);
+--- deps/v8/src/snapshot/embedded/platform-embedded-file-writer-base.cc.orig
++++ deps/v8/src/snapshot/embedded/platform-embedded-file-writer-base.cc
+@@ -148,6 +148,8 @@
+     return EmbeddedTargetOs::kWin;
+   } else if (string == "starboard") {
+     return EmbeddedTargetOs::kStarboard;
++  } else if (string == "openbsd") {
++    return EmbeddedTargetOs::kOpenBSD;
+   } else if (string == "zos") {
+     return EmbeddedTargetOs::kZOS;
+   } else {
+--- deps/v8/src/snapshot/embedded/platform-embedded-file-writer-base.h.orig
++++ deps/v8/src/snapshot/embedded/platform-embedded-file-writer-base.h
+@@ -36,6 +36,7 @@
+   kMac,
+   kWin,
+   kStarboard,
++  kOpenBSD,
+   kZOS,
+   kGeneric,  // Everything not covered above falls in here.
+ };
+--- deps/v8/src/snapshot/embedded/platform-embedded-file-writer-generic.cc.orig
++++ deps/v8/src/snapshot/embedded/platform-embedded-file-writer-generic.cc
+@@ -8,6 +8,10 @@
+ #include <cinttypes>
+ 
+ #include "src/objects/instruction-stream.h"
++
++#if V8_OS_OPENBSD
++#include <sys/param.h>
++#endif
+ 
+ namespace v8 {
+ namespace internal {
+@@ -35,6 +39,10 @@
+ void PlatformEmbeddedFileWriterGeneric::SectionText() {
+   if (target_os_ == EmbeddedTargetOs::kChromeOS) {
+     fprintf(fp_, ".section .text.hot.embedded\n");
++#if !defined(V8_TARGET_ARCH_IA32)
++  } else if (target_os_ == EmbeddedTargetOs::kOpenBSD) {
++    fprintf(fp_, ".section .openbsd.mutable,\"a\"\n");
++#endif
+   } else {
+     fprintf(fp_, ".section .text\n");
+   }
+@@ -75,6 +83,8 @@
+ #else
+   fprintf(fp_, ".balign 4096\n");
+ #endif
++#elif defined(V8_OS_OPENBSD) && !defined(V8_TARGET_ARCH_IA32)
++  fprintf(fp_, ".balign %d\n", PAGE_SIZE);
+ #else
+   fprintf(fp_, ".balign %d\n", static_cast<int>(kCodeAlignment));
+ #endif
+@@ -92,6 +102,8 @@
+ #else
+   fprintf(fp_, ".balign 4096\n");
+ #endif
++#elif defined(V8_OS_OPENBSD) && !defined(V8_TARGET_ARCH_IA32)
++  fprintf(fp_, ".balign %d\n", PAGE_SIZE);
+ #endif
+ }
+ 
+--- deps/v8/src/trap-handler/trap-handler.h.orig
++++ deps/v8/src/trap-handler/trap-handler.h
+@@ -15,10 +15,10 @@
+ 
+ namespace v8::internal::trap_handler {
+ 
+-// X64 on Linux, Windows, MacOS, FreeBSD.
++// X64 on Linux, Windows, MacOS, FreeBSD, OpenBSD.
+ #if V8_HOST_ARCH_X64 && V8_TARGET_ARCH_X64 &&                        \
+     ((V8_OS_LINUX && !V8_OS_ANDROID) || V8_OS_WIN || V8_OS_DARWIN || \
+-     V8_OS_FREEBSD)
++     V8_OS_FREEBSD || V8_OS_OPENBSD)
+ #define V8_TRAP_HANDLER_SUPPORTED true
+ // Arm64 native on Linux, Windows, MacOS.
+ #elif V8_TARGET_ARCH_ARM64 && V8_HOST_ARCH_ARM64 && \
+--- deps/v8/src/trap-handler/handler-inside-posix.cc.orig
++++ deps/v8/src/trap-handler/handler-inside-posix.cc
+@@ -62,6 +62,8 @@
+ #define CONTEXT_REG(reg, REG) &uc->uc_mcontext->__ss.__##reg
+ #elif V8_OS_FREEBSD
+ #define CONTEXT_REG(reg, REG) &uc->uc_mcontext.mc_##reg
++#elif V8_OS_OPENBSD
++#define CONTEXT_REG(reg, REG) &uc->sc_##reg
+ #else
+ #error "Unsupported platform."
+ #endif
+@@ -81,8 +83,12 @@
+   // si_code at its default of 0 for signals that don’t originate in hardware.
+   // The other conditions are only relevant for Linux.
+   return info->si_code > 0 && info->si_code != SI_USER &&
+-         info->si_code != SI_QUEUE && info->si_code != SI_TIMER &&
+-         info->si_code != SI_ASYNCIO && info->si_code != SI_MESGQ;
++         info->si_code != SI_QUEUE && info->si_code != SI_TIMER 
++#ifdef V8_OS_OPENBSD
++         ;
++#else
++         && info->si_code != SI_ASYNCIO && info->si_code != SI_MESGQ;
++#endif
+ }
+ 
+ class UnmaskOobSignalScope {
+--- deps/v8/src/trap-handler/handler-inside-posix.h.orig
++++ deps/v8/src/trap-handler/handler-inside-posix.h
+@@ -13,7 +13,7 @@
+ namespace internal {
+ namespace trap_handler {
+ 
+-#if V8_OS_LINUX || V8_OS_FREEBSD
++#if V8_OS_LINUX || V8_OS_FREEBSD || V8_OS_OPENBSD
+ constexpr int kOobSignal = SIGSEGV;
+ #elif V8_OS_DARWIN
+ constexpr int kOobSignal = SIGBUS;
+--- deps/v8/src/wasm/jump-table-assembler.cc.orig
++++ deps/v8/src/wasm/jump-table-assembler.cc
+@@ -114,6 +114,10 @@
+ }
+ 
+ bool JumpTableAssembler::EmitJumpSlot(Address target) {
++  intptr_t displacement = target - (pc_ + kJumpTableSlotEntryMarkerSize +
++                                    MacroAssembler::kIntraSegmentJmpInstrSize);
++  if (!is_int32(displacement)) return false;
++
+ #ifdef V8_ENABLE_CET_IBT
+   uint32_t endbr_insn = 0xfa1e0ff3;
+   uint32_t nop = 0x00401f0f;
+@@ -122,11 +126,7 @@
+   emit<uint32_t>(nop, kRelaxedStore);
+ #endif
+ 
+-  intptr_t displacement =
+-      target - (pc_ + MacroAssembler::kIntraSegmentJmpInstrSize);
+-  if (!is_int32(displacement)) return false;
+-
+-  uint8_t inst[kJumpTableSlotSize] = {
++  uint8_t inst[8] = {
+       0xe9, 0,    0,    0, 0,  // near_jmp displacement
+       0xcc, 0xcc, 0xcc,        // int3 * 3
+   };
+--- deps/v8/src/wasm/jump-table-assembler.h.orig
++++ deps/v8/src/wasm/jump-table-assembler.h
+@@ -184,8 +184,10 @@
+ #if V8_TARGET_ARCH_X64
+ #ifdef V8_ENABLE_CET_IBT
+   static constexpr int kJumpTableSlotSize = 16;
++  static constexpr int kJumpTableSlotEntryMarkerSize = 8;
+ #else  // V8_ENABLE_CET_IBT
+   static constexpr int kJumpTableSlotSize = 8;
++  static constexpr int kJumpTableSlotEntryMarkerSize = 0;
+ #endif
+   static constexpr int kJumpTableLineSize = kJumpTableSlotSize;
+   static constexpr int kFarJumpTableSlotSize = 16;
+--- deps/v8/third_party/abseil-cpp/absl/base/config.h.orig
++++ deps/v8/third_party/abseil-cpp/absl/base/config.h
+@@ -412,7 +412,7 @@
+ #ifdef ABSL_HAVE_SCHED_YIELD
+ #error ABSL_HAVE_SCHED_YIELD cannot be directly set
+ #elif defined(__linux__) || defined(__ros__) || defined(__native_client__) || \
+-    defined(__VXWORKS__)
++    defined(__VXWORKS__) || defined(__OpenBSD__)
+ #define ABSL_HAVE_SCHED_YIELD 1
+ #endif
+ 
+@@ -427,7 +427,8 @@
+ // platforms.
+ #ifdef ABSL_HAVE_SEMAPHORE_H
+ #error ABSL_HAVE_SEMAPHORE_H cannot be directly set
+-#elif defined(__linux__) || defined(__ros__) || defined(__VXWORKS__)
++#elif defined(__linux__) || defined(__ros__) || defined(__VXWORKS__) || \
++     defined(__OpenBSD__)
+ #define ABSL_HAVE_SEMAPHORE_H 1
+ #endif
+ 
+--- deps/v8/third_party/abseil-cpp/absl/base/internal/sysinfo.cc.orig
++++ deps/v8/third_party/abseil-cpp/absl/base/internal/sysinfo.cc
+@@ -30,7 +30,7 @@
+ #include <sys/syscall.h>
+ #endif
+ 
+-#if defined(__APPLE__) || defined(__FreeBSD__)
++#if defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__)
+ #include <sys/sysctl.h>
+ #endif
+ 
+@@ -198,6 +198,7 @@
+ 
+ #else
+ 
++#if !defined(__OpenBSD__)
+ // Helper function for reading a long from a file. Returns true if successful
+ // and the memory location pointed to by value is set to the value read.
+ static bool ReadLongFromFile(const char *file, long *value) {
+@@ -230,6 +231,7 @@
+   }
+   return ret;
+ }
++#endif
+ 
+ #if defined(ABSL_INTERNAL_UNSCALED_CYCLECLOCK_FREQUENCY_IS_CPU_FREQUENCY)
+ 
+@@ -329,9 +331,11 @@
+   // a new mode (turbo mode). Essentially, those frequencies cannot
+   // always be relied upon. The same reasons apply to /proc/cpuinfo as
+   // well.
++#if !defined(__OpenBSD__)
+   if (ReadLongFromFile("/sys/devices/system/cpu/cpu0/tsc_freq_khz", &freq)) {
+     return freq * 1e3;  // Value is kHz.
+   }
++#endif
+ 
+ #if defined(ABSL_INTERNAL_UNSCALED_CYCLECLOCK_FREQUENCY_IS_CPU_FREQUENCY)
+   // On these platforms, the TSC frequency is the nominal CPU
+@@ -350,10 +354,12 @@
+   // If CPU scaling is in effect, we want to use the *maximum*
+   // frequency, not whatever CPU speed some random processor happens
+   // to be using now.
++#if !defined(__OpenBSD__)
+   if (ReadLongFromFile("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq",
+                        &freq)) {
+     return freq * 1e3;  // Value is kHz.
+   }
++#endif
+ 
+   return 1.0;
+ #endif  // !ABSL_INTERNAL_UNSCALED_CYCLECLOCK_FREQUENCY_IS_CPU_FREQUENCY
+--- lib/internal/modules/cjs/loader.js.orig
++++ lib/internal/modules/cjs/loader.js
+@@ -2200,7 +2200,10 @@
+     path.resolve(process.execPath, '..') :
+     path.resolve(process.execPath, '..', '..');
+ 
+-  const paths = [path.resolve(prefixDir, 'lib', 'node')];
++  const paths = [
++      path.resolve(prefixDir, 'lib', 'node'),
++      path.resolve(prefixDir, 'lib', 'node_modules')
++  ];
+ 
+   if (homeDir) {
+     ArrayPrototypeUnshift(paths, path.resolve(homeDir, '.node_libraries'));
+--- lib/net.js.orig
++++ lib/net.js
+@@ -2124,22 +2124,12 @@
+ 
+     let rval = null;
+ 
+-    // Try to bind to the unspecified IPv6 address, see if IPv6 is available
+     if (!address && typeof fd !== 'number') {
+-      rval = createServerHandle(DEFAULT_IPV6_ADDR, port, 6, fd, flags);
+-
+-      if (typeof rval === 'number') {
+-        rval = null;
+-        address = DEFAULT_IPV4_ADDR;
+-        addressType = 4;
+-      } else {
+-        address = DEFAULT_IPV6_ADDR;
+-        addressType = 6;
+-      }
+-    }
+-
+-    if (rval === null)
+-      rval = createServerHandle(address, port, addressType, fd, flags);
++      address = DEFAULT_IPV4_ADDR;
++      addressType = 4;
++    }
++
++    rval = createServerHandle(address, port, addressType, fd, flags);
+ 
+     if (typeof rval === 'number') {
+       const error = new UVExceptionWithHostPort(rval, 'listen', address, port);
+--- src/cares_wrap.h.orig
++++ src/cares_wrap.h
+@@ -472,4 +472,109 @@
+ 
+ #endif  // defined(NODE_WANT_INTERNALS) && NODE_WANT_INTERNALS
+ 
++// arpa/nameser.h does not define these for OpenBSD
++typedef enum __ns_class {
++    ns_c_invalid = 0,       /* Cookie. */
++    ns_c_in = 1,            /* Internet. */
++    ns_c_2 = 2,             /* unallocated/unsupported. */
++    ns_c_chaos = 3,         /* MIT Chaos-net. */
++    ns_c_hs = 4,            /* MIT Hesiod. */
++    /* Query class values which do not appear in resource records */
++    ns_c_none = 254,        /* for prereq. sections in update requests */
++    ns_c_any = 255,         /* Wildcard match. */
++    ns_c_max = 65536
++} ns_class;
++
++typedef enum __ns_type {
++    ns_t_invalid = 0,       /* Cookie. */
++    ns_t_a = 1,             /* Host address. */
++    ns_t_ns = 2,            /* Authoritative server. */
++    ns_t_md = 3,            /* Mail destination. */
++    ns_t_mf = 4,            /* Mail forwarder. */
++    ns_t_cname = 5,         /* Canonical name. */
++    ns_t_soa = 6,           /* Start of authority zone. */
++    ns_t_mb = 7,            /* Mailbox domain name. */
++    ns_t_mg = 8,            /* Mail group member. */
++    ns_t_mr = 9,            /* Mail rename name. */
++    ns_t_null = 10,         /* Null resource record. */
++    ns_t_wks = 11,          /* Well known service. */
++    ns_t_ptr = 12,          /* Domain name pointer. */
++    ns_t_hinfo = 13,        /* Host information. */
++    ns_t_minfo = 14,        /* Mailbox information. */
++    ns_t_mx = 15,           /* Mail routing information. */
++    ns_t_txt = 16,          /* Text strings. */
++    ns_t_rp = 17,           /* Responsible person. */
++    ns_t_afsdb = 18,        /* AFS cell database. */
++    ns_t_x25 = 19,          /* X_25 calling address. */
++    ns_t_isdn = 20,         /* ISDN calling address. */
++    ns_t_rt = 21,           /* Router. */
++    ns_t_nsap = 22,         /* NSAP address. */
++    ns_t_nsap_ptr = 23,     /* Reverse NSAP lookup (deprecated). */
++    ns_t_sig = 24,          /* Security signature. */
++    ns_t_key = 25,          /* Security key. */
++    ns_t_px = 26,           /* X.400 mail mapping. */
++    ns_t_gpos = 27,         /* Geographical position (withdrawn). */
++    ns_t_aaaa = 28,         /* Ip6 Address. */
++    ns_t_loc = 29,          /* Location Information. */
++    ns_t_nxt = 30,          /* Next domain (security). */
++    ns_t_eid = 31,          /* Endpoint identifier. */
++    ns_t_nimloc = 32,       /* Nimrod Locator. */
++    ns_t_srv = 33,          /* Server Selection. */
++    ns_t_atma = 34,         /* ATM Address */
++    ns_t_naptr = 35,        /* Naming Authority PoinTeR */
++    ns_t_kx = 36,           /* Key Exchange */
++    ns_t_cert = 37,         /* Certification record */
++    ns_t_a6 = 38,           /* IPv6 address (deprecates AAAA) */
++    ns_t_dname = 39,        /* Non-terminal DNAME (for IPv6) */
++    ns_t_sink = 40,         /* Kitchen sink (experimentatl) */
++    ns_t_opt = 41,          /* EDNS0 option (meta-RR) */
++    ns_t_apl = 42,          /* Address prefix list (RFC3123) */
++    ns_t_ds = 43,           /* Delegation Signer (RFC4034) */
++    ns_t_sshfp = 44,        /* SSH Key Fingerprint (RFC4255) */
++    ns_t_rrsig = 46,        /* Resource Record Signature (RFC4034) */
++    ns_t_nsec = 47,         /* Next Secure (RFC4034) */
++    ns_t_dnskey = 48,       /* DNS Public Key (RFC4034) */
++    ns_t_tkey = 249,        /* Transaction key */
++    ns_t_tsig = 250,        /* Transaction signature. */
++    ns_t_ixfr = 251,        /* Incremental zone transfer. */
++    ns_t_axfr = 252,        /* Transfer zone of authority. */
++    ns_t_mailb = 253,       /* Transfer mailbox records. */
++    ns_t_maila = 254,       /* Transfer mail agent records. */
++    ns_t_any = 255,         /* Wildcard match. */
++    ns_t_uri = 256,         /* Uniform Resource Identifier (RFC7553) */
++    ns_t_caa = 257,         /* Certification Authority Authorization. */
++    ns_t_max = 65536
++} ns_type;
++
++typedef enum __ns_opcode {
++    ns_o_query = 0,         /* Standard query. */
++    ns_o_iquery = 1,        /* Inverse query (deprecated/unsupported). */
++    ns_o_status = 2,        /* Name server status query (unsupported). */
++                                /* Opcode 3 is undefined/reserved. */
++    ns_o_notify = 4,        /* Zone change notification. */
++    ns_o_update = 5,        /* Zone update message. */
++    ns_o_max = 6
++} ns_opcode;
++
++typedef enum __ns_rcode {
++    ns_r_noerror = 0,       /* No error occurred. */
++    ns_r_formerr = 1,       /* Format error. */
++    ns_r_servfail = 2,      /* Server failure. */
++    ns_r_nxdomain = 3,      /* Name error. */
++    ns_r_notimpl = 4,       /* Unimplemented. */
++    ns_r_refused = 5,       /* Operation refused. */
++    /* these are for BIND_UPDATE */
++    ns_r_yxdomain = 6,      /* Name exists */
++    ns_r_yxrrset = 7,       /* RRset exists */
++    ns_r_nxrrset = 8,       /* RRset does not exist */
++    ns_r_notauth = 9,       /* Not authoritative for zone */
++    ns_r_notzone = 10,      /* Zone of record different from zone section */
++    ns_r_max = 11,
++    /* The following are TSIG extended errors */
++    ns_r_badsig = 16,
++    ns_r_badkey = 17,
++    ns_r_badtime = 18
++} ns_rcode;
++
++
+ #endif  // SRC_CARES_WRAP_H_
+--- src/env.cc.orig
++++ src/env.cc
+@@ -777,19 +777,6 @@
+   } else if (!argv.empty()) {
+     exec_path = argv[0];
+   }
+-
+-  // On OpenBSD process.execPath will be relative unless we
+-  // get the full path before process.execPath is used.
+-#if defined(__OpenBSD__)
+-  uv_fs_t req;
+-  req.ptr = nullptr;
+-  if (0 ==
+-      uv_fs_realpath(nullptr, &req, exec_path.c_str(), nullptr)) {
+-    CHECK_NOT_NULL(req.ptr);
+-    exec_path = std::string(static_cast<char*>(req.ptr));
+-  }
+-  uv_fs_req_cleanup(&req);
+-#endif
+ 
+   return exec_path;
+ }
+--- tools/v8_gypfiles/abseil.gyp.orig
++++ tools/v8_gypfiles/abseil.gyp
+@@ -1,5 +1,9 @@
+ {
+   'includes': ['toolchain.gypi'],
++  'variables': {
++    'V8_ROOT': '../../deps/v8',
++  },
++  'includes': ['toolchain.gypi', 'features.gypi'],
+   'targets': [
+     {
+       'target_name': 'abseil',
+--- tools/v8_gypfiles/features.gypi.orig
++++ tools/v8_gypfiles/features.gypi
+@@ -327,7 +327,10 @@
+     'v8_advanced_bigint_algorithms%': 1,
+ 
+     # Enable 256-bit long vector re-vectorization pass in WASM compilation pipeline.
+-    'v8_enable_wasm_simd256_revec%' : 0
++    'v8_enable_wasm_simd256_revec%' : 0,
++
++    # Enable CET/IBT
++    'v8_enable_cet_ibt': 1
+   },
+ 
+   'target_defaults': {
+@@ -545,6 +548,9 @@
+       }],
+       ['v8_enable_wasm_simd256_revec==1', {
+         'defines': ['V8_ENABLE_WASM_SIMD256_REVEC',],
++      }],
++      ['v8_enable_cet_ibt==1', {
++        'defines': ['V8_ENABLE_CET_IBT',],
+       }],
+     ],  # conditions
+     'defines': [
+--- tools/v8_gypfiles/toolchain.gypi.orig
++++ tools/v8_gypfiles/toolchain.gypi
+@@ -589,7 +589,7 @@
+         'defines': [ '__C99FEATURES__=1' ],  # isinf() etc.
+       }],
+       ['OS=="freebsd" or OS=="openbsd"', {
+-        'cflags': [ '-I/usr/local/include' ],
++        'cflags': [ '-idirafter /usr/local/include' ],
+       }],
+       ['OS=="netbsd"', {
+         'cflags': [ '-I/usr/pkg/include' ],
+@@ -779,11 +779,9 @@
+               # Don't use -O3 with sanitizers.
+               ['asan==0 and msan==0 and lsan==0 \
+                 and tsan==0 and ubsan==0 and ubsan_vptr==0', {
+-                'cflags': ['-O3'],
+-                'cflags!': ['-O2'],
++                'cflags': ['-O2'],
+               }, {
+                 'cflags': ['-O2'],
+-                'cflags!': ['-O3'],
+               }],
+             ],
+           }],
+--- tools/v8_gypfiles/v8.gyp.orig
++++ tools/v8_gypfiles/v8.gyp
+@@ -724,7 +724,7 @@
+               }],
+               ['v8_enable_webassembly==1', {
+                 'conditions': [
+-                  ['OS in "linux mac ios freebsd openharmony"', {
++                  ['OS in "linux mac ios freebsd openharmony openbsd"', {
+                     'sources': [
+                       '<(V8_ROOT)/src/trap-handler/handler-inside-posix.h',
+                     ],
+@@ -767,7 +767,7 @@
+               }],
+               ['v8_enable_webassembly==1', {
+                 'conditions': [
+-                  ['((_toolset=="host" and host_arch=="arm64" or _toolset=="target" and target_arch=="arm64") and (OS in "linux mac openharmony")) or ((_toolset=="host" and host_arch=="x64" or _toolset=="target" and target_arch=="x64") and (OS in "linux mac openharmony"))', {
++                  ['((_toolset=="host" and host_arch=="arm64" or _toolset=="target" and target_arch=="arm64") and (OS in "linux mac openharmony openbsd")) or ((_toolset=="host" and host_arch=="x64" or _toolset=="target" and target_arch=="x64") and (OS in "linux mac openharmony openbsd"))', {
+                     'sources': [
+                       '<(V8_ROOT)/src/trap-handler/handler-inside-posix.h',
+                     ],
+@@ -1163,7 +1163,7 @@
+             }],
+             ['v8_enable_webassembly==1', {
+               'conditions': [
+-                ['OS in "linux mac ios freebsd openharmony"', {
++                ['OS in "linux mac ios freebsd openharmony openbsd"', {
+                   'sources': [
+                     '<(V8_ROOT)/src/trap-handler/handler-inside-posix.cc',
+                     '<(V8_ROOT)/src/trap-handler/handler-outside-posix.cc',
+@@ -1191,7 +1191,7 @@
+           'conditions': [
+             ['v8_enable_webassembly==1', {
+               'conditions': [
+-                ['((_toolset=="host" and host_arch=="arm64" or _toolset=="target" and target_arch=="arm64") and (OS in "linux mac ios openharmony")) or ((_toolset=="host" and host_arch=="x64" or _toolset=="target" and target_arch=="x64") and (OS in "linux mac openharmony"))', {
++                ['((_toolset=="host" and host_arch=="arm64" or _toolset=="target" and target_arch=="arm64") and (OS in "linux mac ios openharmony openbsd")) or ((_toolset=="host" and host_arch=="x64" or _toolset=="target" and target_arch=="x64") and (OS in "linux mac openharmony openbsd"))', {
+                   'sources': [
+                     '<(V8_ROOT)/src/trap-handler/handler-inside-posix.cc',
+                     '<(V8_ROOT)/src/trap-handler/handler-outside-posix.cc',
+@@ -1239,7 +1239,7 @@
+           'conditions': [
+             ['v8_enable_webassembly==1', {
+               'conditions': [
+-                ['((_toolset=="host" and host_arch=="riscv64" or _toolset=="target" and target_arch=="riscv64") and (OS=="linux")) or ((_toolset=="host" and host_arch=="x64" or _toolset=="target" and target_arch=="x64") and (OS=="linux"))', {
++                ['((_toolset=="host" and host_arch=="riscv64" or _toolset=="target" and target_arch=="riscv64") and (OS=="linux" or OS=="openbsd")) or ((_toolset=="host" and host_arch=="x64" or _toolset=="target" and target_arch=="x64") and (OS=="linux"))', {
+                   'sources': [
+                     '<(V8_ROOT)/src/trap-handler/handler-inside-posix.cc',
+                     '<(V8_ROOT)/src/trap-handler/handler-outside-posix.cc',
+@@ -1334,7 +1334,7 @@
+         # Platforms that don't have Compare-And-Swap (CAS) support need to link atomic library
+         # to implement atomic memory access.
+         # Clang needs it for some atomic operations (https://clang.llvm.org/docs/Toolchain.html#atomics-library).
+-        ['(OS=="linux" and clang==1) or (v8_current_cpu in ["mips64", "mips64el", "arm", "riscv64", "loong64"])', {
++        ['(OS=="linux" and clang==1) or (v8_current_cpu in [])', {
+           'link_settings': {
+             'libraries': ['-latomic', ],
+           },
+--- src/ffi/jit_memory.cc.orig
++++ src/ffi/jit_memory.cc
+@@ -23,6 +23,11 @@
+ namespace {
+ 
+ bool SelfTest() {
++#if defined(__OpenBSD__)
++  // The amd64 emitter lacks an IBT entry landing pad. Keep libffi calls
++  // and callbacks; do not probe/emit fast stubs until that path is reviewed.
++  return false;
++#endif
+ #if !defined(__aarch64__) && !defined(_M_ARM64) && !defined(__x86_64__) &&     \
+     !defined(_M_X64) && !defined(__powerpc64__) && !defined(__ppc64__) &&      \
+     !defined(__PPC64__) && !defined(__loongarch64) &&                          \

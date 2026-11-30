@@ -9,7 +9,7 @@ inst_setup() {
 	mkdir -p "$T/x/bin" "$T/x/share" "$R/etc/hotplug" "$R/etc/login.conf.d" "$R/root" "$R/var/db" "$R/usr/local/sbin" "$R/usr/local/bin"
 	cp -R "$REPO/.local/share/openbsd" "$T/x/share/"
 	derived .local/bin/vertrice-install x/bin/vertrice-install \
-		"s|/etc/|$R/etc/|g; s|/root/|$R/root/|g; s|/var/db/hotplug-disk|$R/var/db/hotplug-disk|g; s|/var/db/clamav|$R/var/db/clamav|g; s|/usr/local/share/examples/clamav/certs/clamav.crt|$T/clamav.crt|g; s|/usr/local/bin/|$R/usr/local/bin/|g; s|upgrade.sh /usr/local/sbin/vertrice-upgrade|upgrade.sh $R/usr/local/sbin/vertrice-upgrade|" >/dev/null
+		"s|/etc/|$R/etc/|g; s|/root/|$R/root/|g; s|/var/db/hotplug-disk|$R/var/db/hotplug-disk|g; s|/var/db/clamav|$R/var/db/clamav|g; s|/usr/local/share/examples/clamav/certs/clamav.crt|$T/clamav.crt|g; s|/usr/local/bin/|$R/usr/local/bin/|g; s|upgrade.sh /usr/local/sbin/vertrice-upgrade|upgrade.sh $R/usr/local/sbin/vertrice-upgrade|; s|node-install /usr/local/sbin/|node-install $R/usr/local/sbin/|; s|/usr/local/vertrice-build|$R/usr/local/vertrice-build|" >/dev/null
 	# Verify the future root:wheel argv without changing fixture ownership.
 	cat >"$T/bin/install" <<'EOF'
 #!/bin/sh
@@ -104,6 +104,12 @@ t_install_system() {
 	cmp -s "$data/upgrade.sh" "$R/usr/local/sbin/vertrice-upgrade" || fail "updater not installed"
 	[ -n "$(find "$R/usr/local/sbin/vertrice-upgrade" -perm 0755)" ] || fail "updater mode is not 0755"
 	logged "^install -o root -g wheel -m 755 upgrade.sh $R/usr/local/sbin/vertrice-upgrade\$"
+	cmp -s "$data/node-install" "$R/usr/local/sbin/vertrice-node-install" || fail "no vertrice-node-install"
+	# The one password-free rule for it, exactly: that script, wheel, nothing more.
+	eq "node-install doas rule" 'permit nopass :wheel cmd /usr/local/sbin/vertrice-node-install' \
+		"$(grep vertrice-node-install "$R/etc/doas.conf" | grep -v '^#')"
+	logged "^install -o root -g wheel -m 755 node-install $R/usr/local/sbin/vertrice-node-install\$"
+	logged "^install -d -o puffy -m 700 $R/usr/local/vertrice-build\$"
 	eq "root's crontab: kept, plus the updater jobs" "$(printf '0\t*\t*\t*\t*\t/usr/bin/newsyslog\n'; inst_fragments)" \
 		"$(cat "$VT_STATE/crontab.user")"
 	grep -Eq '^30	3	\*	\*	\*	-ns /usr/local/sbin/vertrice-upgrade # vertrice$' "$VT_STATE/crontab.user" ||

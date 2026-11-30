@@ -35,6 +35,12 @@ for line in (repo / '.local/share/openbsd/pi/packages').read_text().splitlines()
     if fields:
         name = fields[0]
         installed.add(name.rsplit('@', 1)[0] if '@' in name[1:] else name)
+opencode = (repo / '.local/bin/openbsd/vertrice-opencode-setup').read_text()
+found = re.search(r"^NPM_PACKAGES = \(([^)]*)\)", opencode, re.M)
+if not found:
+    failures.append('vertrice-opencode-setup: NPM_PACKAGES not found')
+else:
+    installed |= set(re.findall(r"'([^']+)'", found.group(1)))
 for name in sorted(installed - approved):
     failures.append(f'npm package {name} is installed but not on .local/share/openbsd/npm-approved')
 

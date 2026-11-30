@@ -1,0 +1,141 @@
+OpenTUI's native library for OpenBSD (patch -p1 in packages/native).
+
+- build.zig: accept Zig 0.17.1, OpenBSD's package of 0.17, and translate the
+  C ABI header through src/context-abi-openbsd.h: Zig's translate-c cannot
+  read OpenBSD's nested __CONCAT in UINT32_C/UINT64_C.
+- clipboard: OpenBSD has no nonblocking pthread join; a worker says when it
+  is done (worker-completion.zig) and is joined only then.
+
+--- a/build.zig
++++ b/build.zig
+@@ -10,5 +10,6 @@
+ const SUPPORTED_ZIG_VERSIONS = [_]SupportedZigVersion{
+     .{ .major = 0, .minor = 17, .patch = 0 },
++    .{ .major = 0, .minor = 17, .patch = 1 },
+ };
+ 
+ const SupportedTarget = struct {
+@@ -522,7 +523,10 @@
+     target: std.Build.ResolvedTarget,
+ ) void {
+     const header = b.addTranslateC(.{
+-        .root_source_file = b.path("include/opentui.h"),
++        .root_source_file = b.path(if (target.result.os.tag == .openbsd)
++            "src/context-abi-openbsd.h"
++        else
++            "include/opentui.h"),
+         .target = target,
+         .optimize = optimize,
+     });
+--- a/src/clipboard/host.zig
++++ b/src/clipboard/host.zig
+@@ -9,6 +9,7 @@
+ const clipboard_windows_dib = @import("windows-dib.zig");
+ const clipboard_macos = @import("macos.zig");
+ const sync = @import("sync.zig");
++const worker_completion = @import("worker-completion.zig");
+ const posix_io = @import("posix-io.zig");
+ const test_env = @import("../tests/test-env.zig");
+ 
+@@ -102,7 +103,7 @@
+ extern "c" fn pthread_tryjoin_np(thread: std.Thread.Handle, result: ?*?*anyopaque) c_int;
+ extern "c" fn pthread_peekjoin_np(thread: std.Thread.Handle, result: ?*?*anyopaque) c_int;
+ 
+-fn tryJoinThread(thread: std.Thread) bool {
++fn tryJoinThread(thread: std.Thread, completion: ?*const worker_completion.Completion) bool {
+     return switch (builtin.os.tag) {
+         .linux => switch (pthread_tryjoin_np(thread.getHandle(), null)) {
+             0 => true,
+@@ -137,6 +138,7 @@
+             thread.join();
+             break :blk true;
+         },
++        .openbsd => (completion orelse return false).tryJoin(thread),
+         else => @compileError("Unsupported clipboard worker target"),
+     };
+ }
+@@ -147,6 +149,7 @@
+     service: *Service,
+     mutex: sync.Mutex = .{},
+     thread: ?std.Thread = null,
++    worker_done: worker_completion.Completion = .{},
+     status: OperationStatus = .pending,
+     cancel_requested: bool = false,
+     kind: OperationKind,
+@@ -184,6 +187,8 @@
+     started_ns: i128 = 0,
+ 
+     fn waylandBmpWorker(operation: *Operation) void {
++        // Registered first: runs after mutex unlock and every other cleanup.
++        defer operation.worker_done.finish();
+         const converted = clipboard_windows_dib.convertBmpToPng(
+             operation.allocator,
+             operation.transfer_data.items,
+@@ -370,7 +375,7 @@
+             return false;
+         }
+         operation.mutex.unlock();
+-        if (!tryJoinThread(thread)) return false;
++        if (!tryJoinThread(thread, &operation.worker_done)) return false;
+         operation.mutex.lock();
+         operation.thread = null;
+         operation.mutex.unlock();
+@@ -771,7 +776,7 @@
+                     // The worker publishes exited immediately before returning; Mach does not
+                     // reliably expose terminated pthreads as TH_STATE_HALTED.
+                     thread.join();
+-                } else if (!tryJoinThread(thread)) return .pending;
++                } else if (!tryJoinThread(thread, null)) return .pending;
+                 service.platform_thread = null;
+             }
+         }
+@@ -1079,6 +1084,7 @@
+         }
+ 
+         operation.wayland_conversion_started = true;
++        operation.worker_done.reset();
+         operation.thread = std.Thread.spawn(.{}, Operation.waylandBmpWorker, .{operation}) catch {
+             operation.wayland_conversion_started = false;
+             operation.rememberFailure(.internal, "Failed to start Wayland BMP conversion worker");
+--- /dev/null
++++ b/src/context-abi-openbsd.h
+@@ -0,0 +1,12 @@
++/* Zig translate-c cannot translate OpenBSD's nested __CONCAT in UINT*_C.
++ * Keep this workaround private to the translated ABI module, not installed
++ * headers or other C translation units. All opentui.h uses are integer literals.
++ * Cast to the standard least-width unsigned types: same values and unsigned
++ * expression types as OpenBSD's U/ULL suffixes, including high-bit constants.
++ */
++#include <stdint.h>
++#undef UINT32_C
++#undef UINT64_C
++#define UINT32_C(value) ((uint_least32_t)(value))
++#define UINT64_C(value) ((uint_least64_t)(value))
++#include "../include/opentui.h"
+--- /dev/null
++++ b/src/clipboard/worker-completion.zig
+@@ -0,0 +1,24 @@
++const std = @import("std");
++
++/// For targets without a nonblocking pthread join. The owner must serialize
++/// reset/tryJoin and consume each thread handle once. Publish completion as the
++/// worker's LAST access to owner storage, after unlocking and all other defers.
++/// The guarded join waits only for the thread runtime epilogue, never the job.
++/// This is not a wait-free OS termination query: preemption can delay the join.
++pub const Completion = struct {
++    done: std.atomic.Value(bool) = .init(false),
++
++    pub fn reset(self: *Completion) void {
++        self.done.store(false, .release);
++    }
++
++    pub fn finish(self: *Completion) void {
++        self.done.store(true, .release);
++    }
++
++    pub fn tryJoin(self: *const Completion, thread: std.Thread) bool {
++        if (!self.done.load(.acquire)) return false;
++        thread.join();
++        return true;
++    }
++};

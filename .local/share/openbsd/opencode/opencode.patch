@@ -1,0 +1,130 @@
+OpenCode for OpenBSD (git apply in the release's source).
+
+- target.ts: openbsd-x64 is a Node target. Its PTY is node-pty, compiled by
+  vertrice-opencode-setup; there are no file-watcher, FFF or persistent-PTY
+  binaries for it, so OpenCode runs without them as it does when they fail.
+- node-assets.ts, vite.node.config.ts: stage and point at only the native
+  assets a target has.
+- migration-overlay.tsx, verify-artifact.ts: Node has no Bun.sleep or Bun.file.
+
+diff --git a/packages/cli/script/node-assets.ts b/packages/cli/script/node-assets.ts
+index 3022022..ddc4fa3 100644
+--- a/packages/cli/script/node-assets.ts
++++ b/packages/cli/script/node-assets.ts
+@@ -32,9 +32,9 @@ export async function collectNodeAssets(target: NodeTarget) {
+       arch: target.arch,
+       ...(target.platform === "linux" ? { libc: "glibc" as const } : {}),
+     }),
+-    { key: target.parcelWatcherAsset, source: fileURLToPath(import.meta.resolve(target.parcelWatcherPackage)) },
+-    { key: target.fffAsset, source: fileURLToPath(import.meta.resolve(target.fffPackage)) },
+-    { key: target.fffFfiAsset, source: fileURLToPath(import.meta.resolve(target.fffFfiPackage)) },
++    ...(target.parcelWatcherAsset ? [{ key: target.parcelWatcherAsset, source: fileURLToPath(import.meta.resolve(target.parcelWatcherPackage)) }] : []),
++    ...(target.fffAsset ? [{ key: target.fffAsset, source: fileURLToPath(import.meta.resolve(target.fffPackage)) }] : []),
++    ...(target.fffFfiAsset ? [{ key: target.fffFfiAsset, source: fileURLToPath(import.meta.resolve(target.fffFfiPackage)) }] : []),
+     {
+       key: photonWasmAsset,
+       source: fileURLToPath(import.meta.resolve(photonWasmAsset)),
+diff --git a/packages/cli/script/verify-artifact.ts b/packages/cli/script/verify-artifact.ts
+index 68b8e9c..28defe1 100644
+--- a/packages/cli/script/verify-artifact.ts
++++ b/packages/cli/script/verify-artifact.ts
+@@ -1,3 +1,4 @@
++import { createReadStream } from "node:fs"
+ import { stat } from "node:fs/promises"
+ import path from "node:path"
+ import { collectFiles } from "./files"
+@@ -47,11 +48,8 @@ async function artifactFiles(target: string): Promise<string[]> {
+ 
+ async function scan(file: string) {
+   let trailing = ""
+-  const reader = Bun.file(file).stream().getReader()
+-  while (true) {
+-    const chunk = await reader.read()
+-    if (chunk.done) return
+-    const text = trailing + Buffer.from(chunk.value).toString("latin1")
++  for await (const chunk of createReadStream(file)) {
++    const text = trailing + Buffer.from(chunk).toString("latin1")
+     const leaked = forbidden.find((marker) => text.includes(marker))
+     if (leaked) throw new Error(`Artifact file ${file} contains forbidden simulation payload: ${leaked}`)
+     trailing = text.slice(-overlap)
+diff --git a/packages/cli/src/node/target.ts b/packages/cli/src/node/target.ts
+index 4fba2d4..f60c93b 100644
+--- a/packages/cli/src/node/target.ts
++++ b/packages/cli/src/node/target.ts
+@@ -1,12 +1,29 @@
+-const platforms = ["darwin", "linux", "win32"] as const
++const platforms = ["darwin", "linux", "win32", "openbsd"] as const
+ 
+ export type NodeTarget = ReturnType<typeof nodeTarget>
+ 
+ export function nodeTarget(platform: string, arch: string) {
+-  if (!platforms.includes(platform as (typeof platforms)[number]) || (arch !== "arm64" && arch !== "x64")) {
++  if (
++    !platforms.includes(platform as (typeof platforms)[number]) ||
++    (arch !== "arm64" && arch !== "x64") ||
++    (platform === "openbsd" && arch !== "x64")
++  ) {
+     throw new Error(`Unsupported Node executable target: ${platform}-${arch}`)
+   }
+ 
++  // OpenBSD: node-pty built from source; no watcher, FFF or persistent PTY binaries.
++  if (platform === "openbsd")
++    return {
++      platform: "openbsd" as const,
++      arch: "x64" as const,
++      nodePtyPackage: "node-pty",
++      nodePtyEntryAsset: "node-pty/lib/index.js",
++      parcelWatcherAsset: undefined,
++      fffAsset: undefined,
++      fffFfiAsset: undefined,
++      opencodePtyAsset: undefined,
++    }
++
+   const targetPlatform = platform as (typeof platforms)[number]
+   const targetArch = arch as "arm64" | "x64"
+   const nodePtyPackage = `@lydell/node-pty-${targetPlatform}-${targetArch}`
+diff --git a/packages/cli/vite.node.config.ts b/packages/cli/vite.node.config.ts
+index 071e244..9f5eef2 100644
+--- a/packages/cli/vite.node.config.ts
++++ b/packages/cli/vite.node.config.ts
+@@ -235,10 +235,10 @@ if (__ocIsSea()) {
+ process.env.OPENCODE_NODE_ASSETS_DIR = __ocAssetRoot
+ process.env.OTUI_ASSET_ROOT = __ocAssetRoot
+ process.env.OPENCODE_NODE_PTY_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.nodePtyEntryAsset)})
+-process.env.OPENCODE_PARCEL_WATCHER_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.parcelWatcherAsset)})
++${input.target.parcelWatcherAsset ? `process.env.OPENCODE_PARCEL_WATCHER_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.parcelWatcherAsset)})` : ""}
+ process.env.OPENCODE_PHOTON_WASM_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(photonWasmAsset)})
+-process.env.FFF_BINARY_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.fffAsset)})
+-process.env.OPENCODE_FFF_FFI_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.fffFfiAsset)})
++${input.target.fffAsset ? `process.env.FFF_BINARY_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.fffAsset)})` : ""}
++${input.target.fffFfiAsset ? `process.env.OPENCODE_FFF_FFI_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.fffFfiAsset)})` : ""}
+ if (__ocPersistentPty && !process.env.OPENCODE_PTY_BIN) process.env.OPENCODE_PTY_BIN = __ocPath.join(__ocAssetRoot, __ocPersistentPty)
+ try {
+   globalThis.__OPENCODE_FFF_FFI = require(process.env.OPENCODE_FFF_FFI_PATH)
+diff --git a/packages/tui/src/component/migration-overlay.tsx b/packages/tui/src/component/migration-overlay.tsx
+index 3f6676f..55bc4b8 100644
+--- a/packages/tui/src/component/migration-overlay.tsx
++++ b/packages/tui/src/component/migration-overlay.tsx
+@@ -1,4 +1,5 @@
+ import { createSignal, onCleanup, onMount, Show } from "solid-js"
++import { setTimeout as sleep } from "node:timers/promises"
+ import { useClient } from "../context/client"
+ import { useTheme } from "../context/theme"
+ import { SplitBorder } from "../ui/border"
+@@ -16,14 +17,14 @@ export function MigrationOverlay() {
+   const abort = new AbortController()
+ 
+   onMount(async () => {
+-    await Bun.sleep(1_000)
++    await sleep(1_000)
+     void (async () => {
+       while (true) {
+         const status = await client.api.experimental.migration.v1.status({ signal: abort.signal })
+         setProgress(status.status === "running" ? status.progress : undefined)
+         if (status.status === "completed") return
+         if (status.status === "error") throw new Error(status.error)
+-        await Bun.sleep(1_000)
++        await sleep(1_000)
+       }
+     })().catch((error) => {
+       if (abort.signal.aborted) return
