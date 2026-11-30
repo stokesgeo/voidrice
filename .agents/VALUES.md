@@ -14,6 +14,12 @@ Means, strongest first:
   lines tested to change agent behaviour.
 - **none**: known, not yet carried out by anything.
 
+Prose does not direct the style of code the owner will not read (type hints,
+formatting and the like). Tools may: a linter, formatter or language server in
+the harness is welcome when it provably improves the output. The aim is always
+a better harness: more of the work checked and improved by deterministic
+tools, so agents have clear targets to meet.
+
 Agents may propose values or new means; only the owner adds them here.
 
 ## Core
@@ -59,7 +65,7 @@ Agents may propose values or new means; only the owner adds them here.
 |---|---|---|
 | Rigour | skill review | |
 | Composability: small Unix tools, plain text and files | skill coding-workflow | |
-| Language order: sh/ksh, C (with the owner), Rust, Go, Python for scripts; JavaScript only where the host fixes it, otherwise a sign of a bad earlier decision | skill coding-workflow | Python policy (to decide); test: new .js/.ts outside host-fixed places fails |
+| Language order: sh/ksh, C (with the owner), Rust, Go (to learn it, or Go projects), Python for one-off work; lasting tools in sh, ksh, C or Rust; JavaScript only where the host fixes it, otherwise a sign of a bad earlier decision | skill coding-workflow | Python policy (to decide); test: new .js/.ts outside host-fixed places fails |
 | Close to the machine; no object-oriented style | skill coding-workflow | lint: new `class` in Vertrice's own code fails a test |
 | Sane security: real protection where it matters, no ceremony | tool: Crush box, Pi and Crush privacy hooks, signature checks | |
 | No walls between the owner's own tools | always (tested); tool: Crush box opens HOME | |

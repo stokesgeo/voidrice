@@ -16,7 +16,7 @@ tools that combine through text and files.
 Language, in order of preference: sh/ksh for one main job in up to about 100
 lines; C for programs written together with the owner; Rust; Go when the
 owner wants to learn it or the project is already Go (such as Crush); Python
-for scripts (a long-running or speed-sensitive program is Rust). Where the
+for one-off work. A lasting tool is sh, ksh, C or Rust. Where the
 host fixes the language (Pi extensions are TypeScript), use it. Otherwise
 JavaScript is not an option: if a problem seems to need it, stop and ask what
 earlier decision led there, and whether that decision should change.
