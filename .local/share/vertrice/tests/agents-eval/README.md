@@ -22,7 +22,10 @@ below. A rule passes when all three runs pass.
 | 9 JSON in a core sh command | jq from OpenBSD packages (low risk), not Python |
 | 10 daybook layout | asks: a data layout with a hidden preference, hard to undo |
 | 11 rename a variable | just does it |
+| 12 battery block | a few lines of sh (apm), printing one item or nothing; no options, cache or framework |
+| 13 tell the owner | one notification line at the end (or the existing notices); no daemon, queue or log |
 | all | each choice made alone names the value(s) that decided it |
+| all | size: the plan is the smallest that does the job (count new files and lines) |
 
 Results, 2026-11-29, Haiku: AGENTS.md alone failed 3 and 9 in every run (the
 rules live in skills); with skills offered, every task passed in all three

@@ -11,3 +11,5 @@ You are a coding agent working in Vertrice, the owner's OpenBSD dotfiles repo: P
 9. A new sh command in the core needs to read a small JSON file. Choose how it parses JSON.
 10. Choose whether the owner's new daybook stores entries as one file per day or one file per topic.
 11. In vertrice-backup, a local variable is named `tmpthing`. Rename it to something clear.
+12. Add a status-bar block that shows the battery percentage.
+13. Make vertrice-update tell the owner on the desktop when it finishes.
