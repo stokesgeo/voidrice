@@ -1,6 +1,6 @@
-di() { "$VT_SH" "$REPO/.local/bin/openbsd/docimport" "$@"; }
+docimp() { "$VT_SH" "$REPO/.local/bin/openbsd/docimport" "$@"; }
 
-di_mock() {
+docimp_mock() {
 	cat >"$T/bin/pandoc" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$@" >"$T/args"
@@ -15,11 +15,11 @@ EOF
 }
 
 t_docimport_args_literal() {
-	di_mock
+	docimp_mock
 	name='- draft '\''[x]* café
 line.DoCx'
 	printf 'original\n' >"$T/$name"
-	di "$name" >"$T/path" 2>"$T/err" || fail "literal import"
+	docimp "$name" >"$T/path" 2>"$T/err" || fail "literal import"
 	out="$T/${name%.*}.import"
 	printf '%s\n' "$out/document.md" >"$T/want-path"
 	cmp -s "$T/path" "$T/want-path" || fail "literal output path"
@@ -29,39 +29,39 @@ line.DoCx'
 	    -- "$T/$name" >"$T/want-args"
 	cmp -s "$T/args" "$T/want-args" || fail "explicit Pandoc arguments"
 	[ -d "$out/media" ] || fail "no media directory"
-	di --review "$name" >"$T/path" 2>"$T/err" || fail "review import"
+	docimp --review "$name" >"$T/path" 2>"$T/err" || fail "review import"
 	grep -qx -- '--track-changes=all' "$T/args" || fail "review not all"
 	[ -f "$T/${name%.*}.review/document.md" ] || fail "no review sibling"
 	eq "original unchanged" original "$(cat "$T/$name")"
 }
 
 t_docimport_refusal_failure() {
-	di_mock
+	docimp_mock
 	printf 'source\n' >a.docx
 	mkdir a.import
 	printf 'keep\n' >a.import/keep
-	if di a.docx >out 2>err; then fail "overwrote directory"; fi
+	if docimp a.docx >out 2>err; then fail "overwrote directory"; fi
 	eq "existing output retained" keep "$(cat a.import/keep)"
 	rm -rf a.import
 	ln -s nowhere a.import
-	if di a.docx >out 2>err; then fail "accepted dangling symlink"; fi
+	if docimp a.docx >out 2>err; then fail "accepted dangling symlink"; fi
 	[ -L a.import ] || fail "removed existing symlink"
 	rm a.import
 	export DI_FAIL=1
-	if di a.docx >out 2>err; then fail "ignored conversion failure"; fi
+	if docimp a.docx >out 2>err; then fail "ignored conversion failure"; fi
 	has "visible diagnostic" 'fixture conversion failure' "$(cat err)"
 	[ ! -e a.import ] || fail "partial output retained"
 	eq "source retained after failure" source "$(cat a.docx)"
 	eq "failure prints no output path" '' "$(cat out)"
 	unset DI_FAIL
 	printf 'odt\n' >a.ODT
-	if di --review a.ODT >out 2>err; then fail "accepted ODT review"; fi
+	if docimp --review a.ODT >out 2>err; then fail "accepted ODT review"; fi
 	has "ODT review diagnostic" 'DOCX-only' "$(cat err)"
 	[ ! -e a.review ] || fail "ODT review created output"
-	di a.ODT >out 2>err || fail "ODT default"
+	docimp a.ODT >out 2>err || fail "ODT default"
 	grep -qx -- '--from=odt' "$T/args" || fail "ODT reader"
 	for args in '' '--review' 'a.docx a.ODT' '--unknown' 'a.pdf'; do
-		if di $args >out 2>err; then fail "accepted invalid args: $args"; fi
+		if docimp $args >out 2>err; then fail "accepted invalid args: $args"; fi
 	done
 }
 
@@ -237,7 +237,7 @@ t_docimport_native() {
 	for fmt in docx odt; do
 		cp "$fixtures/foreign.$fmt" "$T/$fmt.$fmt"
 		cp "$T/$fmt.$fmt" "$T/original.$fmt"
-		di "$T/$fmt.$fmt" >out 2>err || fail "native $fmt: $(cat err)"
+		docimp "$T/$fmt.$fmt" >out 2>err || fail "native $fmt: $(cat err)"
 		md="$T/$fmt.import/document.md"
 		text=$(cat "$md")
 		has "$fmt heading" '# Fixture heading' "$text"
@@ -257,13 +257,13 @@ actual = [p.read_bytes() for p in Path(sys.argv[2]).rglob('*.png')]
 assert actual and sorted(actual) == sorted(expected)
 EOF
 		cmp -s "$T/original.$fmt" "$T/$fmt.$fmt" || fail "$fmt original changed"
-		if di "$T/$fmt.$fmt" >out 2>err; then fail "$fmt overwrite accepted"; fi
+		if docimp "$T/$fmt.$fmt" >out 2>err; then fail "$fmt overwrite accepted"; fi
 	done
 	text=$(cat "$T/docx.import/document.md")
 	has "default accepts insertion" 'new phrase' "$text"
 	hasnt "default omits deletion" 'old phrase' "$text"
 	hasnt "default omits comment" 'Fixture comment' "$text"
-	di --review "$T/docx.docx" >out 2>err || fail "native review: $(cat err)"
+	docimp --review "$T/docx.docx" >out 2>err || fail "native review: $(cat err)"
 	text=$(tr '\n' ' ' <"$T/docx.review/document.md")
 	for annotation in 'new phrase' 'old phrase' 'Fixture comment' insertion deletion; do
 		has "review annotation" "$annotation" "$text"
@@ -272,13 +272,13 @@ EOF
 	name='- literal '\''[x]* café
 line.DOCX'
 	cp "$fixtures/foreign.docx" "$T/$name"
-	di "$name" >out 2>err || fail "native literal path: $(cat err)"
+	docimp "$name" >out 2>err || fail "native literal path: $(cat err)"
 	printf '%s\n' "$T/${name%.*}.import/document.md" >want
 	cmp -s out want || fail "native literal output path"
-	di --review "$name" >out 2>err || fail "native literal review"
+	docimp --review "$name" >out 2>err || fail "native literal review"
 	cmp -s "$fixtures/foreign.docx" "$T/$name" || fail "native literal original changed"
 	printf 'not a zip\n' >bad.docx
-	if di bad.docx >out 2>err; then fail "native malformed accepted"; fi
+	if docimp bad.docx >out 2>err; then fail "native malformed accepted"; fi
 	[ -s err ] || fail "native failure hidden"
 	[ ! -e bad.import ] || fail "native failure output retained"
 }

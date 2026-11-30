@@ -5,7 +5,7 @@ vertrice() { "$VT_SH" "$REPO/.local/bin/openbsd/vertrice" "$@"; }
 
 # A home repository like the installed one: a bare repo at
 # ~/.local/share/vertrice.git with HOME as its work tree.
-home_repo() {
+vertrice_home_repo() {
 	command -v git >/dev/null 2>&1 || skip 'no git'
 	mkdir -p "$HOME/.config/demo"
 	git init -q --bare "$HOME/.local/share/vertrice.git" || fail 'git init'
@@ -53,7 +53,7 @@ t_vertrice_dispatch() {
 }
 
 t_vertrice_refresh() {
-	home_repo
+	vertrice_home_repo
 	echo mine >"$HOME/.config/demo/conf"
 	out=$(vertrice refresh "$HOME/.config/demo/conf" </dev/null) || fail "refresh failed: $out"
 	eq 'the file is Vertrice'\''s again' shipped "$(cat "$HOME/.config/demo/conf")"
@@ -68,7 +68,7 @@ t_vertrice_refresh() {
 }
 
 t_vertrice_status() {
-	home_repo
+	vertrice_home_repo
 	echo changed >"$HOME/.config/demo/conf"
 	setsysctl kern.version 'OpenBSD 8.0-current (GENERIC.MP) #167: Fri Nov 27 2026'
 	gen=$HOME/.local/share/vertrice-pi/generations/1.6.0-x

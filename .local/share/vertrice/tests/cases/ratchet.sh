@@ -40,3 +40,10 @@ t_ratchet_push_gate() {
 	push "$(git rev-parse HEAD)" 2>/dev/null && fail 'pushed a newer commit on an older pass'
 	push 0000000000000000000000000000000000000000 || fail 'refused a delete'
 }
+
+# The runner loads every case file into one shell, so a helper defined in two
+# files silently replaces the other. Each helper name must be defined once.
+t_ratchet_case_helpers() {
+	dup=$(grep -h -o '^[A-Za-z_][A-Za-z0-9_]*() {' "$REPO"/.local/share/vertrice/tests/cases/*.sh | sort | uniq -d)
+	[ -z "$dup" ] || fail "helpers defined in more than one case file: $dup"
+}

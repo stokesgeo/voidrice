@@ -11,13 +11,13 @@
 # is on the other's PATH. The Mac's packages are Homebrew's, in
 # /opt/homebrew; libarchive's (bsdtar, bsdcat) are kept out of its bin,
 # so named apart.
+os=$(uname | tr A-Z a-z)
 # pathadd first|last DIR: put DIR on PATH once, in front or at the end.
 pathadd() {
 	case $2 in ''|*:*) return ;; esac
 	case ":$PATH:" in *":$2:"*) return ;; esac
 	if [ "$1" = first ]; then PATH=$2${PATH:+:$PATH}; else PATH=${PATH:+$PATH:}$2; fi
 }
-os=$(uname | tr A-Z a-z)
 if [ "$os" = darwin ]; then
 	pathadd first /opt/homebrew/opt/libarchive/bin
 	pathadd first /opt/homebrew/bin
