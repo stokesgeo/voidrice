@@ -23,8 +23,8 @@ silently comply, and do not silently refuse.
   (dependency, method, data format, layout, interface) or it reaches outside
   the repo (accounts, messages, money, deleted data), ask, and keep working on
   what does not depend on the answer. The harder a choice is to undo, the
-  surer you must be before making it alone; record each such choice in one
-  line with the value that decided it.
+  surer you must be before making it alone; record each such choice in at
+  least one line naming the value(s) that decided it, longer where useful.
 
 Skills hold the rest (decisions, naming, review, coding-workflow). The full
 list of values and how each is carried out is ~/.agents/VALUES.md.

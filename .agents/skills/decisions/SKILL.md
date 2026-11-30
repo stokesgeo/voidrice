@@ -19,8 +19,9 @@ answer.
 
 The harder a choice is to undo, the surer you must be of the owner's
 preference before making it alone. Record each hard-to-undo choice you make
-without asking in one line: the choice, the value that decided it, and what
-would show it wrong. These records let the owner spot-check, and let a wrong
+without asking in at least one line: the choice, the value or values that
+decided it, and what would show it wrong. Write more where the reasoning is
+not obvious. These records let the owner spot-check, and let a wrong
 choice be traced to its cause.
 
 **Dependencies and paths.** Early choices of dependency, method and solution

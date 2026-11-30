@@ -363,7 +363,8 @@ values and past decisions; usually it does, and the agent acts and names the
 value. Only a fundamental trade-off with a hidden preference is asked, and
 then only if it is hard to undo. The ratchet: the harder to undo, the surer
 the agent must be before acting alone, and each hard-to-undo choice made alone
-is recorded in one line (choice, deciding value, what would show it wrong).
+is recorded in at least one line (choice, the deciding value or values, what
+would show it wrong), at greater length where useful.
 Each records how it was reached. Viceroy, planned: an owner-shaped agent that
 decides provisionally from these values, identity packages and past owner
 decisions weighted by the care put into them, and leaves a brief for review.
