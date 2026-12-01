@@ -93,7 +93,12 @@ untagged() {
 		"crontab: no crontab for "*) return 0 ;;
 		*) echo "$t" >&2; return 1 ;;
 	esac
-	printf '%s\n' "$t" | grep -v -e ' # vertrice[a-z-]*$' -e '^# vertrice-'
+	# The first installs wrote these two lines untagged, under a
+	# "# vertrice-update-count" comment line: dropped by exact text. (The freshclam
+	# one leaves its paths as [^ ]*: the tests rewrite /etc/ and /usr/local/bin/.)
+	printf '%s\n' "$t" | grep -v -e ' # vertrice[a-z-]*$' -e '^# vertrice-' |
+		grep -vxF '~	*/4	*	*	*	-ns /usr/local/sbin/vertrice-upgrade --check' |
+		grep -vx '~	2	\*	\*	\*	-s [^ ]*/freshclam --config-file=[^ ]*/freshclam\.conf --foreground' || :
 	return 0
 }
 root_tab=$(untagged)

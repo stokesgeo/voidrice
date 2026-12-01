@@ -189,13 +189,16 @@ t_install_cron_absent() {
 }
 
 # Older installs tagged their lines "# vertrice-update-count" and
-# "# vertrice-overnight-upgrade": replaced; untagged lines stay.
+# "# vertrice-overnight-upgrade", and the first ones wrote the check and
+# freshclam lines untagged: all replaced; other untagged lines stay.
 t_install_cron_replaces_old_lines() {
 	inst_setup
 	cat >>"$VT_STATE/crontab.user" <<'EOF2'
 MAILTO=operator
 30 3 * * * /usr/local/sbin/vertrice-upgrade --custom
 # vertrice-update-count (root per-user table)
+~	*/4	*	*	*	-ns /usr/local/sbin/vertrice-upgrade --check
+~	2	*	*	*	-s /usr/local/bin/freshclam --config-file=/etc/freshclam.conf --foreground
 ~	*/4	*	*	*	-ns /usr/local/sbin/vertrice-upgrade --check # vertrice-update-count
 30	3	*	*	*	-s /usr/local/sbin/vertrice-upgrade --nightly puffy # vertrice-overnight-upgrade
 0 6 * * * logger preserve-me
