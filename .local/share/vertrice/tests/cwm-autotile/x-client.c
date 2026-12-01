@@ -1,4 +1,4 @@
-/* Private-X fixture: persistent, positioned clients with ICCCM/EWMH hints. */
+/* Test X server fixture: persistent, positioned clients with ICCCM/EWMH hints. */
 #include <err.h>
 #include <stdio.h>
 #include <stdlib.h>

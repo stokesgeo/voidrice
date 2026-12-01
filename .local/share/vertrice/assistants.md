@@ -1,9 +1,11 @@
-# Pi and Crush — capabilities and boundaries
+# Pi and Crush: what they can do
 
 Pi and Crush are both required supported assistants. Choose the appropriate
 interface for the work; neither is a substitute for finishing the other's
 installation. Run `vertrice-pi-setup` and `vertrice-crush-setup` as the ordinary
-user; `vertrice-update` keeps both at their newest releases.
+user; `vertrice-update` keeps both at their newest releases. A clone alone is
+not an installed assistant: start each from the intended working directory,
+sign in to the chosen provider inside it, and try a harmless request.
 
 ## Pi
 
@@ -11,7 +13,6 @@ user; `vertrice-update` keeps both at their newest releases.
 | --- | --- | --- |
 | Files and maintenance | Native file/shell tools, `ask_user`, `admin_step` | Normal user access; administrator approval is not an OS sandbox. |
 | Writing | `ipe-pi FILE`, `ipe_editor` | Live unsaved buffer; revision-checked edits and explicit save are separate. Opening a seat does not authorize prose changes. |
-| Working context | `context_search`, `context_read` | Explicit local manifest with path/line/hash evidence; not full-corpus or web search. |
 | Delegation | Worker, scout, reviewer, tool-free reader | Separate subprocess contexts, not OS compartments. The reader has no fetch tools. |
 
 See `~/.config/ipe-pi/README.md` for editing and recovery. Pi loads

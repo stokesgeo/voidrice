@@ -7,7 +7,7 @@ dependency tree, manifest export, credentials or sessions. Ordinary repository
 installation must not execute it or publish its launcher automatically.
 
 The helper requires Python 3 with Unix `fcntl` and `O_NOFOLLOW`. The launcher
-requires OpenBSD shell/stat semantics. Read [SUPPORT.md](SUPPORT.md) before use.
+requires OpenBSD shell/stat semantics. Read [support.md](support.md) before use.
 Identity pins are in [installed/pins.json](installed/pins.json); they are not
 fresh security, advisory, signature or license-completeness evidence.
 

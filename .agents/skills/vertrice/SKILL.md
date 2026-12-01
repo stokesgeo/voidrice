@@ -29,7 +29,8 @@ Keys, Machine settings, Mail, Themes, Updates, Install.
   (`config diff`, `config status`, `config log`). Edit files in ~ directly;
   `config diff` shows the change against Vertrice's version, and
   `vertrice refresh FILE` puts one back (a backup is kept). Updates pull
-  Vertrice's changes and refuse to overwrite files the owner changed.
+  Vertrice's changes and refuse to overwrite files the owner changed. Stage
+  named paths (`config add FILE`), never the whole home.
 - **A dev checkout** (such as ~/Work/voidrice) is not the installed home:
   editing it installs nothing.
 
@@ -48,6 +49,9 @@ Keys, Machine settings, Mail, Themes, Updates, Install.
 | Crush's config | a new Crush | `crush run` in a scratch project |
 | a package list (`pkglist`, `pkglist.extra`) | the owner runs `doas pkg_add` | `pkg_info -e NAME` |
 | a system file (doas.conf, pf.conf, root.cron) | `vertrice-install` as root, by the owner | read it back in /etc |
+
+Read [references/openbsd-admin.md](references/openbsd-admin.md) before
+changing a service, the firewall, logs, updates or cron.
 
 ## Privilege
 

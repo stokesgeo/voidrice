@@ -46,8 +46,8 @@ t_select_x220() {
 	takes_all "the X220" "$T/x220" .profile .config/cwm/cwmrc .config/x11/xinitrc \
 		.local/bin/openbsd/dmenu .local/bin/vertrice-install .local/bin/usb-handler \
 		.local/share/openbsd/sparse-checkout .local/share/openbsd/pkglist \
-		.local/share/man/man7/vertrice.7 .local/share/vertrice/OPENBSD.md \
-		.local/share/vertrice/POST-INSTALL.md \
+		.local/share/man/man7/vertrice.7 .local/share/vertrice/openbsd.md \
+		.local/share/vertrice/post-install.md .local/share/vertrice/assistants.md \
 		.local/share/vertrice/KEYS.png \
 		.local/src/sd/proc-cwd.c \
 		.calendar/calendar .local/bin/statusbar/sb-cpu \
@@ -57,7 +57,7 @@ t_select_x220() {
 t_select_mac() {
 	sel
 	none "the Mac takes no tests or development records" '^\.local/share/vertrice/(tests/|DEVELOPMENT\.md$)' "$T/mac"
-	none "the Mac takes no OpenBSD post-install checklist" '^\.local/share/vertrice/POST-INSTALL\.md$' "$T/mac"
+	none "the Mac takes no OpenBSD post-install checklist" '^\.local/share/vertrice/post-install\.md$' "$T/mac"
 	none "the Mac takes no OpenBSD key wallpaper" '^\.local/share/vertrice/KEYS\.png$' "$T/mac"
 	none "the Mac takes none of the X220's" "$x220_only" "$T/mac"
 	eq "the Mac takes nothing repo-only" "" "$(comm -12 "$T/mac" "$T/repo")"
@@ -68,7 +68,7 @@ t_select_mac() {
 		.local/bin/darwin/dmenu .local/bin/darwin/remind .local/bin/maimpick \
 		.local/bin/cron/newsup .local/bin/vertrice-install \
 		.local/share/darwin/install .local/share/darwin/vertrice.newsup.plist .local/share/darwin/sparse-checkout \
-		.local/share/man/man7/vertrice.7 .local/share/vertrice/OPENBSD.md \
+		.local/share/man/man7/vertrice.7 .local/share/vertrice/openbsd.md \
 		.config/mpd/mpd.conf .config/mpd/osx.conf .local/bin/darwin/spell \
 		.local/share/darwin/vertrice.mpd.plist
 }

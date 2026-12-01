@@ -1,5 +1,4 @@
 // Native-child launch policy. Cooperative checks, not an OS sandbox.
-import * as path from "node:path";
 import type { ChildProcess } from "node:child_process";
 
 const allowed = new Set(["read", "grep", "find", "ls", "bash", "edit", "write"]);
@@ -10,10 +9,9 @@ export function childArgs(tools: string[], model?: string, thinking?: string): s
 	const args = ["--mode", "json", "-p", "--no-session", "--offline", "--no-approve",
 		"--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files",
 		"--model", model];
-	args.push('-e', path.resolve(__dirname, '../context.ts'));
 	if (thinking) args.push("--thinking", thinking);
 	if (tools.length) {
-		args.push("--tools", [...tools, "context_search", "context_read"].join(","));
+		args.push("--tools", tools.join(","));
 	} else args.push("--no-tools");
 	return args;
 }

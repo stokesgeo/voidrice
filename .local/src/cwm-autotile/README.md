@@ -6,13 +6,13 @@ left 55%; the others share the right side vertically, oldest at the top. Close
 the master to promote the oldest survivor; the last survivor expands. Layout
 uses the configured cwm gap and each window's existing X border width.
 
-## Private test (checkout only)
+## Test (checkout only)
 
-On OpenBSD, from this directory:
+On OpenBSD, from a checkout, the suite's `cwm_autotile` case runs
+`.local/share/vertrice/tests/cwm-autotile/x-test.sh`:
 
 ```sh
-ksh -n private-x-test.sh
-ksh private-x-test.sh
+.local/share/vertrice/tests/run cwm_autotile
 ```
 
 The test builds the actual command with warnings as errors in a temporary
@@ -36,7 +36,7 @@ build files are disposable.
 
 Deploy `.config/x11/xinitrc` (the existing `.xsession` symlink target) and
 `.local/src/cwm-autotile/` through the OpenBSD source workflow. They are selected
-by the existing OpenBSD rules, not the Mac rules. These test files stay in the
+by the existing OpenBSD rules, not the Mac rules. The test files stay in the
 checkout. From an OpenBSD shell, after source deployment:
 
 ```sh
@@ -141,4 +141,4 @@ controls.
   and cwm's support window in the client list and does not subscribe to
   non-window or InputOnly IDs.
 - No physical display, production application mix, or fresh desktop login has
-  been tested. The private X test is not desktop-session acceptance.
+  been tested. The Xvfb test is not desktop-session acceptance.

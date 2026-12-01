@@ -2,8 +2,8 @@
 
 [voidrice](https://github.com/LukeSmithxyz/voidrice) adapted to OpenBSD:
 ksh, cwm, xterm, dmenu and small scripts for writing, browsing, mail, media
-and system maintenance. Pi and Crush are both required supported assistants;
-account sign-in stays local. Base system first; packages supply what base lacks.
+and system maintenance, with the Pi and Crush assistants; account sign-in
+stays local. Base system first; packages supply what base lacks.
 
 The OpenBSD target includes ThinkPads X220 and X210AI. X210AI hardware has not
 yet been tested; installation does not establish hardware compatibility.
@@ -62,38 +62,21 @@ project you start it in, its own settings and the system, not the rest of your
 home. Sign in to the provider inside Crush. See
 [Crush on OpenBSD](.local/share/openbsd/crush/README.md).
 
-A build output alone is not an installation. Check both assistants locally,
-including provider sign-in and a harmless request. Software checks do not establish
-hardware compatibility or successful account access.
+A build output alone is not an installation; see
+[the assistants](.local/share/vertrice/assistants.md) for sign-in and a first
+check. Software checks do not establish hardware compatibility or successful
+account access.
 
 Review local settings and reboot when ready. See
-[post-install use](.local/share/vertrice/POST-INSTALL.md) for fresh login,
+[post-install use](.local/share/vertrice/post-install.md) for fresh login,
 local sign-in and practical checks.
 
 ## Daily use
 
-- Super+Space searches apps and system actions; Super+d opens the cwm run menu.
-- Super+F1 lists current keys; Super+a opens Pi; run `crush` in a terminal for Crush.
-- Super+w opens qutebrowser; Super+Shift+w joins Wi-Fi with `dmenuwifi`.
-  Chromium remains available as `chrome`, not on that wireless shortcut.
-- `ipe-pi FILE` opens a live writing seat; edits and explicit save are separate.
-- W3m is the terminal browser and HTML renderer. `TERMINAL_BROWSER` in
-  `~/.config/shell/profile` can select w3m, lynx or elinks; install the matching
-  package and start a fresh login.
-- `man vertrice` covers desktop keys, writing, dictionary, media and backups.
-- [OPENBSD.md](.local/share/vertrice/OPENBSD.md) explains the desktop defaults.
-- [Assistant capabilities](.local/share/vertrice/PI_CAPABILITIES.md) describes
-  supplied tools and configuration boundaries.
-
-For first-master tiling in OpenBSD cwm, [build and install the optional helper](.local/share/vertrice/tests/cwm-autotile/README.md#deploy-and-build-explicitly).
-Without it, cwm still starts in floating mode. Super+t remains cwm's manual
-vertical tile command.
-
-The default OpenBSD wallpaper is the key guide. A saved wallpaper takes
-precedence; `setbg ~/.local/share/vertrice/KEYS.png` selects the guide explicitly.
-Optional applications are in `.local/share/openbsd/pkglist.extra`; select only
-wanted workflows, then configure their data and accounts locally. Compiler and
-TeX workflows need their own toolchains and explicitly execute build commands.
+[openbsd.md](.local/share/vertrice/openbsd.md) covers the desktop: keys,
+browsers, writing, tiling, the wallpaper key guide and optional applications.
+`man vertrice` has the depth. [The assistants](.local/share/vertrice/assistants.md)
+says what Pi and Crush are given and where their boundaries are.
 
 ## Updates
 

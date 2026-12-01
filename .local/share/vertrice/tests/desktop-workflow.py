@@ -1,8 +1,7 @@
 #!/usr/local/bin/python3
-"""Offline desktop handoff regression; writes fixtures/evidence only below --pilot.
-Run before and after edits. No live clipboard, network, or X input is used.
-"""
-import argparse
+"""desktop-workflow.py SOURCE SCRATCH: nsxiv's copy key, lf's open command
+and its previews hand files to stub programs with exact paths and types.
+Writes only below SCRATCH; no live clipboard, network or X input."""
 import json
 import os
 from pathlib import Path
@@ -53,17 +52,14 @@ def fixtures(root):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--source', type=Path, required=True)
-    parser.add_argument('--pilot', type=Path, required=True)
-    parser.add_argument('--label', default='after')
-    args = parser.parse_args()
-    source, pilot = args.source.resolve(), args.pilot.resolve()
-    pilot.mkdir(parents=True, exist_ok=True)
-    data, stubs = pilot / 'fixtures', pilot / 'stubs'
+    if len(sys.argv) != 3:
+        sys.exit('usage: desktop-workflow.py SOURCE SCRATCH')
+    source, scratch = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+    scratch.mkdir(parents=True, exist_ok=True)
+    data, stubs = scratch / 'fixtures', scratch / 'stubs'
     fixtures(data)
     stubs.mkdir(exist_ok=True)
-    log = pilot / (args.label + '-argv.jsonl')
+    log = scratch / 'argv.jsonl'
     log.write_text('')
     stub = '''#!/usr/local/bin/python3
 import json, os, pathlib, sys
@@ -80,13 +76,13 @@ if name == 'detach': os.execvp(sys.argv[1], sys.argv[1:])
 '''
     for name in ['xclip', 'detach', 'workflow-browser', 'workflow-editor', 'nsxiv', 'mpv', 'zathura', 'notify-send', 'lf']:
         (stubs / name).write_text(stub); (stubs / name).chmod(0o700)
-    env = dict(os.environ, PATH=str(stubs) + ':' + str(source / '.local/bin') + ':' + os.environ['PATH'], WORKFLOW_LOG=str(log), BROWSER='workflow-browser', EDITOR='workflow-editor', TERMINAL='xterm', id='fixture', DISPLAY='', WAYLAND_DISPLAY='', XDG_CACHE_HOME=str(pilot / 'cache'))
+    env = dict(os.environ, PATH=str(stubs) + ':' + str(source / '.local/bin') + ':' + os.environ['PATH'], WORKFLOW_LOG=str(log), BROWSER='workflow-browser', EDITOR='workflow-editor', TERMINAL='xterm', id='fixture', DISPLAY='', WAYLAND_DISPLAY='', XDG_CACHE_HOME=str(scratch / 'cache'))
     results = []
     def events():
         time.sleep(.12)
         return [json.loads(line) for line in log.read_text().splitlines()]
-    def check(name, ok, evidence):
-        results.append({'test': name, 'pass': bool(ok), 'evidence': evidence})
+    def check(name, ok, detail):
+        results.append((name, bool(ok), detail))
     jpg = data / 'image space.jpg'
     p = run([source / '.config/nsxiv/exec/key-handler', 'x'], input=str(jpg) + '\n', env=env)
     es = [e for e in events() if e['cmd'] == 'xclip' and 'payload_hex' in e]
@@ -110,7 +106,7 @@ if name == 'detach': os.execvp(sys.argv[1], sys.argv[1:])
     check('nsxiv missing file does not publish', not any(e['cmd'] == 'xclip' for e in es), es)
     lfrc = (source / '.config/lf/lfrc').read_text()
     body = lfrc.split('cmd open ${{\n', 1)[1].split('\n}}', 1)[0]
-    lfopen = pilot / 'lf-open-body.sh'; lfopen.write_text("IFS='\n'\n" + body)
+    lfopen = scratch / 'lf-open-body.sh'; lfopen.write_text("IFS='\n'\n" + body)
     for name in ['literal[x].txt', 'star*.txt', 'question?.txt', 'text space "quote" \\slash [x]*?.txt', ' leading trailing .txt', 'document space.pdf', 'silent space.mp4']:
         f = data / name
         start = len(events())
@@ -146,10 +142,10 @@ if name == 'detach': os.execvp(sys.argv[1], sys.argv[1:])
     for name in ['image space.png', 'image space.jpg', 'image space.bmp', 'image space.tiff', 'document space.pdf', 'silent space.mp4']:
         p = run([source / '.config/lf/scope', data / name, '80', '20', '0', '0'], env=env, timeout=20)
         check('metadata preview without ueberzug ' + name, 'no image preview installed' in p.stdout or 'General' in p.stdout or 'Image' in p.stdout, {'status': p.returncode, 'stdout': p.stdout[:240], 'stderr': p.stderr[:240]})
-    (pilot / (args.label + '-results.json')).write_text(json.dumps(results, indent=2) + '\n')
-    for r in results: print(('PASS ' if r['pass'] else 'FAIL ') + r['test'])
-    print(f"{sum(r['pass'] for r in results)}/{len(results)} passed; {pilot / (args.label + '-results.json')}")
-    return 0 if all(r['pass'] for r in results) else 1
+    for name, ok, detail in results:
+        print(('PASS ' if ok else 'FAIL ') + name + ('' if ok else ': ' + json.dumps(detail)))
+    print(f"{sum(ok for _, ok, _ in results)}/{len(results)} passed")
+    return 0 if all(ok for _, ok, _ in results) else 1
 
 
 if __name__ == '__main__':

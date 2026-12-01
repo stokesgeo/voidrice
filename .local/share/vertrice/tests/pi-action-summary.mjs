@@ -1,3 +1,4 @@
+// operationLabel and summaryInput (action-summary.mjs), the lossy tool labels.
 import assert from 'node:assert/strict';
 import { operationLabel as label, summaryInput } from '../../../../.config/pi/action-summary.mjs';
 for (const [command, expected] of [

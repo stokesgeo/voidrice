@@ -511,7 +511,7 @@ takes the account password; Proton needs its Bridge; Outlook signs in
 through the browser with
 .Xr pizauth 1 ,
 which the mail setup cannot use yet; Tuta has no IMAP.
-.Pa ~/.local/share/openbsd/mail/HOWTO.md
+.Pa ~/.local/share/openbsd/mail/accounts.md
 says what each provider needs from you.
 Sending stays off for now.
 .Ss Reminders
@@ -961,12 +961,13 @@ searches the standard path first, then
 .Pa ~/.local/share/man .
 .It Pa ~/.local/share/vertrice/reading
 Small base programs worth reading: the manual first, then the source.
-.It Pa ~/.local/share/vertrice/POST-INSTALL.md
-The
-.Ox
-configuration and daily-use guide.
-.It Pa ~/.local/share/vertrice/OPENBSD.md
-What vertrice is and why, in short.
+.It Pa ~/.local/share/vertrice/openbsd.md
+What vertrice is and its daily use, in short.
+.It Pa ~/.local/share/vertrice/post-install.md
+Checks after installing on
+.Ox .
+.It Pa ~/.local/share/vertrice/assistants.md
+Installing Pi and Crush, and what each may read and change.
 .It Pa /var/db/updates
 Waiting updates, one to a line.
 .It Pa /etc/dumpdates
@@ -1043,7 +1044,7 @@ restore on the affected machine.
 A successful installer or running process does not verify those outcomes.
 .Pp
 Use a working copy of
-.Pa ~/.local/share/vertrice/POST-INSTALL.md
+.Pa ~/.local/share/vertrice/post-install.md
 on
 .Ox
 for configuration and daily-use checks.

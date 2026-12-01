@@ -88,6 +88,13 @@ t_crush_box_real() {
 		fail 'Crush in the box'
 }
 
+# Real Crush finds the owner's instructions and ~/.agents/skills.
+t_crush_agents() {
+	[ -n "$VT_REAL_CRUSH" ] || skip 'no Crush (system or packaged)'
+	command -v python3 >/dev/null 2>&1 || skip 'no python3'
+	python3 "$REPO/.local/share/vertrice/tests/crush-agents.py" "$VT_REAL_CRUSH" || fail 'Crush with ~/.agents'
+}
+
 # vertrice-crush-setup against a synthetic acquisition: install, refusals,
 # failed builds, the selection it keeps. Builds nothing real.
 t_crush_setup() {

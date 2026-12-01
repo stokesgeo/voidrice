@@ -368,6 +368,8 @@ for name in $list; do
 	runner_timeout) budget=5 ;;
 	# Real Hermes: Python start-up and its gateway, against a loopback provider.
 	hermes_real) budget=300 ;;
+	# Real Crush three times; Xvfb, cwm and the tiling helper's whole session.
+	crush_agents|cwm_autotile) budget=180 ;;
 	esac
 	run_owned
 	why=

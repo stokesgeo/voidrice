@@ -1,9 +1,13 @@
-import argparse
+"""crush-agents.py CRUSH: real Crush, in a throwaway home, against a loopback
+provider, finds the owner's instructions and skills the way crushrc names
+them: ~/.config/crush/CRUSH.md, ~/.config/AGENTS.md and ~/.agents/AGENTS.md,
+each once and only when present, and the skills in ~/.agents/skills (named in
+the prompt, read by the view tool, not pasted in whole). No real provider,
+credentials or network."""
 import http.server
 import json
 import os
 from pathlib import Path
-import runpy
 import shutil
 import subprocess
 import sys
@@ -11,9 +15,9 @@ import tempfile
 import threading
 import uuid
 
-
 sys.dont_write_bytecode = True
-Provider = runpy.run_path(str(Path(__file__).with_name('crush-portable.py')))['Provider']
+from fixtures.crush_provider import Provider  # noqa: E402
+
 SOURCE = Path(__file__).resolve().parents[4]
 
 
@@ -35,6 +39,11 @@ def probe(binary, root, server, present):
     markers = {name: 'SYNTHETIC_' + name.upper() + '_' + uuid.uuid4().hex for name in paths}
     for name in present:
         paths[name].write_text(markers[name] + '\n')
+    skill = home / '.agents/skills/sentinel/SKILL.md'
+    skill.parent.mkdir(parents=True)
+    description = 'Synthetic shared skill sentinel ' + uuid.uuid4().hex
+    body = 'SYNTHETIC_SKILL_BODY_' + uuid.uuid4().hex
+    skill.write_text('---\nname: sentinel\ndescription: ' + description + '\n---\n\n' + body + '\n')
     proxy = 'http://127.0.0.1:' + str(server.server_address[1])
     cfg = {'providers': {'fixture': {'type': 'openai-compat', 'name': 'Synthetic fixture',
            'base_url': proxy + '/v1', 'api_key': 'SYNTHETIC-NOT-A-SECRET',
@@ -45,6 +54,7 @@ def probe(binary, root, server, present):
            'options': {'disable_default_providers': True, 'disable_metrics': True,
                        'disable_provider_auto_update': True, 'auto_lsp': False}}
     (work / 'crush.json').write_text(json.dumps(cfg))
+    # CRUSH_SKILLS_DIR is left unset: Crush must find ~/.agents/skills itself.
     env = {'HOME': str(home), 'PATH': '/usr/local/bin:/usr/bin:/bin',
            'TERM': 'dumb', 'LANG': 'C.UTF-8', 'TMPDIR': str(root / 'tmp'),
            'XDG_CONFIG_HOME': str(home / '.config'), 'XDG_DATA_HOME': str(home / '.local/share'),
@@ -53,19 +63,18 @@ def probe(binary, root, server, present):
            'CRUSH_GLOBAL_CONFIG': str(home / '.config/crush'),
            'CRUSH_GLOBAL_DATA': str(home / '.local/share/crush'),
            'CRUSH_CACHE_DIR': str(home / '.cache/crush'),
-           'CRUSH_SKILLS_DIR': str(home / '.agents/skills'),
            'CRUSH_DISABLE_METRICS': 'true', 'CRUSH_DISABLE_PROVIDER_AUTO_UPDATE': 'true'}
     for key in ('HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy'):
         env[key] = proxy
     env['NO_PROXY'] = env['no_proxy'] = '127.0.0.1,localhost'
     start = len(server.records)
+    server.steps, server.sequence = 0, [('view', {'file_path': str(skill)})]
     result = subprocess.run([binary, '--cwd', str(work), '--data-dir', str(root / 'project-data'),
-                             'run', 'Reply with the synthetic completion only; do not call tools.'],
+                             'run', 'Read the sentinel skill, then finish.'],
                             cwd=work, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
     output = (result.stdout + result.stderr).decode(errors='replace')
     require(result.returncode == 0, ('Crush failed', result.returncode, output[-5000:]))
-    records = server.records[start:]
-    primary = [record for record in records if record.get('model') == 'fixture-main']
+    primary = [record for record in server.records[start:] if record.get('model') == 'fixture-main']
     require(primary, ('no primary provider request', output[-5000:]))
     for record in primary:
         messages = json.dumps(record['messages'])
@@ -73,22 +82,21 @@ def probe(binary, root, server, present):
             expected = int(name in present)
             require(messages.count(marker) == expected,
                     (sorted(present), name, 'expected marker count', expected, 'got', messages.count(marker)))
-    require(not any(message.get('role') == 'tool' for record in records
-                    for message in record.get('messages', [])), 'unexpected tool result')
+    first = json.dumps(primary[0]['messages'])
+    require(first.count(description) == 1, ('skill advertised', first.count(description), 'times'))
+    require(body not in first, 'skill body sent whole rather than read')
+    read = [str(message.get('content', '')) for record in primary for message in record['messages']
+            if message.get('role') == 'tool' and message.get('tool_call_id') == 'probe_1']
+    require(any(body in content for content in read), ('skill not read by view', read))
     require(not server.unexpected, ('unexpected provider paths', server.unexpected))
-    label = {'native', 'config', 'shared'} - set(present)
-    print('PASS ' + ('all instruction files' if not label else 'missing ' + ', '.join(sorted(label)))
-          + ': exact instruction marker counts in ' + str(len(primary)) + ' primary request(s)', flush=True)
+    missing = {'native', 'config', 'shared'} - set(present)
+    print('PASS ' + ('all instruction files' if not missing else 'without ' + ', '.join(sorted(missing)))
+          + ': each present once, absent ones not at all; ~/.agents/skills found and read', flush=True)
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Smoke-test shared Crush instructions with a synthetic local provider.')
-    parser.add_argument('executable', nargs='?', default='/usr/local/bin/crush',
-                        help='absolute installed Crush executable (default: /usr/local/bin/crush)')
-    args = parser.parse_args()
-    binary = Path(args.executable)
-    if not binary.is_absolute() or not binary.is_file() or not os.access(binary, os.X_OK):
-        parser.error('executable must be an absolute path to an executable file')
+    if len(sys.argv) != 2 or not os.path.isabs(sys.argv[1]) or not os.access(sys.argv[1], os.X_OK):
+        sys.exit('usage: crush-agents.py /absolute/path/to/crush')
     os.umask(0o077)
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Provider)
     server.daemon_threads = True
@@ -96,11 +104,9 @@ def main():
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        with tempfile.TemporaryDirectory(prefix='agents-crush-') as temporary:
+        with tempfile.TemporaryDirectory(prefix='crush-agents-') as temporary:
             for index, present in enumerate((('native', 'config', 'shared'), ('native', 'config'), ('shared',))):
-                probe(str(binary), Path(temporary) / str(index), server, present)
-        print('Intercepted and denied nonfixture proxy attempts:', server.blocked)
-        print('LIMIT installed binary only; no real credentials, external provider, upstream-master build, or OS network sandbox tested')
+                probe(sys.argv[1], Path(temporary) / str(index), server, present)
     finally:
         server.shutdown()
         thread.join(timeout=2)

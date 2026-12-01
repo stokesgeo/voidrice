@@ -2,10 +2,9 @@
 
 Use this guide to begin useful work on an existing OpenBSD system. It is not
 an acceptance log or proof that setup succeeded. Keep private account details
-and any troubleshooting notes locally, outside the public source tree. Pi and
-Crush are both required supported assistants; optional applications are chosen
-workflows. Install them with `vertrice-pi-setup` and `vertrice-crush-setup`,
-both as the ordinary user; `vertrice-update` keeps both at their newest releases.
+and any troubleshooting notes locally, outside the public source tree.
+Optional applications are chosen workflows; [the assistants](assistants.md)
+says how to install Pi and Crush.
 
 ## First login and recovery
 
@@ -32,10 +31,9 @@ failed scan is a prerequisite failure, not an optional feature to disable.
 
 ## Learn the desktop on this machine
 
-Super+F1 shows actual bindings. Practice a terminal, application menu, file
-manager, window switching and workspaces. Super+a opens Pi; `crush` runs Crush
-in a terminal, boxed to the project you start it in. Super+w opens qutebrowser; Super+Shift+w is wireless selection,
-not an agent-browser binding. Chromium remains available as `chrome`.
+Super+F1 shows actual bindings; [openbsd.md](openbsd.md) lists the main
+ones. Practice a terminal, application menu, file manager, window switching
+and workspaces.
 
 Check keyboard/TrackPoint behavior, brightness, display selection, audio and
 battery readings against native interfaces. Check locking locally: display-off
@@ -46,20 +44,14 @@ tested; repeat physical checks on each machine rather than assuming parity.
 
 ## Local assistant sign-in
 
-Once both supported applications are installed, start each from the intended
-working directory. Choose a provider/model and complete sign-in locally in the
-application. Never copy another account's credentials or sign-in state from
-source or transfer media. Pi keeps its sign-in in `~/.config/pi/auth.json`.
+Never copy another account's credentials or sign-in state from source or
+transfer media. Pi keeps its sign-in in `~/.config/pi/auth.json`.
 
-Try a harmless synthetic request, inspect the selected provider/model, and
+After a harmless synthetic request, inspect the selected provider/model and
 resume a disposable session. Check questions, cancellations and native
-permission prompts before using private work. Both assistants read the project
-freely, ask before reading outside it, and never touch what `~/.agents/private`
-lists without asking; add your own private paths there. Crush runs in an
-unveil(2) box that keeps the system read-only and `doas` out, but the home open;
-neither assistant's prompts are OS isolation.
-Optional LSP servers and remote services are not configured automatically.
-See [capabilities and boundaries](PI_CAPABILITIES.md).
+permission prompts before using private work. Add your own private paths to
+`~/.agents/private`: both assistants ask before touching what it lists. See
+[the assistants](assistants.md) for what each may read and change.
 
 ## Writing and files
 
@@ -76,13 +68,10 @@ explicitly, then reopen the disposable file. See `~/.config/ipe-pi/README.md`
 for transport, backup and recovery limitations. Snapshots do not replace
 filesystem backups.
 
-Packaged context search covers its explicit manifest, not a personal corpus.
-
 ## Choose additional workflows
 
-Use `.local/share/openbsd/pkglist.extra` to identify optional packages, not as
-a request to install them all. Configure each chosen application's data and
-account locally.
+Optional packages are listed in `.local/share/openbsd/pkglist.extra`
+([openbsd.md](openbsd.md)).
 
 - **Mail and contacts:** configure accounts locally in the chosen mail application. Keep passwords, tokens and correspondence out of assistant
   sessions. Test receiving and folder behavior; send only deliberately to an

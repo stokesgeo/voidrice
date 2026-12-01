@@ -1,5 +1,6 @@
 #!/bin/sh
-# Run with /bin/ksh on OpenBSD. Every X command below uses the owned server.
+# cwm-autotile on its own Xvfb with the real cwmrc and .xsession. Run with
+# /bin/ksh on OpenBSD (t_cwm_autotile). Every X command uses that server.
 set -eu
 PATH=/bin:/usr/bin:/usr/X11R6/bin:/usr/local/bin
 export PATH
@@ -61,14 +62,14 @@ unset XENVIRONMENT XUSERFILESEARCHPATH
 cp "$prod/Makefile" "$prod/cwm-autotile.c" "$T/"
 (cd "$T" && make CFLAGS='-O2 -Wall -Wextra -Werror')
 cc -Wall -Wextra -Werror -I/usr/X11R6/include -L/usr/X11R6/lib \
-    -o "$T/client" "$src/private-client.c" -lX11
+    -o "$T/client" "$src/x-client.c" -lX11
 cc -Wall -Wextra -Werror -I"$prod" -I/usr/X11R6/include -L/usr/X11R6/lib \
-    -o "$T/plan" "$src/private-plan.c" -lXrandr -lX11-xcb -lX11 -lxcb-randr -lxcb
+    -o "$T/plan" "$src/x-plan.c" -lXrandr -lX11-xcb -lX11 -lxcb-randr -lxcb
 cwm -n -c "$config"
 n=180
 while [ -e "/tmp/.X$n-lock" ] || [ -e "/tmp/.X11-unix/X$n" ]; do
 	n=$((n + 1))
-	[ "$n" -lt 220 ] || fail 'no private display slot'
+	[ "$n" -lt 220 ] || fail 'no free display'
 done
 export DISPLAY=":$n" XAUTHORITY="$T/auth"
 : >"$XAUTHORITY"
@@ -76,11 +77,11 @@ xauth add "$DISPLAY" . "$(openssl rand -hex 16)"
 Xvfb "$DISPLAY" -screen 0 1024x768x24 -noreset -nolisten tcp \
     -auth "$XAUTHORITY" >"$T/xvfb.log" 2>&1 &
 xp=$!; track "$xp"
-private_ready() {
+xvfb_ready() {
 	[ -f "/tmp/.X$n-lock" ] && read -r owner <"/tmp/.X$n-lock" &&
 	    [ "$owner" = "$xp" ] && xdpyinfo >/dev/null 2>&1
 }
-until_ok private_ready || fail 'owned Xvfb not ready'
+until_ok xvfb_ready || fail 'owned Xvfb not ready'
 : >"$T/no-cookie"
 if XAUTHORITY=$T/no-cookie xdpyinfo >/dev/null 2>&1; then
 	fail 'Xvfb accepted an unauthenticated client'

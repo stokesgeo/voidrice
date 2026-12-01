@@ -5,7 +5,7 @@ answers a loopback provider in print mode. vertrice-pi-setup runs it on each
 new install; the suite runs it too. A throwaway agent directory gets a copy of
 ~/.config/pi (no auth or sessions) and a models.json naming the provider. It
 passes if Pi prints the provider's answer, loads every extension and package
-(one of Vertrice's tools, context_search, is offered to the model) and reports no
+(one of Vertrice's tools, ask_user, is offered to the model) and reports no
 errors."""
 import http.server
 import json
@@ -82,7 +82,7 @@ assert p.returncode == 0, p.stdout + p.stderr
 assert 'FIXTURE-REPLY' in p.stdout, p.stdout + p.stderr
 assert requests, 'no request reached the provider'
 tools = {t['function']['name'] for t in requests[0].get('tools', [])}
-assert 'context_search' in tools, f'Vertrice extensions not loaded; tools: {sorted(tools)}'
+assert 'ask_user' in tools, f'Vertrice extensions not loaded; tools: {sorted(tools)}'
 assert 'CHECK-OWNER-MARKER' in json.dumps(requests[0].get('messages', [])), "Pi did not load ~/.agents/AGENTS.md"
 assert 'rror' not in p.stderr, p.stderr
 if any(Path(d).name == 'pi-messenger' for d in extra):

@@ -3,9 +3,9 @@
 Vertrice adapts Luke Smith's voidrice to OpenBSD, using native tools and small
 scripts: ksh, cwm, xterm, dmenu and a single status line. Packages add what base
 lacks. The public environment supplies generic defaults, not personal profiles
-or signed-in accounts. Pi and Crush are both required supported assistants.
-X220 and X210AI are target machines; X210AI hardware has not yet been tested.
-A shared configuration is not evidence that every device works.
+or signed-in accounts. X220 and X210AI are target machines; X210AI hardware has
+not yet been tested. A shared configuration is not evidence that every device
+works.
 
 ## Day to day
 
@@ -13,8 +13,9 @@ Console login on the first virtual terminal starts X; xenodm is also supported.
 Super+F1 lists the actual cwm bindings. The default wallpaper is a hotkey guide;
 `setbg ~/.local/share/vertrice/KEYS.png` restores it after a personal choice.
 
-- Super+Return opens a terminal; Super+d opens the application menu.
-- Super+w opens qutebrowser; Super+Shift+w opens the wireless menu.
+- Super+Return opens a terminal; Super+Space searches apps and system actions;
+  Super+d opens the cwm run menu.
+- Super+w opens qutebrowser; Super+Shift+w joins Wi-Fi with `dmenuwifi`.
   Chromium is available separately as `chrome`.
 - Super+a opens Pi; `crush` starts Crush, boxed to the project folder it runs in.
 - `ipe-pi FILE` opens a live writing seat. Reading the live buffer, editing and
@@ -22,6 +23,9 @@ Super+F1 lists the actual cwm bindings. The default wallpaper is a hotkey guide;
 - Super+F2 locks, Super+F5 opens the sndio mixer, Super+F7 selects displays,
   Super+F8 toggles Transmission and Super+F11 toggles the palette.
   Check hardware actions on the actual machine.
+- Super+t is cwm's manual vertical tile. For automatic first-master tiling,
+  [build and install the optional helper](../../src/cwm-autotile/README.md#deploy-and-build-explicitly);
+  without it cwm stays floating.
 
 W3m supplies terminal browsing and HTML text rendering. Set `TERMINAL_BROWSER`
 in `~/.config/shell/profile` to w3m, lynx or elinks and install the matching
@@ -35,15 +39,14 @@ TLS checks or sandbox settings to make a startup fault disappear.
 ## Start with useful work
 
 Read `man vertrice` for keys, writing, dictionary, reminders, media and `bk`
-backups. Set up wanted optional applications with their own local data and
-account UI; do not install every optional package merely to obtain one program.
-Sign in separately to Pi and Crush on the machine, keeping secrets out of
-prompts, source and transfer media. Install both with `vertrice-pi-setup` and `vertrice-crush-setup` as the ordinary
-user. A clone alone is not an installed environment.
+backups. Optional applications are in `.local/share/openbsd/pkglist.extra`:
+install only wanted workflows, then set up their data and accounts locally.
+Compiler and TeX workflows need their own toolchains and run build commands
+explicitly. Keep secrets out of prompts, source and transfer media.
 
-See [post-install use](POST-INSTALL.md) for practical checks,
-[assistant capabilities](PI_CAPABILITIES.md) for what the assistants may do.
-Update with `vertrice-update`.
+See [post-install use](post-install.md) for practical checks and
+[the assistants](assistants.md) for installing Pi and Crush and what they may
+do. Update with `vertrice-update`.
 
 The same repository supports a separate macOS desktop; `man vertrice` describes
 its installer, permissions and keys.

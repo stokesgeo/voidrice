@@ -3,8 +3,7 @@ import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { Container, Text } from '@earendil-works/pi-tui';
 import { summaryInput, cleanSummary, operationLabel } from '../action-summary.mjs';
 
-const routine = new Set(['bash', 'read', 'edit', 'write', 'grep', 'find', 'ls',
-  'context_search', 'context_read', 'session_focus']);
+const routine = new Set(['bash', 'read', 'edit', 'write', 'grep', 'find', 'ls', 'session_focus']);
 
 export default function (pi: ExtensionAPI) {
   const labels = new Map<string, string>();

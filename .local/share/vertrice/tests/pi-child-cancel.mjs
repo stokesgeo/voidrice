@@ -1,4 +1,4 @@
-// Native owned-child cancellation test for the experimental C profile.
+// Subagent cancellation (child-policy.ts) against real child processes.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";

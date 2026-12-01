@@ -6,7 +6,7 @@ t_desktop_workflow_offline() {
 		command -v "$tool" >/dev/null 2>&1 || skip "desktop fixtures need $tool"
 	done
 	DISPLAY= WAYLAND_DISPLAY= DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent \
-		python3 "$REPO/.local/share/vertrice/tests/desktop-workflow-20261112.py" \
-		--source "$REPO" --pilot "$T/desktop-workflow" --label native-suite ||
+		python3 "$REPO/.local/share/vertrice/tests/desktop-workflow.py" \
+		"$REPO" "$T/desktop-workflow" ||
 		fail 'offline desktop workflow regression'
 }

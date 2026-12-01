@@ -97,7 +97,7 @@ main(int argc, char **argv)
 
 	if ((owner = XOpenDisplay(NULL)) == NULL ||
 	    (dpy = XOpenDisplay(NULL)) == NULL)
-		errx(1, "cannot open private display");
+		errx(1, "cannot open the test display");
 	root = DefaultRootWindow(dpy);
 	rw = DisplayWidth(dpy, 0);
 	rh = DisplayHeight(dpy, 0);

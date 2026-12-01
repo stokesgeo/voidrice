@@ -1,4 +1,4 @@
-// Actual Node unit checks; no Pi/model/provider or root operation. C source test.
+// The subagent child policy, tool-list parser, discovery and cancellation, without Pi.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as fs from "node:fs";
@@ -29,12 +29,12 @@ for (const forbidden of ["subagent", "codemode", "mcp__anything", "+bash", "*"])
 	assert.throws(() => childArgs([forbidden], "qualification/fixture"), /Unreviewed child tool/); checks++;
 }
 const readonly = childArgs(["read", "grep", "find", "ls"], "qualification/fixture");
-assert.equal(readonly[readonly.indexOf("--tools") + 1], "read,grep,find,ls,context_search,context_read"); checks++;
-assert.equal(readonly[readonly.indexOf("-e") + 1], path.resolve(extensionDir, "../context.ts")); checks++;
+assert.equal(readonly[readonly.indexOf("--tools") + 1], "read,grep,find,ls"); checks++;
+assert(!readonly.includes("-e")); checks++;
 assert(!readonly.includes("--no-tools")); checks++;
 for (const tool of ["write", "edit"]) {
 	const writer = childArgs(["read", tool], "qualification/fixture");
-	assert.equal(writer[writer.indexOf("--tools") + 1], `read,${tool},context_search,context_read`); checks++;
+	assert.equal(writer[writer.indexOf("--tools") + 1], `read,${tool}`); checks++;
 }
 
 const agentsSource = stripTypeScriptTypes(readFileSync(root + "/.config/pi/extensions/subagent/agents.ts", "utf8"));

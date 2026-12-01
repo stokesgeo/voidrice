@@ -191,3 +191,17 @@ EOF
 	[ ! -s "$T/cwm.log" ] || fail 'cwm diagnostics (see cwm.log)'
 	echo 'PASS Win+Space app/action selection, cancellation and non-shell input'
 }
+
+# The first-master tiling helper (.local/src/cwm-autotile), built with
+# warnings as errors and run under the real .xsession on its own Xvfb.
+t_cwm_autotile() {
+	[ "$VT_HOST" = OpenBSD ] || skip 'requires native OpenBSD cwm/Xvfb'
+	PATH=/bin:/usr/bin:/usr/X11R6/bin:/usr/local/bin
+	export PATH
+	unset DISPLAY XAUTHORITY
+	for tool in cc make Xvfb xauth openssl xdpyinfo cwm xprop xwininfo xdotool xrandr; do
+		command -v "$tool" >/dev/null 2>&1 || skip "needs $tool"
+	done
+	/bin/ksh "$REPO/.local/share/vertrice/tests/cwm-autotile/x-test.sh" >"$T/out" 2>&1 ||
+		fail "$(tail -30 "$T/out")"
+}

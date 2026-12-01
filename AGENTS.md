@@ -21,8 +21,6 @@ Run from this checkout:
 .local/share/vertrice/tests/run --list PREFIX
 .local/share/vertrice/tests/run PREFIX
 .local/share/vertrice/tests/run --selftest
-python3 .local/share/vertrice/tests/candidate-selection.py
-python3 .local/share/vertrice/tests/crush-portable.py /absolute/path/to/crush
 ```
 
 Push only a commit the full suite passed on. A full `tests/run` (no names)
@@ -72,8 +70,6 @@ bash syntax or ksh93 features. Native C helper Makefiles use OpenBSD
   Board loads from settings.json; Messenger only under `pi-campaign`.
 - Pi is stock; `.config/pi` is Pi's own agent directory (extensions, skills,
   themes, AGENTS.md); its `.gitignore` is an allowlist, so add new files there.
-  The context manifest binds selected text hashes: refresh it with
-  `node .config/pi/context-index.mjs .config/pi`.
 - `.agents/` installs to `~/.agents`, which holds only what harnesses discover:
   AGENTS.md (Pi loads it through `extensions/shared-instructions.js`, Crush
   through `crushrc`), VALUES.md and skills. The owner's records live in

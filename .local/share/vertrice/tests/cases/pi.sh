@@ -58,3 +58,40 @@ t_pi_shell_tools_registered_extension() {
 	[ -n "${VT_REAL_NODE:-}" ] || skip 'Node unavailable for shell extension checks'
 	"$VT_REAL_NODE" "$REPO/.local/share/vertrice/tests/pi-shell-tools.mjs" "$REPO" || fail 'registered shell extension and admission'
 }
+
+# Vertrice's Pi extensions, each loaded from source with stand-ins for Pi.
+t_pi_child_policy() {
+	command -v node >/dev/null 2>&1 || skip 'Node unavailable for the subagent child policy'
+	node "$REPO/.local/share/vertrice/tests/pi-child-policy.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+}
+
+t_pi_child_cancel() {
+	command -v node >/dev/null 2>&1 || skip 'Node unavailable for subagent cancellation'
+	node "$REPO/.local/share/vertrice/tests/pi-child-cancel.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+}
+
+t_pi_conversation_labels() {
+	command -v node >/dev/null 2>&1 || skip 'Node unavailable for conversation checks'
+	node "$REPO/.local/share/vertrice/tests/pi-action-summary.mjs" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+	node "$REPO/.local/share/vertrice/tests/pi-conversation.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+}
+
+t_pi_subagent_renderer() {
+	command -v node >/dev/null 2>&1 || skip 'Node unavailable for renderer checks'
+	node "$REPO/.local/share/vertrice/tests/pi-render.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+}
+
+t_pi_footer() {
+	command -v node >/dev/null 2>&1 || skip 'Node unavailable for the footer'
+	node "$REPO/.local/share/vertrice/tests/pi-footer.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+}
+
+t_pi_privacy() {
+	command -v node >/dev/null 2>&1 || skip 'Node unavailable for privacy checks'
+	node "$REPO/.local/share/vertrice/tests/pi-privacy.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+}
+
+t_pi_dependencies() {
+	command -v node >/dev/null 2>&1 || skip 'Node unavailable for dependency checks'
+	node "$REPO/.local/share/vertrice/tests/pi-dependencies.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+}
