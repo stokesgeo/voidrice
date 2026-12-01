@@ -1,4 +1,6 @@
 #!/bin/sh
+# vertrice:summary=Set up mail for an address: the one step it needs, then the rest
+# vertrice:args=ADDRESS
 
 # vertrice-mail-add ADDRESS: give an address, get mail. Finds the provider,
 # shows the one step it needs (an app password page, a bridge), reads the

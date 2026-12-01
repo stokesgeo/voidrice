@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# vertrice:summary=Install, check and select the newest Pi a week old
+# vertrice:args=[--version X.Y.Z]
+
 """vertrice-pi-setup [--version X.Y.Z]: install stock Pi from npm and select it.
 Without --version: the newest release at least a week old (a hijacked release
 is usually caught by then), or the known-good one when the registry cannot

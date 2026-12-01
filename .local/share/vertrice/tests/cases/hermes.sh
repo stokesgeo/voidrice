@@ -24,7 +24,7 @@ t_hermes_launch() {
 	logged '^setup$'
 	rm "$HOME/.local/share/vertrice-hermes/current"
 	"$VT_SH" "$REPO/.local/bin/openbsd/hermes" 2>"$T/err" && fail 'ran without an install'
-	has 'says what to do' 'run vertrice-hermes-setup' "$(cat "$T/err")"
+	has 'says what to do' 'run vertrice hermes setup' "$(cat "$T/err")"
 }
 
 t_hermes_real() {

@@ -47,7 +47,8 @@ explicitly. Keep secrets out of prompts, source and transfer media.
 
 See [post-install use](post-install.md) for practical checks and
 [the assistants](assistants.md) for installing Pi and Crush and what they may
-do. Update with `vertrice-update`.
+do. Update with `vertrice update`; `vertrice help` lists
+Vertrice's other commands.
 
 The same repository supports a separate macOS desktop; `man vertrice` describes
 its installer, permissions and keys.

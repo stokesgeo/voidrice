@@ -1,4 +1,6 @@
 #!/bin/sh
+# vertrice:summary=Make the shell, lf and Neovim shortcuts from the bookmark files
+# vertrice:hidden=true
 
 # Generate the four active bookmark outputs, without shadowing Apple's CLI.
 config=${XDG_CONFIG_HOME:-$HOME/.config}

@@ -1,4 +1,7 @@
 #!/bin/sh
+# vertrice:summary=Update the system: errata, packages, firmware or the next snapshot (vertrice update runs it)
+# vertrice:args=[--check]
+# vertrice:requires-doas=true
 
 # vertrice-upgrade: as root, bring the system up to date, then count what is
 # still waiting into /var/db/updates, one line each, for sb-updates.

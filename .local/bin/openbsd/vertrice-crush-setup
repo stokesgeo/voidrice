@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# vertrice:summary=Build, check and select the newest Crush a week old
+# vertrice:args=[--tag vX.Y.Z]
+
 """vertrice-crush-setup [--tag vX.Y.Z]: build Crush, with Vertrice's patch, and
 select it. Without --tag: the newest upstream release at least a week old (a
 hijacked release is usually caught by then), or the known-good one when the

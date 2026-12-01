@@ -1,4 +1,5 @@
 #!/bin/sh
+# vertrice:summary=Each mail account, its provider, its mail and its last download
 
 # vertrice-mail-check: each mail account, its provider, how much mail it has
 # and when it last downloaded. Changes nothing.

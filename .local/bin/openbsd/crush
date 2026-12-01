@@ -12,7 +12,7 @@
 app=$HOME/.local/share/vertrice-crush
 gen=$(readlink -f "$app/current" 2>/dev/null)
 [ -n "$gen" ] && [ -x "$gen/crush" ] || {
-	echo 'crush: not installed; run vertrice-crush-setup' >&2; exit 1; }
+	echo 'crush: not installed; run vertrice crush setup' >&2; exit 1; }
 
 src=$HOME/.local/src/box box=$src/box
 [ -x "$box" ] && [ ! "$src/box.c" -nt "$box" ] ||

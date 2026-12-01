@@ -1,4 +1,8 @@
 #!/bin/sh
+# vertrice:summary=Answer an agent's question as the owner would, while the owner is away
+# vertrice:args=QUESTION [OPTION...]
+# vertrice:hidden=true
+
 # vertrice-viceroy QUESTION [OPTION...]: answer an agent's question for the
 # owner while the owner is away. A second model decides as the owner would:
 # from the owner's values (~/.agents/VALUES.md), the decisions skill and the

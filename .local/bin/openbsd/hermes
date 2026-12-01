@@ -5,7 +5,7 @@
 # start (theme writes ~/.cache/theme) unless HERMES_LIGHT is set.
 
 h=$HOME/.local/share/vertrice-hermes/current/venv/bin/hermes
-[ -x "$h" ] || { echo 'hermes: not installed; run vertrice-hermes-setup' >&2; exit 1; }
+[ -x "$h" ] || { echo 'hermes: not installed; run vertrice hermes setup' >&2; exit 1; }
 [ "${1-}" = update ] && exec "$HOME/.local/bin/openbsd/vertrice-hermes-setup"
 if [ -z "${HERMES_LIGHT-}" ]; then
 	case $(cat "${XDG_CACHE_HOME:-$HOME/.cache}/theme" 2>/dev/null) in

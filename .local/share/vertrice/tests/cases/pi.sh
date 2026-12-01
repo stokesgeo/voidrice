@@ -18,7 +18,7 @@ t_pi_launch() {
 
 t_pi_launch_missing() {
 	"$VT_SH" "$REPO/.local/bin/openbsd/pi" >"$T/out" 2>&1 && fail 'ran without an install'
-	has 'says what to do' 'run vertrice-pi-setup' "$(cat "$T/out")"
+	has 'says what to do' 'run vertrice pi setup' "$(cat "$T/out")"
 }
 
 t_pi_setup() {

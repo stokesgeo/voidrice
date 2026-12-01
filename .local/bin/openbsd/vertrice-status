@@ -1,0 +1,76 @@
+#!/bin/sh
+# vertrice:summary=What this machine runs and what waits (read it first)
+# vertrice:args=[--json]
+
+# vertrice-status [--json]: the system, the home repository's commit and
+# changed files, the installed assistants' versions, notices from failed
+# updates, waiting migrations and waiting package updates.
+
+config() { git --git-dir="$HOME/.local/share/vertrice.git" --work-tree="$HOME" "$@"; }
+state=${XDG_STATE_HOME:-$HOME/.local/state}
+json_string() { printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"; }
+
+# One field of a generation's installation.json (flat, as the setups write it).
+field() { sed -n "s/.*\"$2\": *\"\\([^\"]*\\)\".*/\\1/p" "$1" 2>/dev/null | head -n 1; }
+system=$(sysctl -n kern.version 2>/dev/null | head -n 1)
+[ -n "$system" ] || system=$(uname -sr)
+home=$(config rev-parse --short HEAD 2>/dev/null) || home=
+branch=$(config symbolic-ref --short HEAD 2>/dev/null)
+changed=$(config status --porcelain --untracked-files=no 2>/dev/null | wc -l | tr -d ' ')
+tools=
+for current in "$HOME"/.local/share/vertrice-*/current; do
+	[ -f "$current/installation.json" ] || continue
+	name=${current%/current}; name=${name##*/vertrice-}
+	version=$(field "$current/installation.json" version)
+	[ -n "$version" ] || version=$(field "$current/installation.json" tag)
+	tools="$tools $name=${version:-unknown}"
+done
+notices=
+for n in "$state"/vertrice/notices/*; do
+	[ -f "$n" ] && notices="$notices${notices:+
+}${n##*/}: $(head -n 1 "$n")"
+done
+pending=
+ran=$state/vertrice/migrations
+for step in "$HOME"/.local/share/openbsd/migrations/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*; do
+	[ -f "$step" ] || continue
+	grep -qx -- "${step##*/}" "$ran" 2>/dev/null || pending="$pending ${step##*/}"
+done
+updates= checked=
+if [ -r /var/db/updates ]; then
+	updates=$(cat /var/db/updates)
+	checked=$(stat -f %Sm -t '%Y-%m-%d %H:%M' /var/db/updates 2>/dev/null ||
+	    stat -c %y /var/db/updates | cut -c1-16)
+fi
+if [ "${1-}" = --json ]; then
+	lines() {
+		s=
+		printf '%s\n' "$1" | while IFS= read -r l; do
+			[ -n "$l" ] || continue
+			printf '%s%s' "$s" "$(json_string "$l")"; s=,
+		done
+	}
+	printf '{"system":%s,"home":{"commit":%s,"branch":%s,"changed":%s},' \
+	    "$(json_string "$system")" "$(json_string "$home")" "$(json_string "$branch")" "${changed:-0}"
+	printf '"tools":{%s},' "$(printf '%s\n' $tools | awk -F= 'NF { printf "%s\"%s\":\"%s\"", s, $1, $2; s = "," }')"
+	printf '"notices":[%s],' "$(lines "$notices")"
+	printf '"pending_migrations":[%s],' "$(printf '%s\n' $pending | awk 'NF { printf "%s\"%s\"", s, $0; s = "," }')"
+	printf '"updates":{"checked":%s,"waiting":[%s]}}\n' "$(json_string "$checked")" "$(lines "$updates")"
+	exit
+fi
+echo "system: $system"
+if [ -n "$home" ]; then
+	echo "home: $home${branch:+ on $branch}, $changed changed file(s) (config diff to see them)"
+else
+	echo 'home: no home repository (~/.local/share/vertrice.git)'
+fi
+echo "tools:${tools:- none installed}"
+if [ -n "$notices" ]; then echo 'notices:'; printf '%s\n' "$notices" | sed 's/^/  /'
+else echo 'notices: none'; fi
+echo "migrations waiting:${pending:- none}"
+if [ -n "$checked" ]; then
+	echo "updates (checked $checked):"
+	if [ -n "$updates" ]; then printf '%s\n' "$updates" | sed 's/^/  /'; else echo '  none waiting'; fi
+else
+	echo 'updates: not checked yet (/var/db/updates)'
+fi

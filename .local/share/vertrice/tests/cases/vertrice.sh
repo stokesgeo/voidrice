@@ -1,7 +1,22 @@
 # vertrice: the one door to Vertrice's commands, and the status an agent
 # reads first.
 
-vertrice() { "$VT_SH" "$REPO/.local/bin/openbsd/vertrice" "$@"; }
+# The router, with the repository's commands on PATH after the case's own
+# stand-ins and the mocks, before any installed ones.
+vertrice() {
+	PATH=$T/bin:$VT_MOCKS:$REPO/.local/bin/openbsd:$REPO/.local/bin:$PATH \
+	    "$VT_SH" "$REPO/.local/bin/vertrice" "$@"
+}
+
+# vertrice_stub NAME [HEADER...]: a command in $T/bin that logs its arguments,
+# with these vertrice: header lines.
+vertrice_stub() {
+	mkdir -p "$T/bin"
+	n=$1; shift
+	{ echo '#!/bin/sh'; for h; do echo "# vertrice:$h"; done
+	  echo "echo \"$n \$*\" >>\"\$VT_STATE/log\""; } >"$T/bin/$n"
+	chmod +x "$T/bin/$n"
+}
 
 # A home repository like the installed one: a bare repo at
 # ~/.local/share/vertrice.git with HOME as its work tree.
@@ -14,36 +29,45 @@ vertrice_home_repo() {
 	hg add .config/demo/conf && hg -c user.name=t -c user.email=t@t commit -qm ship || fail 'commit'
 }
 
-t_vertrice_commands() {
-	mkdir -p "$HOME/.local" && cp -R "$REPO/.local/bin" "$HOME/.local/" || fail 'copy commands'
-	out=$(vertrice commands) || fail 'commands failed'
-	has 'lists vertrice-update' 'vertrice-update' "$out"
-	has 'lists a status block' 'sb-clock' "$out"
-	has 'lists itself' 'vertrice ' "$out"
-	has 'takes a Python docstring' 'vertrice-pi-setup' "$out"
-	missing=$(printf '%s\n' "$out" | awk 'NF < 2 { print $1 }')
-	eq 'every command has a summary line (its first comment)' '' "$missing"
-	hasnt 'leaves out the Mac commands' 'darwin' "$(vertrice commands --json)"
-	n=$(find "$HOME/.local/bin" -name darwin -prune -o -type f -perm -u+x -print | wc -l | tr -d ' ')
-	eq 'lists every OpenBSD command' "$n" "$(printf '%s\n' "$out" | wc -l | tr -d ' ')"
-	if command -v python3 >/dev/null 2>&1; then
-		vertrice commands --json | python3 -c 'import json, sys; d = json.load(sys.stdin); assert all(c["summary"] for c in d)' ||
-			fail '--json is not valid JSON with a summary for each'
-	fi
+# Every command describes itself; help is made from that.
+t_vertrice_headers() {
+	missing=
+	for f in "$REPO"/.local/bin/vertrice-* "$REPO"/.local/bin/*/vertrice-*; do
+		[ -f "$f" ] || continue
+		sed -n '2,9p' "$f" | grep -q '^# vertrice:summary=.' || missing="$missing ${f#"$REPO"/}"
+	done
+	eq 'every vertrice-* has a vertrice:summary header' '' "$missing"
+	out=$(vertrice help) || fail 'help failed'
+	has 'help gives a summary' 'vertrice mail add ADDRESS' "$out"
+	has 'help gives the summary text' 'Set up mail for an address' "$out"
+	has 'help marks a root command' 'as root' "$out"
+	hasnt 'help leaves out hidden commands' 'openfile' "$out"
+	eq 'vertrice alone is help' "$out" "$(vertrice)"
 }
 
-t_vertrice_dispatch() {
-	has 'help names the groups' 'vertrice restart' "$(vertrice help)"
-	vertrice nonsense >/dev/null 2>&1; eq 'an unknown group is a usage error' 2 "$?"
-	mkdir -p "$T/bin"
-	printf '#!/bin/sh\necho "vertrice-update $*" >>"%s/log"\n' "$VT_STATE" >"$T/bin/vertrice-update"
-	chmod +x "$T/bin/vertrice-update"
+t_vertrice_routes() {
+	vertrice_stub vertrice-demo 'summary=Demo'
+	vertrice_stub vertrice-demo-go 'summary=Demo go'
+	vertrice_stub vertrice-mail-add 'summary=Stand-in'
+	vertrice_stub vertrice-update 'summary=Stand-in'
+	vertrice mail add x@y.z || fail 'mail add failed'
+	logged '^vertrice-mail-add x@y.z$'
+	vertrice demo go a b || fail 'demo go failed'
+	logged '^vertrice-demo-go a b$'
+	vertrice demo stop now || fail 'demo failed'
+	logged '^vertrice-demo stop now$'
+	err=$(vertrice nonsense 2>&1); eq 'an unknown command is a usage error' 2 "$?"
+	has 'an unknown command shows help' 'Demo go' "$err"
 	vertrice update --user || fail 'update failed'
 	logged '^vertrice-update --user$'
+	if [ "$(id -u)" -ne 0 ]; then
+		vertrice_stub vertrice-demo-root 'summary=As root' 'requires-doas=true'
+		vertrice demo root y
+		logged '^doas .*/vertrice-demo-root y$'
+	fi
 	err=$(vertrice restart cwm 2>&1) && fail 'restarted with no X session'
 	has 'restart says it needs X' 'no DISPLAY' "$err"
-	printf '#!/bin/sh\necho "cwm $*" >>"%s/log"\n' "$VT_STATE" >"$T/bin/cwm"
-	chmod +x "$T/bin/cwm"
+	vertrice_stub cwm
 	mkdir -p "$HOME/.config/cwm" && : >"$HOME/.config/cwm/cwmrc"
 	DISPLAY=:0 vertrice restart cwm >/dev/null 2>&1
 	logged '^cwm -n -c .*/cwm/cwmrc$'

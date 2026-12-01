@@ -1,4 +1,6 @@
 #!/bin/sh
+# vertrice:summary=Manage mail accounts directly (mutt-wizard; -h lists its options)
+# vertrice:args=[OPTION...]
 
 # vertrice-mail: set up and manage mail accounts (Vertrice's mutt-wizard).
 exec /bin/ksh "$(dirname "$0")/../../share/openbsd/mail/mutt-wizard/runtime/mw" "$@"

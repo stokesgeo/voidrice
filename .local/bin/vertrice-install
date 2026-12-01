@@ -1,4 +1,6 @@
 #!/bin/sh
+# vertrice:summary=Set up or reapply the system: packages, /etc, cron, services
+# vertrice:requires-doas=true
 
 # vertrice-install: the system half of vertrice: packages, /etc files, cron,
 # services. Read it, then run it as root:

@@ -1,4 +1,7 @@
 #!/bin/sh
+# vertrice:summary=Open a mail attachment with its usual program (mutt's mailcap)
+# vertrice:args=FILE
+# vertrice:hidden=true
 
 # vertrice-mail-openfile FILE: open a mail attachment with its usual program.
 exec /bin/sh "$(dirname "$0")/../../share/openbsd/mail/mutt-wizard/runtime/openfile" "$@"

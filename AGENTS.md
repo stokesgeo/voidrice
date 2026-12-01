@@ -62,9 +62,15 @@ bash syntax or ksh93 features. Native C helper Makefiles use OpenBSD
 - `.config/x11` launches the cwm session; `.config/cwm/cwmrc` binds helpers.
   `sbar` supervises status blocks; blocks print one item or nothing. Configuration
   parsing alone does not prove desktop, backlight or power behavior.
+- A Vertrice command is a flat script `vertrice-GROUP[-VERB]` in `.local/bin`
+  (`.local/bin/openbsd` if OpenBSD-only). `.local/bin/vertrice` only routes
+  (`vertrice mail add X` runs `vertrice-mail-add X`) and makes help from the
+  `# vertrice:summary=` line (required; also `args`, `hidden`,
+  `requires-doas`) right after each shebang. No hand-kept command list.
 - `vertrice-update` (sh) updates everything: `vertrice-upgrade` as root, then the
   home repository, Pi and Crush (`vertrice-pi-setup`, `vertrice-crush-setup`:
-  newest release a week old, checked, previous kept) and Neovim's plugins.
+  newest release a week old, checked, previous kept, run under `nice`) and
+  Neovim's plugins.
 - Pi packages (`.local/share/openbsd/pi/packages`: Board, Messenger) install
   into each Pi generation; only their listed native modules (node-pty) build.
   Board loads from settings.json; Messenger only under `pi-campaign`.

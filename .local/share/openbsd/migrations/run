@@ -24,7 +24,7 @@ while IFS=$tab read -r old new; do
 	path=$old
 	case $path in '~/'*) path=$HOME/${path#'~/'} ;; esac
 	if [ -e "$path" ] || [ -L "$path" ]; then
-		quit "$old is retired; your files belong in $new; move them and run vertrice-update again"
+		quit "$old is retired; your files belong in $new; move them and run vertrice update again"
 	fi
 done <"$dir/retired"
 

@@ -14,8 +14,10 @@ description: >
 
 Start with `vertrice status`: OpenBSD version, the home repository's commit
 and changes, installed Pi/Crush/Hermes, notices of failed updates, waiting
-migrations and package updates. `vertrice commands` lists every Vertrice
-command with its summary; read a command's source before guessing
+migrations and package updates. `vertrice help` lists every Vertrice
+command with its summary. Each is a script `vertrice-GROUP[-VERB]` on PATH that
+`vertrice GROUP VERB ARGS` runs, described by `# vertrice:summary=` lines after
+its shebang. Read a command's source before guessing
 (`cat "$(command -v sb-clock)"`). `man vertrice` holds the depth: Session,
 Keys, Machine settings, Mail, Themes, Updates, Install.
 
@@ -48,7 +50,7 @@ Keys, Machine settings, Mail, Themes, Updates, Install.
 | Pi's extensions, skills, AGENTS.md (~/.config/pi, ~/.agents) | `/reload` in Pi, or a new session | `pi --print` in a scratch directory |
 | Crush's config | a new Crush | `crush run` in a scratch project |
 | a package list (`pkglist`, `pkglist.extra`) | the owner runs `doas pkg_add` | `pkg_info -e NAME` |
-| a system file (doas.conf, pf.conf, root.cron) | `vertrice-install` as root, by the owner | read it back in /etc |
+| a system file (doas.conf, pf.conf, root.cron) | `vertrice install` (as root, through doas), by the owner | read it back in /etc |
 
 Read [references/openbsd-admin.md](references/openbsd-admin.md) before
 changing a service, the firewall, logs, updates or cron.
@@ -62,7 +64,7 @@ without `--user`) is for the owner: give the exact command, and say why.
 
 ## Deciding where a change goes
 
-1. Is there a Vertrice command for it? `vertrice commands`.
+1. Is there a Vertrice command for it? `vertrice help`.
 2. Is it the owner's setting? Edit the file in ~ and apply it (table above).
 3. Is it a package? Prefer OpenBSD packages; add it to `pkglist.extra` and
    give the owner the `doas pkg_add` line.
@@ -83,7 +85,7 @@ without `--user`) is for the owner: give the exact command, and say why.
 - "Why did the update fail?": `vertrice status`, then the notice it names.
 - "Update everything": the owner runs `vertrice update`; an agent may run
   `vertrice update --user` (no root).
-- "Set up a mail account": `vertrice-mail add` (the owner types the password).
+- "Set up a mail account": `vertrice mail add ADDRESS` (the owner types the password).
 - "Remind me to return the library books on 3 October": add a line to
   `~/.calendar/calendar` in calendar(1)'s format, a date, a tab, the text
   (`Oct 3<TAB>Return the library books`); daily(8) mails each day's lines.

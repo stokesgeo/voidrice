@@ -1,0 +1,36 @@
+#!/bin/sh
+# vertrice:summary=Apply a change: restart cwm (its file checked first), the bar or dunst
+# vertrice:args=cwm|bar|dunst
+
+# vertrice-restart cwm|bar|dunst: the bar and cwm are started by the X
+# session (~/.config/x11/xinitrc); this starts them the same way.
+
+die() { echo "vertrice restart: $*" >&2; exit 1; }
+cache=${XDG_CACHE_HOME:-$HOME/.cache}
+
+[ -n "$DISPLAY" ] || die 'restart needs the X session (no DISPLAY)'
+case ${1-} in
+cwm)
+	cwmrc=${XDG_CONFIG_HOME:-$HOME/.config}/cwm/cwmrc
+	cwm -n -c "$cwmrc" || die "cwm rejects $cwmrc; nothing restarted"
+	# At a dpi above 96 cwm reads a copy with the bar's gap scaled: renew it.
+	copy=$cache/cwmrc
+	if [ -f "$copy" ]; then
+		gap=$(sed -n 's/^gap 0 \([0-9]*\) .*/\1/p' "$copy" | head -n 1)
+		sed "s/^gap 0 22 /gap 0 ${gap:-22} /" "$cwmrc" >"$copy.new" && mv "$copy.new" "$copy"
+	fi
+	pkill -HUP -x cwm || die 'cwm is not running' ;;
+bar)
+	pkill -f 'statusbar/sbar( -t)?$'
+	if pgrep -x dwm >/dev/null; then
+		nohup sbar >/dev/null 2>&1 &
+	elif [ "$TERMINAL" = st ]; then
+		nohup st -n vbar -T vbar -g 300x1+0-0 -e sbar -t >/dev/null 2>&1 &
+	else
+		nohup xterm -name vbar -T vbar -geometry 300x1+0-0 -e sbar -t >/dev/null 2>&1 &
+	fi ;;
+dunst)
+	pkill -x dunst
+	nohup dunst >/dev/null 2>&1 & ;;
+*) die 'usage: vertrice restart cwm|bar|dunst (a status block itself needs no restart: sb-refresh)' ;;
+esac

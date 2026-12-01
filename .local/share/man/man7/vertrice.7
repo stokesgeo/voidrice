@@ -32,19 +32,34 @@ A package is added only for a feature base does not have.
 .Pp
 The
 .Ic vertrice
-command is one door to the rest:
+command is one door to the rest.
+Each Vertrice command is a script
+.Ic vertrice- Ns Ar group Ns Op - Ns Ar verb
+on the
+.Ev PATH ;
+.Ic vertrice Ar group verb args
+runs it, so
+.Ic vertrice mail add Ar address
+runs
+.Ic vertrice-mail-add Ar address .
+.Ic vertrice help
+lists them all with the summary each gives in its
+.Ql # vertrice:summary=
+line; one marked
+.Ql # vertrice:requires-doas=true
+runs through
+.Xr doas 1 .
+Among them:
 .Ic vertrice status
 reports the system, the home repository's changes, the installed
 assistants, failed updates and waiting migrations;
-.Ic vertrice commands
-lists every command with its summary;
 .Ic vertrice restart cwm|bar|dunst
 applies a change;
 .Ic vertrice refresh Ar file
 puts one home file back to Vertrice's version, keeping a backup;
 .Ic vertrice update
-runs
-.Ic vertrice-update .
+updates everything
+.Pq see Sx Updates .
 Agents load the
 .Sq vertrice
 skill in
@@ -190,9 +205,10 @@ and
 .Ic gcide .
 Review
 .Pa ~/.local/bin/vertrice-dict
-before explicitly running it as root:
+before running it as root
+.Pq Ic vertrice No runs it through Xr doas 1 :
 .Pp
-.Dl $ doas sh ~/.local/bin/vertrice-dict
+.Dl $ vertrice dict
 .Pp
 It writes the dictionary configuration, builds GCIDE data, fetches Roget's
 Thesaurus from Project Gutenberg, and enables and restarts
@@ -206,7 +222,7 @@ Never use
 .Ic config add .\&
 in HOME.
 To update, run
-.Ic vertrice-update
+.Ic vertrice update
 .Pq see Sx Updates .
 .Pp
 The required scanner needs a current readable signature database.
@@ -360,19 +376,19 @@ the keyboard and TrackPoint settings again.
 Pi and Crush are both required supported assistants.
 After system provisioning, run both setup commands as the ordinary user:
 .Bd -literal -offset indent
-$ vertrice-pi-setup
-$ vertrice-crush-setup
+$ vertrice pi setup
+$ vertrice crush setup
 .Ed
 Each takes the newest release at least a week old:
-.Ic vertrice-pi-setup
+.Ic vertrice pi setup
 installs stock Pi from npm (install scripts off, registry signatures
 checked),
-.Ic vertrice-crush-setup
+.Ic vertrice crush setup
 builds Crush with Vertrice's patch.
 Each checks the result against a local test provider, selects it and keeps
 the previous one;
-.Ic vertrice-update
-runs both for each new release.
+.Ic vertrice update
+runs both, at low priority, for each new release.
 Pi keeps its settings, sign-in and sessions in
 .Pa ~/.config/pi ,
 where the home repository also puts Vertrice's extensions, skills and
@@ -690,9 +706,10 @@ set the light or dark appearance, and Ghostty, SketchyBar and the menus
 follow it; to follow the clock, set Appearance to Auto in System
 Settings.
 .Ss Updates
-.Ic vertrice-update
+.Ic vertrice update
 updates everything: it asks for your password once and runs
 .Ic vertrice-upgrade
+.Pq alone: Ic vertrice upgrade
 as root, which installs base errata with
 .Xr syspatch 8 ,
 package updates with
@@ -711,7 +728,7 @@ When a new layout puts files in a new place, the update moves yours once
 .Pq Pa ~/.local/share/openbsd/migrations ;
 if it cannot, or if files are still in a place that is no longer used, it
 stops and says where they belong.
-.Ic vertrice-update --user
+.Ic vertrice update --user
 does only your part.
 On -current, where fixes come as snapshots, it stages the newest snapshot
 with
@@ -731,7 +748,7 @@ something fails.
 Every four hours root counts what is waiting into
 .Pa /var/db/updates ,
 which the bar shows; clicking it runs
-.Ic vertrice-update
+.Ic vertrice update
 in a terminal.
 On a Mac a launchd agent writes
 .Pa ${XDG_CACHE_HOME:-$HOME/.cache}/updates

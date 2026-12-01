@@ -76,7 +76,7 @@ t_crush_box_refuses_home() {
 	out=$(cd "$HOME/proj" && "$VT_SH" "$launcher" -c "$HOME" 2>&1) && fail 'ran with -c $HOME'
 	rm "$HOME/.local/share/vertrice-crush/current"
 	out=$(cd "$HOME/proj" && "$VT_SH" "$launcher" 2>&1) && fail 'ran without a generation'
-	has "not installed" 'run vertrice-crush-setup' "$out"
+	has "not installed" 'run vertrice crush setup' "$out"
 }
 
 t_crush_box_real() {

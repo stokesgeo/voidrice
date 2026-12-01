@@ -47,16 +47,16 @@ database is a failed prerequisite, not permission to skip scanning.
 
 Return to the ordinary user for assistant setup:
 
-    vertrice-pi-setup
+    vertrice pi setup
 
 It installs the newest stock Pi release at least a week old from npm (install
 scripts off, registry signatures checked) and checks it with Vertrice's
 extensions in `~/.config/pi`. Then install Crush:
 
-    vertrice-crush-setup
+    vertrice crush setup
 
 It builds the newest Crush release at least a week old with Vertrice's patch,
-checks it and selects it; `vertrice-update` does the same for each new release,
+checks it and selects it; `vertrice update` does the same for each new release,
 keeping the previous build. `crush` runs it boxed with unveil(2): it sees the
 project you start it in, its own settings and the system, not the rest of your
 home. Sign in to the provider inside Crush. See
@@ -75,12 +75,12 @@ local sign-in and practical checks.
 
 [openbsd.md](.local/share/vertrice/openbsd.md) covers the desktop: keys,
 browsers, writing, tiling, the wallpaper key guide and optional applications.
-`man vertrice` has the depth. [The assistants](.local/share/vertrice/assistants.md)
+`man vertrice` has the depth; `vertrice help` lists Vertrice's commands. [The assistants](.local/share/vertrice/assistants.md)
 says what Pi and Crush are given and where their boundaries are.
 
 ## Updates
 
-Run `vertrice-update`: it installs base errata, package and firmware updates
+Run `vertrice update`: it installs base errata, package and firmware updates
 as root, then pulls Vertrice's files into your home and updates Crush and
 Neovim's plugins. Cron runs it nightly and mails you if it fails. Details:
 vertrice(7), Updates.

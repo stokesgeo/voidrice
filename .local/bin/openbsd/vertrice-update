@@ -1,9 +1,12 @@
 #!/bin/sh
+# vertrice:summary=Update everything: the system, Vertrice's files, Pi, Crush, Hermes, Neovim plugins
+# vertrice:args=[--user]
 
 # vertrice-update: update the machine (doas vertrice-upgrade), then yours
 # (--user, which cron runs nightly): Vertrice's files, the newest releases of
 # Pi and Crush (and Hermes, if installed) through their setup scripts, and
-# Neovim's plugins. Git refuses to overwrite files you changed: commit or
+# Neovim's plugins. The setups run at low priority (nice), so they yield to
+# the owner's work. Git refuses to overwrite files you changed: commit or
 # stash them (config stash) and run it again.
 
 PATH=$HOME/.local/bin/openbsd:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin
@@ -12,7 +15,7 @@ config() { git --git-dir="$HOME/.local/share/vertrice.git" --work-tree="$HOME" "
 case $* in
 '') doas /usr/local/sbin/vertrice-upgrade; rc=$? ;;
 --user) rc=0 ;;
-*) echo 'usage: vertrice-update [--user]' >&2; exit 2 ;;
+*) echo 'usage: vertrice update [--user]' >&2; exit 2 ;;
 esac
 
 echo '== Vertrice'
@@ -28,15 +31,15 @@ echo '== Migrations'
 "$HOME/.local/share/openbsd/migrations/run" || exit 1
 if [ -e "$HOME/.local/share/vertrice-pi/current" ]; then
 	echo '== Pi'
-	vertrice-pi-setup || rc=1
+	nice vertrice-pi-setup || rc=1
 fi
 if [ -e "$HOME/.local/share/vertrice-crush/current" ]; then
 	echo '== Crush'
-	vertrice-crush-setup || rc=1
+	nice vertrice-crush-setup || rc=1
 fi
 if [ -e "$HOME/.local/share/vertrice-hermes/current" ]; then
 	echo '== Hermes'
-	vertrice-hermes-setup || rc=1
+	nice vertrice-hermes-setup || rc=1
 fi
 echo '== Neovim plugins'
 nvim --headless +'PlugUpdate --sync' +qa || rc=1

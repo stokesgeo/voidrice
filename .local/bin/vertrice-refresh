@@ -1,0 +1,34 @@
+#!/bin/sh
+# vertrice:summary=Put one home file back to Vertrice's version, keeping yours as a backup
+# vertrice:args=FILE
+
+# vertrice-refresh FILE: from the home repository's upstream (or HEAD).
+# It asks first when run in a terminal.
+
+config() { git --git-dir="$HOME/.local/share/vertrice.git" --work-tree="$HOME" "$@"; }
+die() { echo "vertrice refresh: $*" >&2; exit 1; }
+state=${XDG_STATE_HOME:-$HOME/.local/state}
+
+[ $# -eq 1 ] || die 'usage: vertrice refresh FILE'
+case $1 in
+"$HOME"/*) rel=${1#"$HOME"/} ;;
+/*) die "$1 is not in your home" ;;
+*) rel=$(cd "$(dirname "$1")" 2>/dev/null && pwd)/${1##*/}; rel=${rel#"$HOME"/} ;;
+esac
+config ls-files --error-unmatch -- "$rel" >/dev/null 2>&1 || die "~/$rel is not one of Vertrice's files"
+from=$(config rev-parse --verify -q '@{u}' 2>/dev/null) || from=HEAD
+if config diff --quiet "$from" -- "$rel" 2>/dev/null; then
+	echo "~/$rel is already Vertrice's version"; exit 0
+fi
+if [ -t 0 ]; then
+	printf "Put ~/%s back to Vertrice's version? Yours is kept as a backup. [y/N] " "$rel"
+	read -r answer
+	case $answer in y | Y | yes) ;; *) echo 'nothing changed'; exit 1 ;; esac
+fi
+backup=$state/vertrice/refresh/$(date +%Y%m%dT%H%M%S)/$rel
+if [ -e "$HOME/$rel" ]; then
+	mkdir -p "${backup%/*}" && cp -p "$HOME/$rel" "$backup" || die "cannot back up ~/$rel"
+	echo "yours: $backup"
+fi
+config restore --source="$from" --worktree -- "$rel" || die "cannot restore ~/$rel"
+echo "~/$rel is Vertrice's version again"

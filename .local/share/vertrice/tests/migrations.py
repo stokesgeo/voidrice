@@ -76,7 +76,7 @@ class Migrations(unittest.TestCase):
         d = self.own_steps({'2000-01-01-a': 'exit 0\n'}, retired='# note\n~/.old\t~/.config/new\n')
         r = self.run_in(d)
         self.assertEqual(r.returncode, 1)
-        line = '~/.old is retired; your files belong in ~/.config/new; move them and run vertrice-update again'
+        line = '~/.old is retired; your files belong in ~/.config/new; move them and run vertrice update again'
         self.assertEqual(r.stderr.strip(), line)
         self.assertEqual(self.notice.read_text().strip(), line)
         self.assertTrue((self.home / '.old/x').is_dir(), 'moved a retired path')

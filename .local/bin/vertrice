@@ -1,0 +1,53 @@
+#!/bin/sh
+
+# vertrice: one door to Vertrice's commands. Every command is a script
+# vertrice-GROUP[-VERB] on PATH; `vertrice mail add ADDRESS` runs the longest
+# one the words name (vertrice-mail-add) with the rest as its arguments.
+# Each script describes itself in lines right after its shebang, from which
+# help is made:
+#	# vertrice:summary=what it does		(required)
+#	# vertrice:args=ARGS
+#	# vertrice:hidden=true			run by other programs; not listed
+#	# vertrice:requires-doas=true		run as root: vertrice runs it with doas
+# A command without a summary runs but is not listed. A Mac has no doas;
+# its commands run as you.
+
+# One header field of a script, from the lines just after the shebang.
+field() { sed -n "2,9s/^# vertrice:$2=//p" "$1" | head -n 1; }
+
+# Every vertrice-* on PATH, the first of each name.
+commands() (
+	IFS=:
+	for dir in $PATH; do
+		for f in "$dir"/vertrice-*; do [ -f "$f" ] && [ -x "$f" ] && echo "$f"; done
+	done | awk -F/ '!seen[$NF]++'
+)
+
+help() {
+	printf 'usage: vertrice GROUP [VERB] [ARGS]\n\n'
+	commands | while IFS= read -r f; do
+		summary=$(field "$f" summary)
+		[ -n "$summary" ] && [ "$(field "$f" hidden)" != true ] || continue
+		name=$(echo "${f##*/vertrice-}" | tr - ' ') args=$(field "$f" args)
+		root=; [ "$(field "$f" requires-doas)" = true ] && root=' (as root)'
+		printf '%s\t%s\t%s%s\n' "$name" "$name${args:+ $args}" "$summary" "$root"
+	done | LC_ALL=C sort | awk -F '\t' '{ printf "  vertrice %-28s %s\n", $2, $3 }'
+}
+
+case ${1-help} in help | -h | --help) help; exit ;; esac
+
+# The longest vertrice-WORD-WORD... on PATH; a word that cannot be part of a
+# name (an address, a path) ends the search.
+name=vertrice path= n=0 i=0
+for word; do
+	case $word in '' | *[!a-z0-9]*) break ;; esac
+	i=$((i + 1)) name=$name-$word
+	p=$(command -v "$name") && path=$p n=$i
+done
+[ -n "$path" ] || { help >&2; exit 2; }
+shift "$n"
+if [ "$(field "$path" requires-doas)" = true ] && [ "$(id -u)" -ne 0 ] &&
+    command -v doas >/dev/null; then
+	exec doas "$path" "$@"
+fi
+exec "$path" "$@"

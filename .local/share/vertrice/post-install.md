@@ -84,7 +84,7 @@ Optional packages are listed in `.local/share/openbsd/pkglist.extra`
 - **Music:** point user MPD/ncmpcpp at the wanted library and playlists. Check
   sndio playback and the loopback-only listener; avoid a conflicting system MPD.
 - **Dictionary:** after installing the optional packages, review and run
-  `doas sh ~/.local/bin/vertrice-dict`; keep the dictionary server local-only.
+  `vertrice dict` (it runs `~/.local/bin/vertrice-dict` through doas); keep the dictionary server local-only.
 - **Reminders:** add entries to `~/.calendar/calendar` and check local mail
   delivery. User cron and feed refresh need their own configuration; the root
   updater does not establish those workflows.
@@ -98,7 +98,7 @@ before copying anything. Dumps may contain credentials and are not automatically
 encrypted. Try restoring to a separate disposable target; never format a disk
 or overwrite an existing backup by assumption.
 
-Update with `vertrice-update` (vertrice(7), Updates). If it says git refused to
+Update with `vertrice update` (vertrice(7), Updates). If it says git refused to
 overwrite a file, commit or stash your change with `config` and run it again.
 
 Finish a small daily-use loop: open work, use an editor or assistant, explicitly

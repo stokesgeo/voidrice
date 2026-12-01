@@ -1,4 +1,6 @@
 #!/bin/sh
+# vertrice:summary=Build the dictionaries dictd serves: GCIDE and Roget
+# vertrice:requires-doas=true
 
 # vertrice-dict: GCIDE's definitions and Roget's Thesaurus (1911) from dictd
 # on localhost, for `dict word`, `dict -d roget word` and K in nvim. Run it

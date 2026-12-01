@@ -5,7 +5,7 @@
 move() {
 	[ -e "$1" ] || [ -L "$1" ] || return 0
 	if [ -e "$2" ] || [ -L "$2" ]; then
-		echo "migrate: both $1 and $2 exist; keep the one you want, remove the other, and run vertrice-update again" >&2
+		echo "migrate: both $1 and $2 exist; keep the one you want, remove the other, and run vertrice update again" >&2
 		return 1
 	fi
 	mkdir -p "$(dirname "$2")" && mv "$1" "$2" && [ -e "$2" ] && ! [ -e "$1" ]
@@ -17,7 +17,7 @@ empty() {
 	[ -d "$1" ] || return 0
 	rmdir "$1" 2>/dev/null && return 0
 	echo "migrate: $1 still holds: $(ls -A "$1" | tr '\n' ' ')" >&2
-	echo "migrate: move what you want to keep, remove the rest, and run vertrice-update again" >&2
+	echo "migrate: move what you want to keep, remove the rest, and run vertrice update again" >&2
 	return 1
 }
 
