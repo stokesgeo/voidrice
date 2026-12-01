@@ -23,3 +23,17 @@ browser-mcp
 PI_CA_
 self-maintain
 skills/maintain
+vertrice-agents
+work-store
+work_task
+VERTRICE_SESSION
+VERTRICE_WORK_DIR
+vertrice-work
+durable-work
+vertrice/viceroy
+.agents/streams
+.agents/decisions
+.agents/daybook
+.agents/loops
+.agents/sessions
+.agents/tasks

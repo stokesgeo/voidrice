@@ -13,7 +13,3 @@ fi
 option global-context-path "$HOME/.config/crush/CRUSH.md"
 option global-context-path "$HOME/.config/AGENTS.md"
 option global-context-path "$HOME/.agents/AGENTS.md"
-
-if [[ -f "$HOME/.local/share/vertrice-agents/adapters/crush/session-context.py" ]]; then
-  hook add PreToolUse --matcher '^bash$' --command 'python3 "$HOME/.local/share/vertrice-agents/adapters/crush/session-context.py"' --name vertrice-session-context
-fi

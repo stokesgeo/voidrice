@@ -1,6 +1,6 @@
 # Capabilities and trust
 
-Local tools cover ordinary-user files, work/context, native subagents, owner
+Local tools cover ordinary-user files, context, native subagents, owner
 approval, live IPE seats and UI/theme integration when their host APIs exist.
 Tool names and roles are cooperative behavior, not an OS sandbox.
 

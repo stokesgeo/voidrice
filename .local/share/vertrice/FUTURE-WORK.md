@@ -23,17 +23,9 @@ Status: proposals for future review, not active assignments or approved implemen
 
 **Owner review:** destination machine, disk preservation, what local settings remain authoritative, backup location and any actual activation. Never force-checkout HOME or reset private source as migration.
 
-## 2. Shared-agent identity and bounded coordination
+## 2. Shared-agent identity and bounded coordination: retired
 
-**Need:** reliable ownership, small task views and recoverable handoffs across native harnesses.
-
-**Current boundary:** task records are revision checked and shared instructions/skills can be qualified with native synthetic flows. A session UUID identifies a conversation but does not prove that an attached client is alive. A prestarted server PID cannot stand in for a particular client. Refer to `../vertrice-agents/SPEC.md` for the existing open-needs specification; do not create a second task store.
-
-**Smallest next slices:** qualify native client lifecycle transport without emulating liveness; add bounded open/lapsed task selection to the existing CLI if actual store size warrants it; define a dispatch/return record only where native job tools do not already solve resends. Preserve unchecked claims as unchecked.
-
-**Accept:** two clients attached to one server cannot acquire false exclusive ownership through a shared PID. Disconnect, cancellation, restart and exact-ID resume retain truthful claims and revisions. A large disposable store returns bounded consistent views through CLI and supported native adapters. Repeated dispatch cannot silently repeat unknown side effects. Native Pi generation assembly uses complete receipt-bound acquisition inputs and preserves generic/Crew resource separation.
-
-**Non-goals:** identity authentication by a room display name, automatic ownership transfer from old history, broad scheduling infrastructure, or automatic resumption of closed sessions. Owner choices about per-process versus per-session claims remain explicit.
+The shared task store, its claims and its session identity were retired on 2026-11-30. Work is kept as stream, decision and loop records in `~/.local/share/agents` (the records skill).
 
 ## 3. Native agent maintenance and performance
 

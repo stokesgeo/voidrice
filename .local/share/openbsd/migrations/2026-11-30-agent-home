@@ -1,0 +1,28 @@
+#!/bin/sh
+
+# The owner's records out of ~/.agents, which keeps only what harnesses
+# discover (AGENTS.md, VALUES.md, skills): records to ~/.local/share/agents,
+# sessions and the viceroy's logs to ~/.local/state/agents. The retired task
+# store (tasks, plans, handoffs, the files `init` seeded and Pi's first
+# store, ~/.local/share/vertrice-work) goes to archive/old-store there, kept
+# for the owner to read.
+
+. "$(dirname "$0")/lib"
+old=$HOME/.agents
+data=${XDG_DATA_HOME:-$HOME/.local/share}/agents
+state=${XDG_STATE_HOME:-$HOME/.local/state}
+for d in streams decisions daybook loops reports memory archive; do
+	move "$old/$d" "$data/$d" || exit 1
+done
+for f in tasks plans handoffs README.md USER.md vision.md .gitignore; do
+	move "$old/$f" "$data/archive/old-store/$f" || exit 1
+done
+move "$old/skills/README.md" "$data/archive/old-store/skills-README.md" &&
+	move "$HOME/.local/share/vertrice-work" "$data/archive/old-store/vertrice-work" &&
+	move "$old/sessions" "$state/agents/sessions" &&
+	move "$state/vertrice/viceroy.md" "$state/agents/viceroy/viceroy.md" &&
+	move "$state/vertrice/viceroy-clashes.md" "$state/agents/viceroy/viceroy-clashes.md" || exit 1
+# Records and sessions are private: only the owner reads them.
+for d in "$data" "$state/agents"; do
+	[ ! -d "$d" ] || chmod 700 "$d" || exit 1
+done

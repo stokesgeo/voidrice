@@ -11,13 +11,12 @@ user; `vertrice-update` keeps both at their newest releases.
 | --- | --- | --- |
 | Files and maintenance | Native file/shell tools, `ask_user`, `admin_step` | Normal user access; administrator approval is not an OS sandbox. |
 | Writing | `ipe-pi FILE`, `ipe_editor` | Live unsaved buffer; revision-checked edits and explicit save are separate. Opening a seat does not authorize prose changes. |
-| Durable work | `work_task`, task widget | Local Markdown records with revision and lock checks; not cross-device synchronization or proof of completion. |
 | Working context | `context_search`, `context_read` | Explicit local manifest with path/line/hash evidence; not full-corpus or web search. |
 | Delegation | Worker, scout, reviewer, tool-free reader | Separate subprocess contexts, not OS compartments. The reader has no fetch tools. |
 
-See `~/.config/ipe-pi/README.md` for editing and recovery. Tasks default to the
-shared home `~/.agents` (see `.local/share/vertrice-agents/README.md`);
-`VERTRICE_WORK_DIR` selects another store.
+See `~/.config/ipe-pi/README.md` for editing and recovery. Pi loads
+`~/.agents/AGENTS.md` and the skills in `~/.agents/skills`; the owner's records
+are in `~/.local/share/agents` (the records skill).
 Pi is stock Pi; Vertrice's extensions, skills and themes are in `~/.config/pi`,
 with Pi's own settings, sign-in and sessions. The status line shows a
 workflow's whole cost when it used subagents.

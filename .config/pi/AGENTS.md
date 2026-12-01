@@ -21,8 +21,7 @@ Use bounded native subagents when separate context or parallel work helps.
 Specify scope, allowed paths and evidence; avoid overlapping writes. Children
 cannot delegate or perform privileged work. Calls await completion, not detached
 jobs; check returned evidence. Separate context and tool allowlists are not OS
-sandboxes. Use work_task for sustained work when useful, not every lookup.
-For a configured Crew campaign, use its lifecycle instead of a competing store.
+sandboxes.
 
 Use context_search/context_read for the explicit SHA-checked local selection,
 not private-file discovery. No remote service, account, MCP or video backend is

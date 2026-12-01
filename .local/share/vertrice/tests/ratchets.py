@@ -33,7 +33,7 @@ STAND_INS = ('.local/share/vertrice/tests/pi-', {'Text', 'Container'})
 JS_EXT = ('.js', '.mjs', '.cjs', '.ts')
 # Where the host fixes the language: Pi's extensions and what loads into Pi,
 # and the tests that run them.
-HOST_FIXED = ('.config/pi/', '.local/share/vertrice-agents/adapters/pi/', '.local/share/vertrice/tests/pi-')
+HOST_FIXED = ('.config/pi/', '.local/share/vertrice/tests/pi-')
 MIGRATIONS = '.local/share/openbsd/migrations/'
 # The migrations, and their test, name the old paths they move.
 MOVES = (MIGRATIONS, '.local/share/vertrice/tests/migrations.py')

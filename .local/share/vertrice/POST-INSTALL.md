@@ -76,8 +76,6 @@ explicitly, then reopen the disposable file. See `~/.config/ipe-pi/README.md`
 for transport, backup and recovery limitations. Snapshots do not replace
 filesystem backups.
 
-Try a disposable `work_task` if useful. Its default local store is
-`~/.local/share/vertrice-work`; it does not synchronize to another device.
 Packaged context search covers its explicit manifest, not a personal corpus.
 
 ## Choose additional workflows

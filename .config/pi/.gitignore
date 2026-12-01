@@ -10,6 +10,7 @@
 !agents/scout.md
 !agents/worker.md
 !context-index.mjs
+!context-pack.mjs
 !context/
 !context/README.md
 !context/admin.md
@@ -17,12 +18,11 @@
 !context/editor.md
 !context/git-flow.md
 !context/manifest.json
-!context/storage-sync.md
-!context/tasks.md
 !context/usage.md
 !context/verification.md
 !desktop-theme-controller.mjs
 !extensions/
+!extensions/context.ts
 !extensions/conversation-ui.ts
 !extensions/desktop-theme.mjs
 !extensions/dsml-guard.ts
@@ -39,7 +39,6 @@
 !extensions/subagent/compact-ui.ts
 !extensions/subagent/index.ts
 !extensions/terminal-ui.ts
-!extensions/work.ts
 !extensions/footer.ts
 !extensions/privacy.ts
 !extensions/dependencies.ts
@@ -53,4 +52,3 @@
 !themes/vertrice-day.json
 !themes/vertrice-night.json
 !themes/vertrice.json
-!work-store.mjs

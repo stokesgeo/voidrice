@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The one-shot migrations (.local/share/openbsd/migrations): the runner runs
 each step once and records it, retries a failed one, and stops on a retired
-path without moving it; the Pi steps move the old layouts and say what they
-cannot. Everything happens in a throwaway HOME."""
+path without moving it; the Pi and agent-home steps move the old layouts and
+say what they cannot. Everything happens in a throwaway HOME."""
 import os
 from pathlib import Path
 import shutil
@@ -135,6 +135,62 @@ class Migrations(unittest.TestCase):
         self.assertIn('both', r.stderr)
         self.assertEqual((self.home / '.config/pi/auth.json').read_text(), 'new', 'overwrote the new place')
         self.assertEqual((self.home / '.pi/agent/auth.json').read_text(), 'old', 'removed the old one')
+
+    def test_agent_home_moves_records_and_state(self):
+        old = self.home / '.agents'
+        for d in ('streams/s', 'decisions', 'daybook', 'loops', 'reports', 'memory', 'archive',
+                  'tasks', 'plans', 'handoffs', 'sessions/opencode', 'skills/naming'):
+            (old / d).mkdir(parents=True)
+        (old / 'streams/s/brief.md').write_text('brief')
+        (old / 'archive/a.md').write_text('a')
+        (old / 'tasks/t.md').write_text('task')
+        (old / 'USER.md').write_text('me')
+        (old / '.gitignore').write_text('*')
+        (old / 'skills/README.md').write_text('seed')
+        (old / 'sessions/opencode/s.json').write_text('s')
+        (self.home / '.local/share/vertrice-work/tasks').mkdir(parents=True)
+        (self.home / '.local/share/vertrice-work/tasks/w.md').write_text('w')
+        for name in ('AGENTS.md', 'VALUES.md', 'skills/naming/SKILL.md'):
+            (old / name).write_text(name)
+        viceroy = self.home / '.local/state/vertrice'
+        viceroy.mkdir(parents=True)
+        (viceroy / 'viceroy.md').write_text('log')
+        (viceroy / 'viceroy-clashes.md').write_text('clashes')
+        r = self.run_in(MIGRATIONS)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        data = self.home / '.local/share/agents'
+        state = self.home / '.local/state/agents'
+        self.assertEqual((data / 'streams/s/brief.md').read_text(), 'brief')
+        self.assertEqual((data / 'archive/a.md').read_text(), 'a')
+        for d in ('decisions', 'daybook', 'loops', 'reports', 'memory'):
+            self.assertTrue((data / d).is_dir(), d)
+        store = data / 'archive/old-store'
+        self.assertEqual((store / 'tasks/t.md').read_text(), 'task')
+        self.assertEqual((store / 'USER.md').read_text(), 'me')
+        self.assertEqual((store / '.gitignore').read_text(), '*')
+        self.assertEqual((store / 'skills-README.md').read_text(), 'seed')
+        self.assertEqual((store / 'vertrice-work/tasks/w.md').read_text(), 'w')
+        self.assertFalse((self.home / '.local/share/vertrice-work').exists())
+        self.assertTrue((store / 'plans').is_dir() and (store / 'handoffs').is_dir())
+        self.assertEqual((state / 'sessions/opencode/s.json').read_text(), 's')
+        self.assertEqual((state / 'viceroy/viceroy.md').read_text(), 'log')
+        self.assertEqual((state / 'viceroy/viceroy-clashes.md').read_text(), 'clashes')
+        self.assertEqual(sorted(p.name for p in old.iterdir()), ['AGENTS.md', 'VALUES.md', 'skills'])
+        self.assertEqual(sorted(p.name for p in (old / 'skills').iterdir()), ['naming'])
+        self.assertEqual(data.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(state.stat().st_mode & 0o777, 0o700)
+
+    def test_agent_home_never_overwrites(self):
+        (self.home / '.agents/streams').mkdir(parents=True)
+        (self.home / '.agents/streams/old.md').write_text('old')
+        (self.home / '.local/share/agents/streams').mkdir(parents=True)
+        (self.home / '.local/share/agents/streams/new.md').write_text('new')
+        r = self.run_in(MIGRATIONS)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(f'both {self.home}/.agents/streams and {self.home}/.local/share/agents/streams exist', r.stderr)
+        self.assertEqual((self.home / '.agents/streams/old.md').read_text(), 'old')
+        self.assertEqual((self.home / '.local/share/agents/streams/new.md').read_text(), 'new')
+        self.assertNotIn('2026-11-30-agent-home', self.state.read_text())
 
 
 if __name__ == '__main__':

@@ -30,11 +30,11 @@ for (const forbidden of ["subagent", "codemode", "mcp__anything", "+bash", "*"])
 }
 const readonly = childArgs(["read", "grep", "find", "ls"], "qualification/fixture");
 assert.equal(readonly[readonly.indexOf("--tools") + 1], "read,grep,find,ls,context_search,context_read"); checks++;
-assert.equal(readonly[readonly.indexOf("-e") + 1], path.resolve(extensionDir, "../work.ts")); checks++;
+assert.equal(readonly[readonly.indexOf("-e") + 1], path.resolve(extensionDir, "../context.ts")); checks++;
 assert(!readonly.includes("--no-tools")); checks++;
 for (const tool of ["write", "edit"]) {
 	const writer = childArgs(["read", tool], "qualification/fixture");
-	assert.equal(writer[writer.indexOf("--tools") + 1], `read,${tool},work_task,context_search,context_read`); checks++;
+	assert.equal(writer[writer.indexOf("--tools") + 1], `read,${tool},context_search,context_read`); checks++;
 }
 
 const agentsSource = stripTypeScriptTypes(readFileSync(root + "/.config/pi/extensions/subagent/agents.ts", "utf8"));

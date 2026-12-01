@@ -4,7 +4,7 @@ import { Container, Text } from '@earendil-works/pi-tui';
 import { summaryInput, cleanSummary, operationLabel } from '../action-summary.mjs';
 
 const routine = new Set(['bash', 'read', 'edit', 'write', 'grep', 'find', 'ls',
-  'work_task', 'context_search', 'context_read', 'session_focus']);
+  'context_search', 'context_read', 'session_focus']);
 
 export default function (pi: ExtensionAPI) {
   const labels = new Map<string, string>();

@@ -10,11 +10,10 @@ export function childArgs(tools: string[], model?: string, thinking?: string): s
 	const args = ["--mode", "json", "-p", "--no-session", "--offline", "--no-approve",
 		"--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files",
 		"--model", model];
-	args.push('-e', path.resolve(__dirname, '../work.ts'));
+	args.push('-e', path.resolve(__dirname, '../context.ts'));
 	if (thinking) args.push("--thinking", thinking);
 	if (tools.length) {
-		const extra = tools.includes("write") || tools.includes("edit") ? ["work_task"] : [];
-		args.push("--tools", [...tools, ...extra, "context_search", "context_read"].join(","));
+		args.push("--tools", [...tools, "context_search", "context_read"].join(","));
 	} else args.push("--no-tools");
 	return args;
 }

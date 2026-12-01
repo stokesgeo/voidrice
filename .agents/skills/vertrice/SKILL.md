@@ -80,3 +80,6 @@ without `--user`) is for the owner: give the exact command, and say why.
 - "Update everything": the owner runs `vertrice update`; an agent may run
   `vertrice update --user` (no root).
 - "Set up a mail account": `vertrice-mail add` (the owner types the password).
+- "Remind me to return the library books on 3 October": add a line to
+  `~/.calendar/calendar` in calendar(1)'s format, a date, a tab, the text
+  (`Oct 3<TAB>Return the library books`); daily(8) mails each day's lines.

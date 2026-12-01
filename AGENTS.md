@@ -74,12 +74,11 @@ bash syntax or ksh93 features. Native C helper Makefiles use OpenBSD
   themes, AGENTS.md); its `.gitignore` is an allowlist, so add new files there.
   The context manifest binds selected text hashes: refresh it with
   `node .config/pi/context-index.mjs .config/pi`.
-- `.local/share/vertrice-agents/work-store.mjs` is copied byte for byte to
-  `.config/pi/work-store.mjs`, and
-  `.local/share/vertrice-agents/adapters/pi/shared-instructions.mjs` to
-  `.config/pi/extensions/`. After editing either, run
-  `node .local/share/vertrice/tests/agents-generated.mjs . --write`; never import
-  them live from HOME. `~/.agents/AGENTS.md` is owner data, not sealed code.
+- `.agents/` installs to `~/.agents`, which holds only what harnesses discover:
+  AGENTS.md (Pi loads it through `extensions/shared-instructions.mjs`, Crush
+  through `crushrc`), VALUES.md and skills. The owner's records live in
+  `~/.local/share/agents` and machine state in `~/.local/state/agents`; neither
+  is ever in this repository.
 - Crush's generic configuration contains no provider account defaults. Native
   source/build qualification is separate from configuration-loading tests.
   `crush` (`.local/bin/openbsd/crush`) runs it in the unveil(2) box built from

@@ -16,9 +16,9 @@ t_calendar_starter() {
 	[ ! -e "$REPO/.calendar/nomail" ] || fail "~/.calendar/nomail stops the mail"
 }
 
-t_calendar_agents_md() {
-	# The shared agent instructions say where the reminders are and how to add one.
-	f=$REPO/.local/share/vertrice-agents/templates/AGENTS.md
-	grep -q '~/.calendar/calendar' "$f" || fail "AGENTS.md: no calendar path"
-	grep -q 'calendar(1)' "$f" || fail "AGENTS.md: no format"
+t_calendar_agents_skill() {
+	# The vertrice skill says where the reminders are and how to add one.
+	f=$REPO/.agents/skills/vertrice/SKILL.md
+	grep -q '~/.calendar/calendar' "$f" || fail "vertrice skill: no calendar path"
+	grep -q 'calendar(1)' "$f" || fail "vertrice skill: no format"
 }

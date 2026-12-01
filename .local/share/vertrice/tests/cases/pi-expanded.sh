@@ -9,10 +9,10 @@ t_pi_expanded_native_cancellation() {
 	node "$REPO/.local/share/vertrice/tests/pi-expanded-cancel.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
 }
 
-t_pi_work_plaintext_and_context() {
-	command -v node >/dev/null 2>&1 || skip 'Node unavailable for plaintext work checks'
+t_pi_context() {
+	command -v node >/dev/null 2>&1 || skip 'Node unavailable for context checks'
 	node "$REPO/.config/pi/context-index.mjs" "$REPO/.config/pi" --check >"$T/out" 2>&1 || fail "$(cat "$T/out")"
-	node "$REPO/.local/share/vertrice/tests/pi-work.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+	node "$REPO/.local/share/vertrice/tests/pi-context.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
 }
 
 t_pi_conversation_labels() {

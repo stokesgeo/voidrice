@@ -1,13 +1,6 @@
 # Classes in Vertrice's own code from before the no-object-oriented rule
 # (ratchets.py classes). Strike a line when its class goes; never add one.
 
-# The work store: to go when it is redesigned for the decision queue. The
-# copy in .config/pi is generated from the vertrice-agents one.
-.config/pi/work-store.mjs:ContextPack
-.config/pi/work-store.mjs:WorkStore
-.local/share/vertrice-agents/work-store.mjs:ContextPack
-.local/share/vertrice-agents/work-store.mjs:WorkStore
-
 # The native mail integration tests: TestCase fixtures inherited through
 # mutt-wizard-runtime.py and mutt-wizard.py, with an overridden run_cmd.
 # Plain functions mean rewriting about 1,400 lines of those three files;

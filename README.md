@@ -84,9 +84,6 @@ local sign-in and practical checks.
 - [OPENBSD.md](.local/share/vertrice/OPENBSD.md) explains the desktop defaults.
 - [Assistant capabilities](.local/share/vertrice/PI_CAPABILITIES.md) describes
   supplied tools and configuration boundaries.
-- To keep tasks and notes that outlast one assistant session, try the
-  [shared agent home](.local/share/vertrice-agents/README.md#try-it-on-a-scratch-home)
-  on a scratch directory first.
 
 For first-master tiling in OpenBSD cwm, [build and install the optional helper](.local/share/vertrice/tests/cwm-autotile/README.md#deploy-and-build-explicitly).
 Without it, cwm still starts in floating mode. Super+t remains cwm's manual
@@ -114,10 +111,9 @@ and password-delay settings are preserved; display-off does not promise locking.
 
 ## Development
 
-The [shared agent home](.local/share/vertrice-agents/README.md) adds
-`vertrice-agents`, starter files that `vertrice-agents init` copies in, and Pi
-bindings for shared tasks, sessions and optional owner instructions. New Pi
-builds use those bindings by default; existing owner files are never replaced.
+`~/.agents` holds the instructions and skills every assistant loads; the
+owner's records (streams, decisions, daybook) are kept in
+`~/.local/share/agents`, outside the repository.
 
 Run `.local/share/vertrice/tests/run` from a repository checkout. Tests are not
 first-login tasks and do not establish hardware compatibility. The public tree

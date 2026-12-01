@@ -1,5 +1,5 @@
 // Deliberately lossy metadata. Never send shell arguments, paths or output.
-const tools = new Set(['bash', 'read', 'edit', 'write', 'grep', 'find', 'ls', 'work_task', 'context_search', 'context_read']);
+const tools = new Set(['bash', 'read', 'edit', 'write', 'grep', 'find', 'ls', 'context_search', 'context_read']);
 const gitOps = new Set(['fetch', 'status', 'log', 'diff', 'show', 'branch', 'rev-parse', 'rev-list', 'ls-remote', 'config', 'add', 'commit', 'push', 'merge', 'checkout', 'switch']);
 const programs = new Set(['git', 'node', 'pi', 'make', 'cc', 'ksh', 'ssh', 'ssh-add', 'ssh-keygen', 'ls', 'find', 'rg', 'grep', 'cp', 'mkdir']);
 const incidental = new Set(['cd', 'printf', 'test', ':', 'true', 'false']);

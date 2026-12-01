@@ -6,8 +6,8 @@ const [root, check, ...extra] = process.argv.slice(2);
 if (!root || !path.isAbsolute(root) || path.normalize(root) !== root ||
     (check !== undefined && check !== '--check') || extra.length)
   throw new Error('usage: context-index.mjs /absolute/agent-root [--check]');
-const { ContextPack, digest } = await import(pathToFileURL(path.join(root, 'work-store.mjs')));
-const pack = new ContextPack(root);
+const { openPack, digest } = await import(pathToFileURL(path.join(root, 'context-pack.mjs')));
+const pack = openPack(root);
 const files = pack.files.map(file => ({ path: file.path, sha256: digest(pack.source(file.path).text) }));
 const data = JSON.stringify({ ...pack.manifest, files }, null, 2) + '\n';
 const target = path.join(root, 'context/manifest.json');

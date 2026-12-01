@@ -4,7 +4,7 @@
   "files": [
     {
       "path": "AGENTS.md",
-      "sha256": "e44e54d6d6febcda665f71bbc6687f4d0eff160368be0c2bcfe6d0637f9a8451"
+      "sha256": "06048ba879402371da5284d629ec3fe0491354e7f4c5f498773a2ab131592976"
     },
     {
       "path": "agents/worker.md",
@@ -39,14 +39,6 @@
       "sha256": "094ff8a5c9ebedcec015a040328edcab9577d6a771b30c92091572dd9072f7dc"
     },
     {
-      "path": "context/tasks.md",
-      "sha256": "b8cbccb7b99ce84e7911febb2a4c2cffbfe1b39748377c4bad7b0aaf55b30f80"
-    },
-    {
-      "path": "context/storage-sync.md",
-      "sha256": "da38f95f29b8e72a733469006eaa2b9366f81b6ce562c8962548dda667369db7"
-    },
-    {
       "path": "context/git-flow.md",
       "sha256": "d49cf6be381296861ef2b98dc24581b4220d11b382af9490d23c1aa1716d354e"
     },
@@ -64,7 +56,7 @@
     },
     {
       "path": "context/capability-boundaries.md",
-      "sha256": "cbf0223c134bf2f3029e2e3002cdf108fc5ace7fed0575308ce55786fced9a44"
+      "sha256": "0453ce5afdac988790cf596da7ddcf9ce952c5ed73d2cd664d9304cb0c502f17"
     }
   ]
 }
