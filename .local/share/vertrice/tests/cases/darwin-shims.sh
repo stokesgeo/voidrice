@@ -537,8 +537,6 @@ t_darwin_xdotool() {
 # dmenuunicode is voidrice's: its xdotool type reaches the stand-in.
 t_darwin_dmenuunicode() {
 	mac
-	mkdir -p "$HOME/.local/share/larbs/chars"
-	echo '😀 grinning face; smile' >"$HOME/.local/share/larbs/chars/emoji"
 	answers '😀 grinning face'
 	dmenuunicode insert
 	eq "copied" 😀 "$(cat "$VT_STATE/in.pbcopy")"

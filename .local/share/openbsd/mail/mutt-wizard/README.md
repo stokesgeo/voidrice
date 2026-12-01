@@ -18,7 +18,8 @@ This source-owned bundle provides explicit commands:
 - `vertrice-mail-openfile FILE`: retain a private local attachment copy before
   asking xdg-open to dispatch it. Failed handoffs report the retained copy.
 
-Launchers resolve assets beneath `${XDG_DATA_HOME:-$HOME/.local/share}`.
+Launchers run the runtime beside them (`../../share/openbsd/mail`), wherever
+XDG_DATA_HOME points; mail itself goes under XDG_DATA_HOME.
 The mailcap uses the attachment launcher and `html-to-text` for local HTML
 rendering. Keep NeoMutt's default mailcap_sanitize enabled.
 

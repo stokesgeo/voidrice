@@ -39,6 +39,6 @@ checkip ||
 	echo; exit; }
 addr=$(geoiplookup "$(cat "$ipfile")" 2>/dev/null) || exit 1
 name="${addr##*, }"
-flag="$(grep "flag: $name" "${XDG_DATA_HOME:-$HOME/.local/share}/larbs/chars/emoji")"
+flag="$(grep "flag: $name" "$(dirname "$0")/../../share/larbs/chars/emoji")"
 flag="${flag%% *}"
 printf "%s %s\\n" "$flag" "$name"

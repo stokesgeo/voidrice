@@ -57,7 +57,7 @@ until_ok() {
 	done
 }
 
-export HOME="$T" XDG_CONFIG_HOME="$T" XDG_CACHE_HOME="$T" TMPDIR="$T"
+export HOME="$T" XDG_CONFIG_HOME="$T" XDG_CACHE_HOME="$T" XDG_STATE_HOME="$T/state" TMPDIR="$T"
 unset XENVIRONMENT XUSERFILESEARCHPATH
 cp "$prod/Makefile" "$prod/cwm-autotile.c" "$T/"
 (cd "$T" && make CFLAGS='-O2 -Wall -Wextra -Werror')
@@ -113,15 +113,16 @@ echo 'PASS impossible IDs; queued group and freeze/thaw plus resampled freeze (z
 echo 'PASS Xvfb identity; near-send reply fixtures reject scaled active and unreadable transforms, allow pending-only scaling'
 # Test the real .xsession entrypoint, isolating the unrelated profile, bar
 # and D-Bus jobs. Start without an SSH agent unless explicitly requested.
-mkdir -p "$T/cwm" "$T/x11" "$T/bin" "$T/.local/libexec"
+mkdir -p "$T/cwm" "$T/x11" "$T/bin" "$T/.local/src/cwm-autotile"
 cp "$config" "$T/cwm/cwmrc"
 : >"$T/x11/xprofile"
 for stub in xterm dbus-launch; do
 	printf '#!/bin/sh\nexit 0\n' >"$T/bin/$stub"
 	chmod +x "$T/bin/$stub"
 done
-helper=$T/.local/libexec/cwm-autotile
-cp "$T/cwm-autotile" "$helper"
+# The session builds the helper from its source on first use.
+helper=$T/.local/src/cwm-autotile/cwm-autotile
+cp "$prod/Makefile" "$prod/cwm-autotile.c" "${helper%/*}/"
 export PATH="$T/bin:$PATH" WM=cwm TERMINAL=xterm
 unset SSH_AUTH_SOCK SSH_AGENT_PID
 session_start() {
@@ -141,7 +142,16 @@ start_ready() {
 	until_ok wm_ready || fail 'xsession cwm not ready'
 }
 exited() { ! kill -0 "$1" 2>/dev/null; }
-start_ready
+session_start
+# The session builds the helper (base make, default flags) before cwm starts.
+i=0
+until [ -x "$helper" ]; do
+	i=$((i + 1))
+	[ "$i" -lt 600 ] || fail 'xsession did not build cwm-autotile'
+	sleep .1
+done
+until_ok wm_ready || fail 'xsession cwm not ready'
+[ ! -e "$XDG_STATE_HOME/vertrice/notices/cwm-autotile" ] || fail 'notice after a good build'
 until_ok watching "$T/cwm.log" || fail 'xsession autotiler not ready'
 wp=$(watcher_pid) || fail 'autotiler is not a direct child of xsession'
 if "$T/cwm-autotile" >"$T/watcher.log" 2>&1; then
@@ -369,9 +379,9 @@ rm "$T/bin/cwm"
 echo 'PASS one session TERM reaps a cwm job that ignores TERM, without an X wake'
 
 # Use the same cwm config; exercise the actual XDG fallback for the opt-out.
-for mode in absent failed opt-out; do
+for mode in unbuildable failed opt-out; do
 	case $mode in
-	absent) rm "$helper" ;;
+	unbuildable) rm "$helper" "$helper.c" ;;
 	failed) printf '#!%s/no-such-interpreter\n' "$T" >"$helper"; chmod +x "$helper" ;;
 	opt-out)
 		cp "$T/cwm-autotile" "$helper"
@@ -385,7 +395,10 @@ for mode in absent failed opt-out; do
 	esac
 	start_ready
 	case $mode in
-	absent) until_ok grep -q 'skipping cwm-autotile (not executable:' "$T/cwm.log" || fail 'missing absent diagnostic' ;;
+	unbuildable)
+		until_ok grep -q 'skipping cwm-autotile (cannot build it in' "$T/cwm.log" || fail 'missing build diagnostic'
+		[ -s "$XDG_STATE_HOME/vertrice/notices/cwm-autotile" ] || fail 'missing build notice'
+		;;
 	failed) until_ok grep -Eq 'cwm-autotile: (not found|No such file or directory)' "$T/cwm.log" || fail 'missing exec failure diagnostic' ;;
 	opt-out)
 		# The real cwmrc sets a 22-pixel bottom gap; default cwm has none.

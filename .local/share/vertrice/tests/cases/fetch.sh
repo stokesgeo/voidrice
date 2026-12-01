@@ -6,7 +6,9 @@
 fx_stat() {
 	# Use this case's lock namespace, never the running desktop's /tmp locks.
 	for _fetch in sb-forecast sb-moonphase sb-iplocate sb-price; do
-		derived ".local/bin/statusbar/$_fetch" "bin/$_fetch" "s|lock=/tmp/|lock=$T/|g" >/dev/null
+		# The copy reads the files shipped beside the original.
+		derived ".local/bin/statusbar/$_fetch" "bin/$_fetch" \
+		    "s|lock=/tmp/|lock=$T/|g; s|\$(dirname \"\$0\")/\.\./\.\./share|$REPO/.local/share|g" >/dev/null
 	done
 	cat >"$T/bin/stat" <<'EOF'
 #!/bin/sh
@@ -57,8 +59,6 @@ t_fetch_sb_iplocate() {
 	fx_stat
 	printf '#!/bin/sh\necho "geoiplookup $*" >>"$VT_STATE/log"\necho "GeoIP Country Edition: NL, Netherlands"\n' >"$T/bin/geoiplookup"
 	chmod +x "$T/bin/geoiplookup"
-	mkdir -p "$HOME/.local/share/larbs/chars"
-	cp "$REPO/.local/share/larbs/chars/emoji" "$HOME/.local/share/larbs/chars/"
 	ipfile=$XDG_CACHE_HOME/iplocate lock=$T/sb-iplocate-$(id -u).lock
 	export VT_SLEEP=0.1
 	echo 1 >"$VT_STATE/rc.ftp"
@@ -259,7 +259,11 @@ t_fetch_setbg() {
 	printf '#!/bin/sh\necho "xwallpaper $*" >>"$VT_STATE/log"\n' >"$T/bin/xwallpaper"
 	chmod +x "$T/bin/xwallpaper"
 	setbg -s
-	logged '^xwallpaper --zoom '
+	# No saved choice: the system's default picture, shipped beside setbg.
+	case $VT_HOST in
+	OpenBSD) logged '^xwallpaper --maximize .*/share/vertrice/KEYS\.png$' ;;
+	*) logged '^xwallpaper --zoom .*/share/thiemeyer_road_to_samarkand\.jpg$' ;;
+	esac
 }
 
 # scope runs under set -C; ksh then refuses ">/dev/null" when /dev/null is

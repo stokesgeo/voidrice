@@ -14,7 +14,6 @@ tr -cs "A-Za-z'" '\n' | sed "s/^'*//; s/'*\$//; /^\$/d" |
 	awk 'FILENAME != "-" { known[tolower($0)] = 1; next } !(tolower($0) in known)' "$VT_STATE/dict" -
 EOF
 	chmod +x "$T/bin/aspell"
-	mkdir -p "$HOME/.local/share/spell" && cp "$REPO/.local/share/spell/contractions" "$HOME/.local/share/spell/"
 }
 
 t_darwin_spell_standin() {

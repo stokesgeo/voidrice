@@ -15,7 +15,20 @@ carries the LibreSSL fix its sdist lacks); the rest come from the lock.
   service manager here), and the browser tool keeps Chromium's profile and
   runtime directories where Chromium's unveil(2) lets it write.
 - `known-good`: the release the patch is known to apply to and pass on.
-- `check.py`: the built Hermes answers a loopback provider in one-shot mode.
+- `check.py`: the built Hermes answers a loopback provider in one-shot mode
+  and sees `~/.agents`.
+- `agents/`: the `agents-md` plugin, which puts `~/.agents/AGENTS.md` in
+  each new session's system prompt (Hermes reads AGENTS.md only per project).
+  Hermes drops a plugin section over 4000 characters, so a longer file is cut
+  there with a pointer to the rest.
+
+Every run of the setup also lets Hermes see what every harness sees: it adds
+`~/.agents/skills` to `skills.external_dirs`, links `agents/` into
+`~/.hermes/plugins` and adds it to `plugins.enabled`, with Hermes's own
+`config get` and `config set` (not `plugins enable`, which first installs
+Hermes's own uv, and that has no OpenBSD build). Your other settings, skills
+and plugins stay as they are.
+A running gateway picks this up when it restarts.
 
 `hermes update` runs the setup. Hermes keeps its settings, sign-in and sessions
 in `~/.hermes`. When a new release breaks the patch, the build in use stays and

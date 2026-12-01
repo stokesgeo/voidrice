@@ -2,7 +2,8 @@
 
 # spellcheck FILE: base spell(1), each flagged word shown in its line (grep style).
 # ~/.local/share/spell/words is your own list; spell needs it sorted with sort -f.
+# The contractions list ships beside this script.
 
 d=${XDG_DATA_HOME:-$HOME/.local/share}/spell
-touch "$d/words"
-spell +"$d/contractions" +"$d/words" "$1" | grep -nwF -f /dev/stdin "$1"
+mkdir -p "$d" && touch "$d/words"
+spell +"$(dirname "$0")/../share/spell/contractions" +"$d/words" "$1" | grep -nwF -f /dev/stdin "$1"

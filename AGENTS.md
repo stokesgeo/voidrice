@@ -72,7 +72,8 @@ bash syntax or ksh93 features. Native C helper Makefiles use OpenBSD
   themes, AGENTS.md); its `.gitignore` is an allowlist, so add new files there.
 - `.agents/` installs to `~/.agents`, which holds only what harnesses discover:
   AGENTS.md (Pi loads it through `extensions/shared-instructions.js`, Crush
-  through `crushrc`), VALUES.md and skills. The owner's records live in
+  through `crushrc`, Hermes through the plugin `vertrice-hermes-setup`
+  enables), VALUES.md and skills. The owner's records live in
   `~/.local/share/agents` (with the viceroy's log); they are never in this
   repository.
 - Crush's generic configuration contains no provider account defaults. Native

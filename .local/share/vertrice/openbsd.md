@@ -23,9 +23,10 @@ Super+F1 lists the actual cwm bindings. The default wallpaper is a hotkey guide;
 - Super+F2 locks, Super+F5 opens the sndio mixer, Super+F7 selects displays,
   Super+F8 toggles Transmission and Super+F11 toggles the palette.
   Check hardware actions on the actual machine.
-- Super+t is cwm's manual vertical tile. For automatic first-master tiling,
-  [build and install the optional helper](../../src/cwm-autotile/README.md#deploy-and-build-explicitly);
-  without it cwm stays floating.
+- Super+t is cwm's manual vertical tile. The session also tiles
+  automatically with [cwm-autotile](../../src/cwm-autotile/README.md), built
+  on the first login; if it cannot be built, cwm stays floating and a notice
+  says so.
 
 W3m supplies terminal browsing and HTML text rendering. Set `TERMINAL_BROWSER`
 in `~/.config/shell/profile` to w3m, lynx or elinks and install the matching

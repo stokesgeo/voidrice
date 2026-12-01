@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""vertrice-hermes-setup with stub git, uv, pkg_info and check.py: what it
-selects, keeps, reports and leaves to OpenBSD's packages. Nothing is fetched."""
+"""vertrice-hermes-setup with stub git, uv, pkg_info, check.py and Hermes: what
+it selects, keeps, reports, leaves to OpenBSD's packages and adds to ~/.hermes.
+Nothing is fetched."""
 import datetime
 import json
 import os
@@ -27,11 +28,23 @@ esac
 UV = r'''#!/bin/sh
 echo "uv $*" >>"@STATE@/log"
 case $1 in
-venv) for d; do :; done; mkdir -p "$d/bin"; printf '#!/bin/sh\necho hermes\n' >"$d/bin/hermes"; chmod +x "$d/bin/hermes" ;;
+venv) for d; do :; done; mkdir -p "$d/bin"; cp "@STATE@/hermes" "$d/bin/hermes" ;;
 sync) [ ! -e "@STATE@/fail-sync" ] ;;
 esac
 '''
 PKG_INFO = '#!/bin/sh\nprintf "%s\\n" py3-cryptography-50.0.2 py3-Pillow-13.0.0p0 py3-pydantic-core-2.46.5 py3-cffi-2.1.1\n'
+# Hermes's config commands, as the setup uses them; the list lives in $STATE.
+HERMES = r'''#!/bin/sh
+echo "$*" >>"$STATE/hermes-log"
+[ ! -e "$STATE/fail-hermes" ] || { echo 'config is broken' >&2; exit 1; }
+case "$1 $2 $3" in
+'config get skills.external_dirs') cat "$STATE/external_dirs" 2>/dev/null || echo '[]' ;;
+'config set skills.external_dirs') printf '%s\n' "$4" >"$STATE/external_dirs" ;;
+'config get plugins.enabled') cat "$STATE/enabled" 2>/dev/null || { echo 'Config key not set: plugins.enabled' >&2; exit 1; } ;;
+'config set plugins.enabled') printf '%s\n' "$4" >"$STATE/enabled" ;;
+*) exit 2 ;;
+esac
+'''
 CHECK = 'import os, sys\nsys.exit(1 if os.path.exists(os.environ["STATE"] + "/fail-check") else 0)\n'
 
 
@@ -50,11 +63,15 @@ class Setup(unittest.TestCase):
         (assets / 'hermes.patch').write_text('patch\n')
         (assets / 'known-good').write_text('v1.0.0\n')
         (assets / 'check.py').write_text(CHECK)
+        (self.state / 'hermes').write_text(HERMES)
+        (self.state / 'hermes').chmod(0o755)
+        self.assets = assets
         self.app = self.home / '.local/share/vertrice-hermes'
         self.notice = self.home / '.local/state/vertrice/notices/hermes'
         self.log = self.state / 'log'
         self.env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / '.config'),
                         XDG_DATA_HOME=str(self.home / '.local/share'), XDG_CACHE_HOME=str(self.home / '.cache'),
+                        XDG_STATE_HOME=str(self.home / '.local/state'),
                         PATH=f'{bin_}:/bin:/usr/bin:/usr/local/bin', STATE=str(self.state))
 
     def tearDown(self):
@@ -106,7 +123,7 @@ class Setup(unittest.TestCase):
         self.assertFalse(self.notice.exists())
 
     def test_first_install_falls_back_to_known_good(self):
-        os.environ.update({k: v for k, v in self.env.items() if k in ('HOME', 'PATH', 'STATE', 'XDG_CACHE_HOME')})
+        os.environ.update({k: v for k, v in self.env.items() if k in ('HOME', 'PATH', 'STATE', 'XDG_CACHE_HOME', 'XDG_STATE_HOME')})
         module = runpy.run_path(str(SETUP))
         g = module['main'].__globals__
         g['releases'] = lambda: [{'tag_name': 'v9.0.0', 'published_at': '2000-01-01T00:00:00Z',
@@ -119,6 +136,42 @@ class Setup(unittest.TestCase):
         g['build'] = build
         self.assertEqual(module['main']([]), 0)
         self.assertEqual(self.selected(), 'v1.0.0')
+
+    def test_adopts_agents_and_keeps_the_owners_settings(self):
+        (self.state / 'external_dirs').write_text('["/owner/skills"]\n')
+        self.assertEqual(self.setup('--tag', 'v1.0.0').returncode, 0)
+        dirs = json.loads((self.state / 'external_dirs').read_text())
+        self.assertEqual(dirs, ['/owner/skills', '~/.agents/skills'])
+        link = self.home / '.hermes/plugins/agents-md'
+        self.assertEqual(Path(os.readlink(link)), self.assets / 'agents')
+        self.assertEqual(json.loads((self.state / 'enabled').read_text()), ['agents-md'])
+        # Up to date: adopted again, nothing doubled; the same folder spelt out counts.
+        (self.state / 'external_dirs').write_text(json.dumps(['/owner/skills', str(self.home / '.agents/skills/')]))
+        (self.state / 'hermes-log').unlink()
+        self.assertEqual(self.setup('--tag', 'v1.0.0').returncode, 0)
+        self.assertNotIn('config set', (self.state / 'hermes-log').read_text())
+        self.assertEqual(len(json.loads((self.state / 'external_dirs').read_text())), 2)
+        self.assertEqual(json.loads((self.state / 'enabled').read_text()), ['agents-md'])
+
+    def test_owners_plugin_folder_is_left_alone(self):
+        own = self.home / '.hermes/plugins/agents-md'
+        own.mkdir(parents=True)
+        self.assertEqual(self.setup('--tag', 'v1.0.0').returncode, 0)
+        self.assertFalse(own.is_symlink())
+
+    def test_hermes_home_moved(self):
+        self.env['HERMES_HOME'] = str(self.home / 'elsewhere')
+        self.assertEqual(self.setup('--tag', 'v1.0.0').returncode, 0)
+        self.assertTrue((self.home / 'elsewhere/plugins/agents-md').is_symlink())
+
+    def test_adopt_failure_says_why(self):
+        self.setup('--tag', 'v1.0.0')
+        (self.state / 'fail-hermes').touch()
+        self.assertEqual(self.setup('--tag', 'v1.0.0').returncode, 1)
+        self.assertIn('does not see ~/.agents (config is broken)', self.notice.read_text())
+        (self.state / 'fail-hermes').unlink()
+        self.assertEqual(self.setup('--tag', 'v1.0.0').returncode, 0)
+        self.assertFalse(self.notice.exists())
 
     def test_release_choice(self):
         newest = runpy.run_path(str(SETUP))['newest_release']

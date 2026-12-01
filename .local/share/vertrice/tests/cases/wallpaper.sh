@@ -12,7 +12,9 @@ t_wallpaper_login_existing() {
 	logged "^xwallpaper --zoom $XDG_DATA_HOME/bg$"
 }
 
+# The default pictures ship beside setbg: $share.
 wallpaper_setup() {
+	share=$REPO/.local/bin/../share
 	mkdir -p "$XDG_DATA_HOME/vertrice"
 	cp "$REPO/.local/share/vertrice/KEYS.png" "$XDG_DATA_HOME/vertrice/KEYS.png"
 	ln -s "$VT_MOCKS/_log" "$T/bin/xwallpaper"
@@ -23,7 +25,7 @@ wallpaper_setup() {
 t_wallpaper_openbsd_default() {
 	wallpaper_setup
 	"$VT_SH" "$REPO/.local/bin/setbg" || fail 'default wallpaper failed'
-	logged "^xwallpaper --maximize $XDG_DATA_HOME/vertrice/KEYS.png$"
+	logged "^xwallpaper --maximize $share/vertrice/KEYS.png$"
 	[ ! -e "$XDG_DATA_HOME/bg" ] || fail 'default became a saved user choice'
 }
 
@@ -39,9 +41,8 @@ t_wallpaper_mac_default() {
 	wallpaper_setup
 	printf '#!/bin/sh\necho Darwin\n' >"$T/bin/uname"
 	chmod +x "$T/bin/uname"
-	: >"$XDG_DATA_HOME/thiemeyer_road_to_samarkand.jpg"
 	"$VT_SH" "$REPO/.local/bin/setbg" || fail 'Mac default failed'
-	logged "^xwallpaper --zoom $XDG_DATA_HOME/thiemeyer_road_to_samarkand.jpg$"
+	logged "^xwallpaper --zoom $share/thiemeyer_road_to_samarkand.jpg$"
 }
 
 t_wallpaper_guide_source() {

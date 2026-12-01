@@ -62,3 +62,4 @@ POST-INSTALL
 mail/HOWTO.md
 opencode-openbsd/LOCAL.md
 opencode-openbsd/SUPPORT.md
+.local/libexec/cwm-autotile

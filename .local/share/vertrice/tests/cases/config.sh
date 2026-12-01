@@ -339,7 +339,7 @@ t_xprofile_dpi() {
 # xinitrc's cwmrc block: at 96 dpi cwm reads cwmrc itself; at another DPI a
 # copy whose bar gap is scaled, and nothing else changed.
 t_xinitrc_cwm_gap() {
-	awk '/^\t# cwmrc.s gap leaves/ { on = 1 } on && /^\tautotile=/ { exit } on' \
+	awk '/^\t# cwmrc.s gap leaves/ { on = 1 } on && /cwm-autotile/ { exit } on' \
 	    "$REPO/.config/x11/xinitrc" >"$T/block"
 	grep -q 'cwmrc=' "$T/block" || fail "no cwmrc block in xinitrc"
 	echo 'echo "$cwmrc"' >>"$T/block"

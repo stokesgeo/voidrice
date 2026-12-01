@@ -48,13 +48,22 @@ else
 	    sed "s/^gap 0 22 /gap 0 $((22 * dpi / 96)) /" "$cwmrc" >"$XDG_CACHE_HOME/cwmrc"; then
 		cwmrc=$XDG_CACHE_HOME/cwmrc
 	fi
-	autotile=$HOME/.local/libexec/cwm-autotile
+	# cwm-autotile tiles cwm's windows (~/.local/src/cwm-autotile/README.md).
+	# Like sd's proc-cwd and crush's box, it is built where its source is, on
+	# first use and again whenever the source is newer. If it cannot be built,
+	# cwm runs floating and a notice says why.
+	src=$HOME/.local/src/cwm-autotile autotile=$src/cwm-autotile
+	notice=${XDG_STATE_HOME:-$HOME/.local/state}/vertrice/notices/cwm-autotile
 	if [ "$(uname -s)" != OpenBSD ] || [ -e "$XDG_CONFIG_HOME/cwm/autotile.off" ]; then
 		"$@" cwm -c "$cwmrc"
-	elif [ ! -x "$autotile" ]; then
-		printf 'xsession: skipping cwm-autotile (not executable: %s)\n' "$autotile" >&2
+	elif ! { [ -x "$autotile" ] && [ ! "$src/cwm-autotile.c" -nt "$autotile" ]; } &&
+	    ! (cd -- "$src" && make) >&2; then
+		printf 'xsession: skipping cwm-autotile (cannot build it in %s)\n' "$src" >&2
+		mkdir -p "${notice%/*}" &&
+			echo "cwm-autotile did not build; windows float. Run make in $src to see why." >"$notice"
 		"$@" cwm -c "$cwmrc"
 	else
+		rm -f "$notice"
 		start_cwm() { exec "$@" cwm -c "$cwmrc"; }
 		start_autotile() { exec "$autotile" --wait-for-cwm; }
 		cleanup_cwm() {

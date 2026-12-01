@@ -23,8 +23,8 @@ t_mail_runtime_open_whitespace_unicode_dash_collision_retention() { mail_runtime
 t_mail_runtime_open_refuses_bad_cache_and_copy_failure() { mail_runtime_case test_open_refuses_bad_cache_and_copy_failure; }
 
 t_mail_runtime_launchers() {
-	mkdir -p "$XDG_DATA_HOME/openbsd/mail/mutt-wizard"
-	cp -R "$REPO/.local/share/openbsd/mail/mutt-wizard/runtime" "$XDG_DATA_HOME/openbsd/mail/mutt-wizard/"
+	# The launchers run the runtime beside them in the checkout, not one
+	# under XDG_DATA_HOME (here the case's empty home).
 	cat >"$T/bin/mbsync" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$@" >"$VT_STATE/sync-args"

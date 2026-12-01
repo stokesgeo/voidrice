@@ -205,3 +205,15 @@ t_cwm_autotile() {
 	/bin/ksh "$REPO/.local/share/vertrice/tests/cwm-autotile/x-test.sh" >"$T/out" 2>&1 ||
 		fail "$(tail -30 "$T/out")"
 }
+
+# The session starts cwm-autotile from where `make` leaves it: the source
+# folder, named by the Makefile's PROG, like sd's proc-cwd and crush's box.
+t_cwm_autotile_path() {
+	src=$REPO/.local/src/cwm-autotile
+	prog=$(awk '$1 == "PROG=" { print $2 }' "$src/Makefile")
+	eq 'Makefile builds' cwm-autotile "$prog"
+	grep -q '^	src=$HOME/.local/src/cwm-autotile autotile=$src/cwm-autotile$' \
+	    "$REPO/.config/x11/xinitrc" || fail 'xinitrc does not start the built cwm-autotile'
+	grep -q '(cd -- "$src" && make)' "$REPO/.config/x11/xinitrc" ||
+		fail 'xinitrc does not build cwm-autotile'
+}

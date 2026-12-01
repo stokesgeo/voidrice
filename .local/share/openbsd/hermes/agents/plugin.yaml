@@ -1,0 +1,3 @@
+name: agents-md
+version: "1"
+description: The owner's ~/.agents/AGENTS.md in every new session's system prompt.

@@ -39,14 +39,22 @@ exit $(cat "$STATE/smtp-exit" 2>/dev/null || echo 0)
 '''
 
 
+def install(home):
+    """The scripts as a checkout holds them: they find the provider table
+    beside themselves (../../share), whatever XDG_DATA_HOME says."""
+    for f in (REPO / '.local/bin/openbsd').glob('vertrice-mail-*'):
+        shutil.copy(f, home / '.local/bin/openbsd' / f.name)
+
+
 class MailAdd(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix='mail-add-')
         t = Path(self.tmp.name)
         self.home, self.state, self.bin = t / 'home', t / 'state', t / 'bin'
-        for d in (self.home / '.local/share/openbsd/mail', self.state, self.bin):
+        for d in (self.home / '.local/share/openbsd/mail', self.home / '.local/bin/openbsd', self.state, self.bin):
             d.mkdir(parents=True)
         shutil.copy(REPO / '.local/share/openbsd/mail/providers', self.home / '.local/share/openbsd/mail/providers')
+        install(self.home)
         for name, body in (('vertrice-mail', FORK), ('xclip', XCLIP), ('dig', DIG), ('curl', CURL)):
             (self.bin / name).write_text(body)
             (self.bin / name).chmod(0o755)
@@ -58,7 +66,7 @@ class MailAdd(unittest.TestCase):
         self.tmp.cleanup()
 
     def add(self, addr, answers='\n', script='vertrice-mail-add', env=None):
-        return subprocess.run([SH, str(REPO / '.local/bin/openbsd' / script), *([addr] if addr else [])],
+        return subprocess.run([SH, str(self.home / '.local/bin/openbsd' / script), *([addr] if addr else [])],
                               input=answers, capture_output=True, text=True, timeout=30, env={**self.env, **(env or {})})
 
     def read(self, name):
@@ -171,6 +179,12 @@ class MailAdd(unittest.TestCase):
         self.assertIn('more than one line', p.stdout)
         self.assertEqual(self.read('fork-stdin'), 'yes\nretyped\nlater\n')
 
+    def test_moved_data_home(self):
+        # The provider table ships with the scripts, not in XDG_DATA_HOME.
+        p = self.add('someone@gmail.com', env={'XDG_DATA_HOME': str(self.state / 'elsewhere')})
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn('https://myaccount.google.com/apppasswords', p.stdout)
+
     def test_check(self):
         self.assertIn('No mail accounts yet', self.add(None, script='vertrice-mail-check').stdout)
         (self.state / 'accounts').write_text('a@gmail.com\nb@icloud.com\n')
@@ -206,6 +220,8 @@ class RealSmtp(unittest.TestCase):
         threading.Thread(target=self.serve, args=(ctx,), daemon=True).start()
         self.home = t / 'home'
         (self.home / '.local/share/openbsd/mail').mkdir(parents=True)
+        (self.home / '.local/bin/openbsd').mkdir(parents=True)
+        install(self.home)
         (self.home / '.local/share/openbsd/mail/providers').write_text(
             f'fixture\tfixture.test\t-\t127.0.0.1:1\t127.0.0.1:{self.port}\tpassword\t-\n')
         self.bin = t / 'bin'
@@ -248,7 +264,7 @@ class RealSmtp(unittest.TestCase):
     def run_add(self, secret):
         env = {'HOME': str(self.home), 'PATH': f'{self.bin}:/usr/bin:/bin:/usr/local/bin', 'DISPLAY': '',
                'SSL_CERT_FILE': str(self.cert), 'LC_ALL': 'C'}
-        return subprocess.run([SH, str(REPO / '.local/bin/openbsd/vertrice-mail-add'), 'me@fixture.test'],
+        return subprocess.run([SH, str(self.home / '.local/bin/openbsd/vertrice-mail-add'), 'me@fixture.test'],
                               input=f't\n{secret}\n', capture_output=True, text=True, timeout=60, env=env)
 
     def test_right_secret(self):

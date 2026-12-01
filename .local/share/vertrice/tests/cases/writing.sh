@@ -25,7 +25,8 @@ t_writing_spellcheck_lists() {
 	printf "She said Zeb isn't sure.\nZeb said I've to go.\n" >a.md
 	eq "contractions pass" "1:She said Zeb isn't sure.
 2:Zeb said I've to go." "$(spellcheck a.md)"
-	logged "^spell \\+$d/contractions \\+$d/words a\\.md\$"
+	# The contractions list ships beside spellcheck; the own list is in the home.
+	logged "^spell \\+$REPO/\\.local/bin/\\.\\./share/spell/contractions \\+$d/words a\\.md\$"
 	# The own list, as the header says to keep it: sort -f.
 	printf '%s\n' sure Zeb | sort -f >"$d/words"
 	out=$(spellcheck a.md); rc=$?

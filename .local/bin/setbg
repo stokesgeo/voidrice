@@ -7,9 +7,9 @@
 #	If PALETTE=wal, also generates a colorscheme; if that fails, uses
 #	the clock's scheme.
 
-# Location of link to wallpaper link.
-data="${XDG_DATA_HOME:-$HOME/.local/share}"
-bgloc="$data/bg"
+# Location of link to wallpaper link; the default pictures ship beside this script.
+bgloc="${XDG_DATA_HOME:-$HOME/.local/share}/bg"
+share=$(dirname "$0")/../share
 
 # Give -s as parameter to make notifications silent.
 while getopts "s" o; do case "${o}" in
@@ -39,8 +39,8 @@ fi
 wallpaper=$bgloc
 if [ ! -e "$wallpaper" ]; then
 	case "$(uname)" in
-		OpenBSD) wallpaper="$data/vertrice/KEYS.png" ;;
-		*) wallpaper="$data/thiemeyer_road_to_samarkand.jpg" ;;
+		OpenBSD) wallpaper="$share/vertrice/KEYS.png" ;;
+		*) wallpaper="$share/thiemeyer_road_to_samarkand.jpg" ;;
 	esac
 fi
 
@@ -55,12 +55,10 @@ if [ "$PALETTE" = wal ]; then
 	fi
 fi
 
-# Fit the key guide in full; photographs keep the normal cropped fill.
+# Fit the key guide in full, wherever the chosen copy lives; photographs keep
+# the normal cropped fill.
 mode=--zoom
-if [ -f "$data/vertrice/KEYS.png" ] &&
-	[ "$(readlink -f "$wallpaper")" = "$(readlink -f "$data/vertrice/KEYS.png")" ]; then
-	mode=--maximize
-fi
+cmp -s "$wallpaper" "$share/vertrice/KEYS.png" && mode=--maximize
 xwallpaper "$mode" "$wallpaper"
 # If running, dwm hit the key to refresh the color scheme.
 if pgrep -x dwm >/dev/null; then xdotool key super+F5; fi

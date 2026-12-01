@@ -11,7 +11,7 @@ die() { echo "vertrice mail: $*" >&2; exit "${2:-1}"; }
 addr=$(printf '%s' "$1" | tr A-Z a-z)
 case $addr in *@*.*) ;; *) die "$1 is not an email address" 2 ;; esac
 domain=${addr#*@}
-share=${XDG_DATA_HOME:-$HOME/.local/share}/openbsd/mail
+share=$(dirname "$0")/../../share/openbsd/mail
 state=${XDG_STATE_HOME:-$HOME/.local/state}/vertrice/mail
 umask 077
 

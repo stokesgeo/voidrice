@@ -348,19 +348,7 @@ for name in $list; do
 	mkdir -p "$T/state" "$T/home" "$T/cache" "$T/bin" "$T/tmp" || exit 2
 	budget=30
 	case $name in
-	# Measured FF baseline: 62 cases / 289s under concurrent load. Keep the
-	# complete group with margin, rather than silently omit or split cases.
-	rolling_source_ff) budget=450 ;;
-	# Complete 28-case user group took 229s (prior 282s under load).
-	# Use the FF bound without dropping cases or adding a second supervisor.
-	rolling_user_generations) budget=450 ;;
-	# Native npm admission: measured 25s isolated / 83s with generation load.
-	rolling_npm_admission) budget=180 ;;
-	# Selection baseline 161s; safety 109s. Both are now discovered normally.
-	rolling_source_selection|rolling_source_safety) budget=300 ;;
-	desktop_workflow_offline|rolling_security_checks|rolling_source_policy|\
-	rolling_source_helper|rolling_source_ancestry|rolling_source_home|\
-	rolling_source_inventory|rolling_pi_codeblock_renderer) budget=180 ;;
+	desktop_workflow_offline) budget=180 ;;
 	# Native disposable keyring lifecycle measured 40s on HOME scratch.
 	# Keep per-case process-group supervision with bounded integration margin.
 	mutt_wizard_*) budget=180 ;;

@@ -11,7 +11,13 @@ from the package: py3-cryptography builds against LibreSSL, its sdist does not),
 run check.py (Hermes against a loopback provider), then point
 ~/.local/share/vertrice-hermes/current at it, keeping the one before. If a step
 fails, current stays as it was and ~/.local/state/vertrice/notices/hermes says why.
-vertrice-update runs this when Hermes is installed; `hermes update` too."""
+vertrice-update runs this when Hermes is installed; `hermes update` too.
+
+Each run also lets Hermes see what every harness sees (adopt): ~/.agents/skills
+as one of its skills.external_dirs, and ~/.agents/AGENTS.md through the
+agents-md plugin (~/.local/share/openbsd/hermes/agents, linked into
+~/.hermes/plugins and enabled). It adds to the owner's ~/.hermes through
+Hermes's own config commands and replaces nothing there."""
 import datetime
 import hashlib
 import json
@@ -29,6 +35,7 @@ UPSTREAM = 'https://github.com/NousResearch/hermes-agent'
 RELEASES = 'https://api.github.com/repos/NousResearch/hermes-agent/releases?per_page=40'
 MIN_AGE = datetime.timedelta(days=7)
 PYTHON = '/usr/local/bin/python3'
+AGENTS_SKILLS = '~/.agents/skills'
 
 home = Path(os.environ['HOME'])
 assets = home / '.local/share/openbsd/hermes'
@@ -123,9 +130,50 @@ def select(tag, gen, commit):
             remove(old)
 
 
+def adopt(hermes, env, plugin):
+    """Add ~/.agents/skills to skills.external_dirs and link and enable the
+    agents-md plugin, in the Hermes home env names. Idempotent."""
+    link = Path(env.get('HERMES_HOME') or Path(env['HOME']) / '.hermes') / 'plugins/agents-md'
+    if not link.is_symlink() and not link.exists():
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(plugin)
+    def add(key, value, same=lambda v: v):
+        """Append value to the list setting key unless it is there."""
+        got = subprocess.run([hermes, 'config', 'get', key, '--json'], env=env, stdin=subprocess.DEVNULL,
+                             capture_output=True, text=True)
+        if got.returncode and 'not set' not in got.stdout + got.stderr:
+            raise subprocess.CalledProcessError(got.returncode, got.args, got.stdout, got.stderr)
+        listed = (json.loads(got.stdout) or []) if got.returncode == 0 else []
+        if same(value) not in map(same, listed):
+            subprocess.run([hermes, 'config', 'set', key, json.dumps(listed + [value])], env=env, check=True,
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    add('skills.external_dirs', AGENTS_SKILLS,
+        lambda d: os.path.normpath(env['HOME'] + d[1:] if d.startswith('~/') else d))
+    # Not `hermes plugins enable`: that first installs Hermes's own uv, which has no OpenBSD build.
+    add('plugins.enabled', 'agents-md')
+
+
 def main(argv):
     if os.getuid() == 0:
         sys.exit('vertrice-hermes-setup: run it as yourself, not root')
+    failure = setup(argv)
+    if (app / 'current/venv/bin/hermes').exists():
+        try:
+            adopt(str(app / 'current/venv/bin/hermes'), dict(os.environ), assets / 'agents')
+        except (subprocess.CalledProcessError, OSError, ValueError) as error:
+            why = (getattr(error, 'stderr', None) or str(error)).strip()
+            failure = '; '.join(filter(None, (failure, f'hermes does not see ~/.agents ({why})')))
+    if not failure:
+        notice.unlink(missing_ok=True)
+        return 0
+    notice.parent.mkdir(parents=True, exist_ok=True)
+    notice.write_text(failure + '\n')
+    print('vertrice-hermes-setup: ' + failure, file=sys.stderr)
+    return 1
+
+
+def setup(argv):
+    """Build and select the release argv asks for; None, or what failed."""
     known_good = (assets / 'known-good').read_text().strip()
     if argv[:1] == ['--tag'] and len(argv) == 2:
         tags = [argv[1]]
@@ -143,8 +191,7 @@ def main(argv):
     now = installed()
     if now.get('tag') == tags[0] and now.get('patch_sha256') == sha(assets / 'hermes.patch'):
         print(f'vertrice-hermes-setup: Hermes {tags[0]} is up to date')
-        notice.unlink(missing_ok=True)
-        return 0
+        return None
     (app / 'generations').mkdir(parents=True, exist_ok=True, mode=0o700)
     failures = []
     for tag in tags:
@@ -153,17 +200,12 @@ def main(argv):
             print(f'vertrice-hermes-setup: building Hermes {tag}')
             select(tag, gen, build(tag, gen))
             print(f'vertrice-hermes-setup: Hermes {tag} installed')
-            notice.unlink(missing_ok=True)
-            return 0
+            return None
         except (RuntimeError, subprocess.CalledProcessError, OSError, ValueError) as error:
             failures.append(str(error) if isinstance(error, RuntimeError) else f'{tag}: {error}')
             remove(gen)
     staying = f'staying on {now["tag"]}' if now.get('tag') else 'not installed'
-    message = f'hermes {"; ".join(failures)} ({staying})'
-    notice.parent.mkdir(parents=True, exist_ok=True)
-    notice.write_text(message + '\n')
-    print('vertrice-hermes-setup: ' + message, file=sys.stderr)
-    return 1
+    return f'hermes {"; ".join(failures)} ({staying})'
 
 
 if __name__ == '__main__':

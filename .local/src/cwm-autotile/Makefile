@@ -1,15 +1,12 @@
-CC ?= cc
-CFLAGS ?= -O2
-CFLAGS += -Wall -Wextra
-CPPFLAGS += -I/usr/X11R6/include
-LDFLAGS += -L/usr/X11R6/lib
+# cwm-autotile: built with base make and cc. `make` leaves the program in
+# this directory, where the session (.config/x11/xinitrc) looks for it; the
+# session runs make by itself on first use and again whenever cwm-autotile.c
+# is newer.
 
-all: cwm-autotile
+PROG=	cwm-autotile
+NOMAN=	noman
+CFLAGS+=-Wall -Wextra
+CPPFLAGS+=-I/usr/X11R6/include
+LDADD=	-L/usr/X11R6/lib -lXrandr -lX11-xcb -lX11 -lxcb-randr -lxcb
 
-cwm-autotile: cwm-autotile.c
-	${CC} ${CPPFLAGS} ${CFLAGS} ${LDFLAGS} -o $@ cwm-autotile.c -lXrandr -lX11-xcb -lX11 -lxcb-randr -lxcb
-
-clean:
-	rm -f cwm-autotile
-
-.PHONY: all clean
+.include <bsd.prog.mk>

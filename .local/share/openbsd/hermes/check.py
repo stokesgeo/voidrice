@@ -1,12 +1,15 @@
 #!/usr/local/bin/python3
 """check.py HERMES: this Hermes answers a loopback OpenAI-compatible provider in
 one-shot mode (hermes -z). vertrice-hermes-setup runs it on each new build; the
-suite runs it too. A throwaway HERMES_HOME holds a config.yaml naming the
-provider. It passes if Hermes prints the provider's answer, the request offered
-Hermes's tools, and the exit status is 0."""
+suite runs it too. A throwaway HOME holds a config.yaml naming the provider and
+a ~/.agents that the setup's adopt gives Hermes. It passes if Hermes prints the
+provider's answer, the request offered Hermes's tools, its system prompt holds
+~/.agents/AGENTS.md and the ~/.agents skill, and the exit status is 0. The
+gateway the one-shot run starts is stopped before the home is removed."""
 import http.server
 import json
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -48,12 +51,26 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 (home / '.hermes/config.yaml').write_text(
     f'model:\n  provider: custom\n  base_url: http://127.0.0.1:{server.server_address[1]}/v1\n'
     '  api_key: DUMMY\n  default: fixture-main\n')
+(home / '.agents/skills/vertrice-probe').mkdir(parents=True)
+(home / '.agents/AGENTS.md').write_text('# Owner instructions\n\nAGENTS-MD-REACHES-HERMES\n')
+(home / '.agents/skills/vertrice-probe/SKILL.md').write_text(
+    '---\nname: vertrice-probe\ndescription: A skill from ~/.agents/skills.\n---\n\nNothing to do.\n')
 env = {'HOME': str(home), 'HERMES_HOME': str(home / '.hermes'), 'PATH': '/bin:/usr/bin:/usr/local/bin',
        'LANG': 'C.UTF-8', 'TERM': 'xterm'}
-p = subprocess.run([hermes, '-z', 'Say hello.', '--provider', 'custom', '-m', 'fixture-main'], cwd=home, env=env,
-                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
-server.shutdown()
+here = Path(__file__).resolve().parent
+setup = runpy.run_path(str(here.parents[2] / 'bin/openbsd/vertrice-hermes-setup'))
+try:
+    setup['adopt'](hermes, env, here / 'agents')
+    p = subprocess.run([hermes, '-z', 'Say hello.', '--provider', 'custom', '-m', 'fixture-main'], cwd=home, env=env,
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+finally:
+    server.shutdown()
+    subprocess.run([hermes, 'gateway', 'stop', '--yes'], cwd=home, env=env, stdin=subprocess.DEVNULL,
+                   capture_output=True, timeout=120)
 assert p.returncode == 0, p.stdout + p.stderr
 assert 'FIXTURE-REPLY' in p.stdout, p.stdout + p.stderr
 assert requests and requests[0].get('tools'), 'no tools offered to the model'
-print('PASS Hermes answers a loopback provider')
+system = '\n'.join(str(m.get('content')) for m in requests[0]['messages'] if m.get('role') == 'system')
+assert 'AGENTS-MD-REACHES-HERMES' in system, '~/.agents/AGENTS.md is not in the system prompt'
+assert 'vertrice-probe' in system, 'the ~/.agents/skills skill is not in the system prompt'
+print('PASS Hermes answers a loopback provider and sees ~/.agents')

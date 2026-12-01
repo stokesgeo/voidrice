@@ -299,7 +299,8 @@ t_palette_setbg_missing() {
 t_palette_setbg_wal_fail() {
 	th_setup
 	mkdir -p "$XDG_DATA_HOME"
-	cp "$REPO/.local/share/vertrice/KEYS.png" "$T/wall.png"
+	# A photograph, not the key guide (which setbg shows in full).
+	cp "$REPO/.local/share/vertrice/KEYS.png" "$T/wall.png" && printf x >>"$T/wall.png"
 	ln -s "$VT_MOCKS/_log" "$T/bin/xwallpaper"
 	printf '#!/bin/sh\nexit 1\n' >"$T/bin/pgrep"; chmod +x "$T/bin/pgrep"
 	printf '#!/bin/sh\necho "wal $*" >>"$VT_STATE/log"; exit 1\n' >"$T/bin/wal"
