@@ -37,6 +37,10 @@ for name in ('skills', 'AGENTS.md'):
     elif (shared / name).is_file():
         (home / '.agents').mkdir(exist_ok=True)
         shutil.copy(shared / name, home / '.agents' / name)
+# Pi must load the owner's shared instructions, not only Vertrice's tools.
+(home / '.agents').mkdir(exist_ok=True)
+with open(home / '.agents' / 'AGENTS.md', 'a') as f:
+    f.write('\nCHECK-OWNER-MARKER\n')
 requests = []
 
 
@@ -79,6 +83,7 @@ assert 'FIXTURE-REPLY' in p.stdout, p.stdout + p.stderr
 assert requests, 'no request reached the provider'
 tools = {t['function']['name'] for t in requests[0].get('tools', [])}
 assert 'context_search' in tools, f'Vertrice extensions not loaded; tools: {sorted(tools)}'
+assert 'CHECK-OWNER-MARKER' in json.dumps(requests[0].get('messages', [])), "Pi did not load ~/.agents/AGENTS.md"
 assert 'rror' not in p.stderr, p.stderr
 if any(Path(d).name == 'pi-messenger' for d in extra):
     assert 'pi_messenger' in tools, f'pi-messenger not loaded; tools: {sorted(tools)}'

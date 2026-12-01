@@ -16,7 +16,7 @@ already built. See the comment at the top of the script for the steps.
   must change the project and not read a secret beside it.
 
 When a new release breaks the patch, setup keeps the current build and the bar
-shows ⚠; `cat ~/.cache/vertrice/notices/crush` says what failed. Fix the patch
+shows ⚠; `cat ~/.local/state/vertrice/notices/crush` says what failed. Fix the patch
 against that release (`vertrice-crush-setup --tag vX.Y.Z` to try one), then
 update `known-good`.
 

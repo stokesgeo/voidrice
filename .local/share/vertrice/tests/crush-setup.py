@@ -54,7 +54,7 @@ class Setup(unittest.TestCase):
         (assets / 'known-good').write_text('v1.0.0\n')
         (assets / 'check.py').write_text(CHECK)
         self.app = self.home / '.local/share/vertrice-crush'
-        self.notice = self.home / '.cache/vertrice/notices/crush'
+        self.notice = self.home / '.local/state/vertrice/notices/crush'
         self.log = self.state / 'log'
         self.env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / '.config'),
                         XDG_DATA_HOME=str(self.home / '.local/share'), XDG_CACHE_HOME=str(self.home / '.cache'), PATH=f'{bin_}:/bin:/usr/bin:/usr/local/bin',

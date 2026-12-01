@@ -19,4 +19,4 @@ carries the LibreSSL fix its sdist lacks); the rest come from the lock.
 
 `hermes update` runs the setup. Hermes keeps its settings, sign-in and sessions
 in `~/.hermes`. When a new release breaks the patch, the build in use stays and
-the bar shows ⚠; `cat ~/.cache/vertrice/notices/hermes` says what failed.
+the bar shows ⚠; `cat ~/.local/state/vertrice/notices/hermes` says what failed.

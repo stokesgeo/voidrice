@@ -9,7 +9,7 @@ patch's tests, build, run check.py (real Crush in its box against a loopback
 provider), then point ~/.local/share/vertrice-crush/current at the new build,
 keeping the one before. Go and its modules come through Go's own verified
 channels (GOTOOLCHAIN=auto, proxy.golang.org, sum.golang.org). If any step
-fails, current stays as it was and ~/.cache/vertrice/notices/crush says why.
+fails, current stays as it was and ~/.local/state/vertrice/notices/crush says why.
 vertrice-update runs this on every update; it does nothing when up to date."""
 import datetime
 import hashlib
@@ -39,7 +39,7 @@ PACKAGES = ['./internal/' + p for p in ('activity', 'db', 'agent', 'agent/tools'
 home = Path(os.environ['HOME'])
 assets = home / '.local/share/openbsd/crush'
 app = home / '.local/share/vertrice-crush'
-notice = home / '.cache/vertrice/notices/crush'
+notice = Path(os.environ.get('XDG_STATE_HOME', home / '.local/state')) / 'vertrice/notices/crush'
 
 
 def sha(path):

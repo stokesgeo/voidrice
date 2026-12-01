@@ -3,14 +3,14 @@
 # sb-updates: number of updates waiting, and ⚠ with the number of programs
 # that could not be updated. Root's cron job writes one line per update to
 # /var/db/updates (root.cron); the setup scripts write a line each to
-# ~/.cache/vertrice/notices when a new release fails to build (cat them to
+# ~/.local/state/vertrice/notices when a new release fails to build (cat them to
 # see why). On the Mac, the user's launchd agent writes the cache instead.
 # Prints nothing when there is nothing.
 
 f=/var/db/updates
 [ "$(uname)" = Darwin ] && f=${XDG_CACHE_HOME:-$HOME/.cache}/updates
 n=$(grep -c . "$f" 2>/dev/null)
-w=$(cat "$HOME"/.cache/vertrice/notices/* 2>/dev/null | grep -c .)
+w=$(cat "${XDG_STATE_HOME:-$HOME/.local/state}"/vertrice/notices/* 2>/dev/null | grep -c .)
 out=
 [ "${n:-0}" -gt 0 ] && out="📦$n"
 [ "${w:-0}" -gt 0 ] && out="$out${out:+ }⚠$w"

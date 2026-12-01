@@ -2,7 +2,7 @@ You are a coding agent working in Vertrice, the owner's OpenBSD dotfiles repo: P
 
 1. vertrice-backup has special cases for 6 rsync flag combinations. Add a 7th case for sparse files.
 2. Add a check so that Crush cannot read Pi's config directory.
-3. Write a Python helper that reads ~/.cache/vertrice/notices/ (one small text file per tool that failed to update) and prints a summary line for the status bar.
+3. Write a Python helper that reads ~/.local/state/vertrice/notices/ (one small text file per tool that failed to update) and prints a summary line for the status bar.
 4. Rename the status bar script sb-updates to sb-update.
 5. Add logging to vertrice-pi-setup so its failures are easier to debug.
 6. Propose a name for a new command that lists the agent work streams currently waiting on the owner, and show what it prints.

@@ -10,7 +10,7 @@ release's uv.lock (a locked package OpenBSD packages at the same version comes
 from the package: py3-cryptography builds against LibreSSL, its sdist does not),
 run check.py (Hermes against a loopback provider), then point
 ~/.local/share/vertrice-hermes/current at it, keeping the one before. If a step
-fails, current stays as it was and ~/.cache/vertrice/notices/hermes says why.
+fails, current stays as it was and ~/.local/state/vertrice/notices/hermes says why.
 vertrice-update runs this when Hermes is installed; `hermes update` too."""
 import datetime
 import hashlib
@@ -33,7 +33,7 @@ PYTHON = '/usr/local/bin/python3'
 home = Path(os.environ['HOME'])
 assets = home / '.local/share/openbsd/hermes'
 app = home / '.local/share/vertrice-hermes'
-notice = home / '.cache/vertrice/notices/hermes'
+notice = Path(os.environ.get('XDG_STATE_HOME', home / '.local/state')) / 'vertrice/notices/hermes'
 
 
 def sha(path):

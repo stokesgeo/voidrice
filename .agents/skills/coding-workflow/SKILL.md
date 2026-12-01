@@ -1,7 +1,6 @@
 ---
 name: coding-workflow
 description: Load before changing code, scripts or executable configuration. Choose a small sound change and verify its actual entrypoint.
-user-invocable: true
 ---
 # Code changes
 

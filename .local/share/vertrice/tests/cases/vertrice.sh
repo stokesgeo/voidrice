@@ -77,8 +77,8 @@ t_vertrice_status() {
 	gen=$HOME/.local/share/vertrice-crush/generations/v0.102.0-x
 	mkdir -p "$gen" && ln -s generations/v0.102.0-x "$HOME/.local/share/vertrice-crush/current"
 	printf '{\n  "tag": "v0.102.0",\n  "upstream": "u"\n}\n' >"$gen/installation.json"
-	mkdir -p "$XDG_CACHE_HOME/vertrice/notices"
-	echo 'hermes v0.24.0: fails its check (staying on v0.23.3)' >"$XDG_CACHE_HOME/vertrice/notices/hermes"
+	mkdir -p "$HOME/.local/state/vertrice/notices"
+	echo 'hermes v0.24.0: fails its check (staying on v0.23.3)' >"$HOME/.local/state/vertrice/notices/hermes"
 	mkdir -p "$HOME/.local/share/openbsd/migrations" "$HOME/.local/state/vertrice"
 	: >"$HOME/.local/share/openbsd/migrations/2026-11-28-ran"
 	: >"$HOME/.local/share/openbsd/migrations/2026-11-29-waits"

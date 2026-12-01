@@ -6,7 +6,7 @@ description: Load before writing or reading a stream, decision or loop record in
 
 Records live in `~/.local/share/agents` (`$XDG_DATA_HOME/agents`); the
 folders below are relative to it. If it does not exist yet, make it with
-`mkdir -m 700`. Machine state, such as sessions, is in `~/.local/state/agents`.
+`mkdir -m 700`.
 
 One record per file. Never grow a file into a log or a summary of many
 things. Names begin with the 24h date and time the record was written,

@@ -24,12 +24,12 @@
 !extensions/
 !extensions/context.ts
 !extensions/conversation-ui.ts
-!extensions/desktop-theme.mjs
+!extensions/desktop-theme.js
 !extensions/dsml-guard.ts
 !extensions/general-tools.ts
 !extensions/ipe.ts
 !extensions/session-focus.ts
-!extensions/shared-instructions.mjs
+!extensions/shared-instructions.js
 !extensions/shell-tools.ts
 !extensions/subagent/
 !extensions/subagent/LICENSE
@@ -44,7 +44,6 @@
 !extensions/dependencies.ts
 !extensions/changes.ts
 !ipe-client.mjs
-!native-context.md
 !prompts/
 !prompts/handoff.md
 !prompts/review.md

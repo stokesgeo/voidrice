@@ -10,7 +10,7 @@
 
 dir=$(dirname "$0")
 state=${XDG_STATE_HOME:-$HOME/.local/state}/vertrice/migrations
-notice=${XDG_CACHE_HOME:-$HOME/.cache}/vertrice/notices/migrate
+notice=${XDG_STATE_HOME:-$HOME/.local/state}/vertrice/notices/migrate
 
 quit() {
 	echo "$1" >&2

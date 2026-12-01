@@ -21,7 +21,7 @@ class Migrations(unittest.TestCase):
                     'XDG_DATA_HOME': str(self.home / '.local/share'), 'XDG_STATE_HOME': str(self.home / '.local/state'),
                     'XDG_CACHE_HOME': str(self.home / '.cache')}
         self.state = self.home / '.local/state/vertrice/migrations'
-        self.notice = self.home / '.cache/vertrice/notices/migrate'
+        self.notice = self.home / '.local/state/vertrice/notices/migrate'
 
     def tearDown(self):
         self.scratch.cleanup()
@@ -159,7 +159,6 @@ class Migrations(unittest.TestCase):
         r = self.run_in(MIGRATIONS)
         self.assertEqual(r.returncode, 0, r.stderr)
         data = self.home / '.local/share/agents'
-        state = self.home / '.local/state/agents'
         self.assertEqual((data / 'streams/s/brief.md').read_text(), 'brief')
         self.assertEqual((data / 'archive/a.md').read_text(), 'a')
         for d in ('decisions', 'daybook', 'loops', 'reports', 'memory'):
@@ -172,13 +171,12 @@ class Migrations(unittest.TestCase):
         self.assertEqual((store / 'vertrice-work/tasks/w.md').read_text(), 'w')
         self.assertFalse((self.home / '.local/share/vertrice-work').exists())
         self.assertTrue((store / 'plans').is_dir() and (store / 'handoffs').is_dir())
-        self.assertEqual((state / 'sessions/opencode/s.json').read_text(), 's')
-        self.assertEqual((state / 'viceroy/viceroy.md').read_text(), 'log')
-        self.assertEqual((state / 'viceroy/viceroy-clashes.md').read_text(), 'clashes')
+        self.assertEqual((store / 'sessions/opencode/s.json').read_text(), 's')
+        self.assertEqual((data / 'viceroy/viceroy.md').read_text(), 'log')
+        self.assertEqual((data / 'viceroy/viceroy-clashes.md').read_text(), 'clashes')
         self.assertEqual(sorted(p.name for p in old.iterdir()), ['AGENTS.md', 'VALUES.md', 'skills'])
         self.assertEqual(sorted(p.name for p in (old / 'skills').iterdir()), ['naming'])
         self.assertEqual(data.stat().st_mode & 0o777, 0o700)
-        self.assertEqual(state.stat().st_mode & 0o777, 0o700)
 
     def test_agent_home_never_overwrites(self):
         (self.home / '.agents/streams').mkdir(parents=True)

@@ -68,7 +68,7 @@ status() {
 		tools="$tools $name=${version:-unknown}"
 	done
 	notices=
-	for n in "$cache"/vertrice/notices/*; do
+	for n in "$state"/vertrice/notices/*; do
 		[ -f "$n" ] && notices="$notices${notices:+
 }${n##*/}: $(head -n 1 "$n")"
 	done

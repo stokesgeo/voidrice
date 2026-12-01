@@ -1,8 +1,8 @@
 #!/bin/sh
 
 # The owner's records out of ~/.agents, which keeps only what harnesses
-# discover (AGENTS.md, VALUES.md, skills): records to ~/.local/share/agents,
-# sessions and the viceroy's logs to ~/.local/state/agents. The retired task
+# discover (AGENTS.md, VALUES.md, skills): records, old sessions and the viceroy's logs
+# to ~/.local/share/agents. The retired task
 # store (tasks, plans, handoffs, the files `init` seeded and Pi's first
 # store, ~/.local/share/vertrice-work) goes to archive/old-store there, kept
 # for the owner to read.
@@ -19,10 +19,8 @@ for f in tasks plans handoffs README.md USER.md vision.md .gitignore; do
 done
 move "$old/skills/README.md" "$data/archive/old-store/skills-README.md" &&
 	move "$HOME/.local/share/vertrice-work" "$data/archive/old-store/vertrice-work" &&
-	move "$old/sessions" "$state/agents/sessions" &&
-	move "$state/vertrice/viceroy.md" "$state/agents/viceroy/viceroy.md" &&
-	move "$state/vertrice/viceroy-clashes.md" "$state/agents/viceroy/viceroy-clashes.md" || exit 1
-# Records and sessions are private: only the owner reads them.
-for d in "$data" "$state/agents"; do
-	[ ! -d "$d" ] || chmod 700 "$d" || exit 1
-done
+	move "$old/sessions" "$data/archive/old-store/sessions" &&
+	move "$state/vertrice/viceroy.md" "$data/viceroy/viceroy.md" &&
+	move "$state/vertrice/viceroy-clashes.md" "$data/viceroy/viceroy-clashes.md" || exit 1
+# Records are private: only the owner reads them.
+[ ! -d "$data" ] || chmod 700 "$data"

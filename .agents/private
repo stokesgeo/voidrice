@@ -13,8 +13,9 @@
 ~/.local/share/mail
 ~/.config/mutt/accounts
 ~/.config/msmtp
-~/.mbsyncrc
-~/.config/isyncrc
+~/.config/mbsync
+~/.config/pizauth.conf
+~/.local/state/vertrice/mail
 
 # Browser profiles: history, cookies, saved passwords
 ~/.mozilla
@@ -26,3 +27,5 @@
 ~/.config/pi/auth.json
 ~/.local/share/crush/crush.json
 ~/.config/crush/crush.json
+~/.hermes/.env
+~/.hermes/auth.json

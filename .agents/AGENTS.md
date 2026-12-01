@@ -27,7 +27,6 @@ silently comply, and do not silently refuse.
   least one line naming the value(s) that decided it, longer where useful.
 
 On this system, run `vertrice status` first and load the vertrice skill.
-The owner's records are in ~/.local/share/agents (load the records skill);
-machine state is in ~/.local/state/agents.
+The owner's records are in ~/.local/share/agents (load the records skill).
 Skills hold the rest (decisions, records, daybook, naming, review, coding-workflow, vertrice). The full
 list of values and how each is carried out is ~/.agents/VALUES.md.

@@ -75,10 +75,10 @@ bash syntax or ksh93 features. Native C helper Makefiles use OpenBSD
   The context manifest binds selected text hashes: refresh it with
   `node .config/pi/context-index.mjs .config/pi`.
 - `.agents/` installs to `~/.agents`, which holds only what harnesses discover:
-  AGENTS.md (Pi loads it through `extensions/shared-instructions.mjs`, Crush
+  AGENTS.md (Pi loads it through `extensions/shared-instructions.js`, Crush
   through `crushrc`), VALUES.md and skills. The owner's records live in
-  `~/.local/share/agents` and machine state in `~/.local/state/agents`; neither
-  is ever in this repository.
+  `~/.local/share/agents` (with the viceroy's log); they are never in this
+  repository.
 - Crush's generic configuration contains no provider account defaults. Native
   source/build qualification is separate from configuration-loading tests.
   `crush` (`.local/bin/openbsd/crush`) runs it in the unveil(2) box built from

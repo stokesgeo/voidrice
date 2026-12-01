@@ -8,16 +8,16 @@
 # settled that clash, the question goes back to the owner with the trade-off.
 # It may read the repo in the current directory, and prints one answer.
 #
-# Kept for the owner, in $XDG_STATE_HOME/agents/viceroy/: viceroy.md, every
+# Kept for the owner, in $XDG_DATA_HOME/agents/viceroy/: viceroy.md, every
 # question and answer (an answer the owner corrects there teaches the next),
 # and viceroy-clashes.md, each clash between practice and values, with its
 # trade-off and likely cause, to be settled upstream (in VALUES.md or here).
 # VERTRICE_VICEROY_MODEL picks the model (a Pi model id).
 [ $# -ge 1 ] || { echo 'usage: vertrice-viceroy QUESTION [OPTION...]' >&2; exit 2; }
 question=$1; shift
-state=${XDG_STATE_HOME:-$HOME/.local/state}/agents/viceroy
-log=$state/viceroy.md clashes=$state/viceroy-clashes.md
-mkdir -p "$state" && touch "$log" "$clashes" || exit 1
+data=${XDG_DATA_HOME:-$HOME/.local/share}/agents/viceroy
+log=$data/viceroy.md clashes=$data/viceroy-clashes.md
+mkdir -p "$data" && touch "$log" "$clashes" || exit 1
 a=$HOME/.agents
 options=
 for o; do options="$options

@@ -51,7 +51,7 @@ class Setup(unittest.TestCase):
         self.assets = assets
         self.app = self.home / '.local/share/vertrice-pi'
         self.agent = self.home / '.config/pi'
-        self.notice = self.home / '.cache/vertrice/notices/pi'
+        self.notice = self.home / '.local/state/vertrice/notices/pi'
         self.log = self.state / 'log'
         self.env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / '.config'),
                         XDG_DATA_HOME=str(self.home / '.local/share'), XDG_CACHE_HOME=str(self.home / '.cache'), PATH=f'{bin_}:/bin:/usr/bin:/usr/local/bin',

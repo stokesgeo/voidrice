@@ -8,14 +8,14 @@ Steps: npm install into a new generation with install scripts off, npm
 audit signatures (the registry's signatures for every package), then
 check.py (this Pi, with ~/.config/pi's extensions, against a loopback
 provider), then point ~/.local/share/vertrice-pi/current at it, keeping the
-one before. Vertrice's extensions, skills, themes and AGENTS.md are in
-~/.config/pi, where Pi looks for them; the first install also writes
+one before. Vertrice's extensions, themes and AGENTS.md are in
+~/.config/pi, where Pi looks for them (skills are in ~/.agents/skills); the first install also writes
 ~/.config/pi/settings.json from ~/.local/share/openbsd/pi/settings.json.
 The Pi packages in ~/.local/share/openbsd/pi/packages (Board, Messenger)
 go into the same generation; their native modules (node-pty) are then built
 here, the only install step that runs package code. Board loads from
 settings.json's packages, Messenger only in pi-campaign.
-If a step fails, current stays as it was and ~/.cache/vertrice/notices/pi
+If a step fails, current stays as it was and ~/.local/state/vertrice/notices/pi
 says why. vertrice-update runs this on every update; `pi update` too."""
 import datetime
 import json
@@ -34,7 +34,7 @@ home = Path(os.environ['HOME'])
 assets = home / '.local/share/openbsd/pi'
 app = home / '.local/share/vertrice-pi'
 agent = Path(os.environ.get('XDG_CONFIG_HOME', home / '.config')) / 'pi'
-notice = home / '.cache/vertrice/notices/pi'
+notice = Path(os.environ.get('XDG_STATE_HOME', home / '.local/state')) / 'vertrice/notices/pi'
 
 
 def published(package=PACKAGE):
