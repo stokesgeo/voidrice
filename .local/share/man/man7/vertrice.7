@@ -735,16 +735,35 @@ with
 .Ic sysupgrade -s -n
 .Po or
 .Pa /usr/local/sbin/vertrice-sysupgrade ,
-a machine's own way, if present
+a machine's own way, if present: run with no arguments, it must leave the
+snapshot in
+.Pa /bsd.upgrade
+and not reboot
 .Pc ;
-the snapshot is installed at the next reboot, and packages wait until then.
-The bar shows that a reboot is due.
+packages wait for the snapshot.
+At 03:30, if nobody has touched the keyboard, the mouse or a logged-in
+terminal for 30 minutes, root then reboots and the boot installs the
+snapshot; if somebody has, it waits for the next night and the bar counts
+it.
+After every reboot, with nobody logged in, cron updates the packages and
+firmware as root
+.Pq Ic vertrice-upgrade --boot
+and then runs your part, each once the network is up (or not at all if it
+is not up within 5 minutes); your part waits up to 15 minutes for root's to
+end.
 If a new release of an assistant fails to build or pass its check, the build
 in use stays and the bar shows a warning;
 .Pa ~/.local/state/vertrice/notices
 says what failed.
 Cron runs root's part at 03:30 and yours at 03:50, and mails you only when
 something fails.
+Each part that succeeds writes the time to
+.Pa /var/db/vertrice/updated
+or
+.Pa ~/.local/state/vertrice/updated ;
+.Ic vertrice status
+shows both, and it and the bar warn when either is over two days old or the
+last run failed.
 Every four hours root counts what is waiting into
 .Pa /var/db/updates ,
 which the bar shows; clicking it runs

@@ -1,0 +1,5 @@
+#!/bin/sh
+
+# reboot(8) mock: logs "reboot ARGS" and returns; never reboots.
+
+echo "reboot $*" >>"$VT_STATE/log"

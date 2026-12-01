@@ -1,1 +1,2 @@
 50	3	*	*	*	-ns $HOME/.local/bin/openbsd/vertrice-update --user # vertrice
+@reboot	-ns $HOME/.local/bin/openbsd/vertrice-update --user --boot # vertrice

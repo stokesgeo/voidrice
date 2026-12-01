@@ -1,22 +1,70 @@
 #!/bin/sh
 # vertrice:summary=Update everything: the system, Vertrice's files, Pi, Crush, Hermes, Neovim plugins
-# vertrice:args=[--user]
+# vertrice:args=[--user [--boot]]
 
 # vertrice-update: update the machine (doas vertrice-upgrade), then yours
 # (--user, which cron runs nightly): Vertrice's files, the newest releases of
 # Pi and Crush (and Hermes, if installed) through their setup scripts, and
 # Neovim's plugins. The setups run at low priority (nice), so they yield to
 # the owner's work. Git refuses to overwrite files you changed: commit or
-# stash them (config stash) and run it again.
+# stash them (config stash) and run it again. Cron runs --user at 03:50 and
+# after every reboot (--user --boot; the user part is safe to run again).
+# After a reboot it first waits up to 15 minutes for root's update of the
+# packages (vertrice-upgrade --boot) to end, then goes ahead anyway. With no
+# network after 5 minutes it leaves the update to the next run. A user part that
+# succeeds writes the time to ~/.local/state/vertrice/updated; one that fails
+# leaves that time and writes the notice vertrice/notices/update instead.
 
-PATH=$HOME/.local/bin/openbsd:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin
+PATH=$HOME/.local/bin/openbsd:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:/sbin
 config() { git --git-dir="$HOME/.local/share/vertrice.git" --work-tree="$HOME" "$@"; }
+state=${XDG_STATE_HOME:-$HOME/.local/state}/vertrice
 
+# finish RC: record how the user part went, then exit with RC (or the system's).
+finish() {
+	if [ "$1" -eq 0 ]; then
+		date +%Y-%m-%dT%H:%M:%S%z >"$state/updated"
+		rm -f "$state/notices/update"
+	else
+		echo "vertrice update --user failed at $(date +%Y-%m-%dT%H:%M): run it to see why" >"$state/notices/update"
+	fi
+	rm -f "$state/update.pid"
+	[ "$1" -ne 0 ] || exit "$sys"
+	exit "$1"
+}
+
+sys=0
 case $* in
-'') doas /usr/local/sbin/vertrice-upgrade; rc=$? ;;
---user) rc=0 ;;
-*) echo 'usage: vertrice update [--user]' >&2; exit 2 ;;
+'') doas /usr/local/sbin/vertrice-upgrade || sys=1 ;;
+--user|'--user --boot')
+	if [ "$2" = --boot ]; then
+		booted=$(sysctl -n kern.boottime) i=0
+		until [ "$(stat -f %m /var/db/vertrice/boot-done 2>/dev/null || echo 0)" -ge "$booted" ]; do
+			i=$((i + 1))
+			if [ "$i" -gt 180 ]; then
+				mkdir -p "$state/notices"
+				echo "went ahead at $(date +%H:%M) without waiting longer for root's update after the reboot" >"$state/notices/boot-wait"
+				break
+			fi
+			sleep 5
+		done
+		[ "$i" -gt 180 ] || rm -f "$state/notices/boot-wait"
+	fi
+	i=0
+	until route -n get default >/dev/null 2>&1; do
+		i=$((i + 1))
+		[ "$i" -le 60 ] || exit 0
+		sleep 5
+	done ;;
+*) echo 'usage: vertrice update [--user [--boot]]' >&2; exit 2 ;;
 esac
+rc=0
+mkdir -p "$state/notices"
+# One at a time: cron's nightly run and the one after a reboot may meet.
+if kill -0 "$(cat "$state/update.pid" 2>/dev/null)" 2>/dev/null; then
+	echo 'vertrice update: already running' >&2
+	exit "$sys"
+fi
+echo $$ >"$state/update.pid"
 
 echo '== Vertrice'
 if config pull --ff-only origin "$(config symbolic-ref --short HEAD)"; then
@@ -28,7 +76,7 @@ fi
 # Files in an old place move once, or the update stops and says where they
 # belong (~/.local/share/openbsd/migrations/run).
 echo '== Migrations'
-"$HOME/.local/share/openbsd/migrations/run" || exit 1
+"$HOME/.local/share/openbsd/migrations/run" || finish 1
 if [ -e "$HOME/.local/share/vertrice-pi/current" ]; then
 	echo '== Pi'
 	nice vertrice-pi-setup || rc=1
@@ -43,4 +91,4 @@ if [ -e "$HOME/.local/share/vertrice-hermes/current" ]; then
 fi
 echo '== Neovim plugins'
 nvim --headless +'PlugUpdate --sync' +qa || rc=1
-exit "$rc"
+finish "$rc"

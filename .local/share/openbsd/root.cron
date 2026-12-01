@@ -1,3 +1,4 @@
 ~	*/4	*	*	*	-ns /usr/local/sbin/vertrice-upgrade --check # vertrice
 30	3	*	*	*	-ns /usr/local/sbin/vertrice-upgrade # vertrice
+@reboot	-ns /usr/local/sbin/vertrice-upgrade --boot # vertrice
 ~	2	*	*	*	-ns /usr/local/bin/freshclam --config-file=/etc/freshclam.conf --foreground # vertrice

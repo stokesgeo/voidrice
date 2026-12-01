@@ -4,7 +4,8 @@
 
 # vertrice-status [--json]: the system, the home repository's commit and
 # changed files, the installed assistants' versions, notices from failed
-# updates, waiting migrations and waiting package updates.
+# updates, waiting migrations, waiting package updates and when the system
+# and your files last updated without a failure (flagged when over 2 days).
 
 config() { git --git-dir="$HOME/.local/share/vertrice.git" --work-tree="$HOME" "$@"; }
 state=${XDG_STATE_HOME:-$HOME/.local/state}
@@ -42,6 +43,10 @@ if [ -r /var/db/updates ]; then
 	checked=$(stat -f %Sm -t '%Y-%m-%d %H:%M' /var/db/updates 2>/dev/null ||
 	    stat -c %y /var/db/updates | cut -c1-16)
 fi
+# updated FILE: the time a heartbeat file holds; stale FILE: it is over 2 days old.
+updated() { head -n 1 "$1" 2>/dev/null; }
+stale() { [ -n "$(find "$1" -mmin +2880 2>/dev/null)" ]; }
+sys_updated=$(updated /var/db/vertrice/updated) user_updated=$(updated "$state/vertrice/updated")
 if [ "${1-}" = --json ]; then
 	lines() {
 		s=
@@ -55,7 +60,11 @@ if [ "${1-}" = --json ]; then
 	printf '"tools":{%s},' "$(printf '%s\n' $tools | awk -F= 'NF { printf "%s\"%s\":\"%s\"", s, $1, $2; s = "," }')"
 	printf '"notices":[%s],' "$(lines "$notices")"
 	printf '"pending_migrations":[%s],' "$(printf '%s\n' $pending | awk 'NF { printf "%s\"%s\"", s, $0; s = "," }')"
-	printf '"updates":{"checked":%s,"waiting":[%s]}}\n' "$(json_string "$checked")" "$(lines "$updates")"
+	printf '"updates":{"checked":%s,"waiting":[%s]},' "$(json_string "$checked")" "$(lines "$updates")"
+	stale /var/db/vertrice/updated && s=true || s=false
+	stale "$state/vertrice/updated" && u=true || u=false
+	printf '"updated":{"system":%s,"system_stale":%s,"user":%s,"user_stale":%s}}\n' \
+	    "$(json_string "$sys_updated")" "$s" "$(json_string "$user_updated")" "$u"
 	exit
 fi
 echo "system: $system"
@@ -74,3 +83,9 @@ if [ -n "$checked" ]; then
 else
 	echo 'updates: not checked yet (/var/db/updates)'
 fi
+old=' (over 2 days ago: see the notices, and root'\''s mail for the system)'
+s=$old u=$old
+stale /var/db/vertrice/updated || s=
+stale "$state/vertrice/updated" || u=
+echo "system updated: ${sys_updated:-never}$s"
+echo "your files updated: ${user_updated:-never}$u"

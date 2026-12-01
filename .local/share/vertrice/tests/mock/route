@@ -1,0 +1,7 @@
+#!/bin/sh
+
+# route(8) mock for `route -n get default`: logs "route ARGS" and exits with
+# $VT_STATE/rc.route (default 0: a default route exists, the network is up).
+
+echo "route $*" >>"$VT_STATE/log"
+exit "$(cat "$VT_STATE/rc.route" 2>/dev/null || echo 0)"

@@ -47,8 +47,12 @@ explicitly. Keep secrets out of prompts, source and transfer media.
 
 See [post-install use](post-install.md) for practical checks and
 [the assistants](assistants.md) for installing Pi and Crush and what they may
-do. Update with `vertrice update`; `vertrice help` lists
-Vertrice's other commands.
+do. Updates install themselves: each night at 03:30, and after every reboot
+with nobody logged in; on -current a new snapshot reboots the machine at
+03:30 only if nobody has used it for 30 minutes, otherwise it waits a night
+and the bar counts it. `vertrice status` says when each part last updated.
+Update by hand with `vertrice update`; `vertrice help` lists Vertrice's other
+commands.
 
 The same repository supports a separate macOS desktop; `man vertrice` describes
 its installer, permissions and keys.

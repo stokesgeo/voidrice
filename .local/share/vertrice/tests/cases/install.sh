@@ -104,8 +104,14 @@ t_install_system() {
 	cmp -s "$data/upgrade.sh" "$R/usr/local/sbin/vertrice-upgrade" || fail "updater not installed"
 	[ -n "$(find "$R/usr/local/sbin/vertrice-upgrade" -perm 0755)" ] || fail "updater mode is not 0755"
 	logged "^install -o root -g wheel -m 755 upgrade.sh $R/usr/local/sbin/vertrice-upgrade\$"
-	eq "root's crontab: kept, plus both updater jobs" "$(printf '0\t*\t*\t*\t*\t/usr/bin/newsyslog\n'; inst_fragments)" \
+	eq "root's crontab: kept, plus the updater jobs" "$(printf '0\t*\t*\t*\t*\t/usr/bin/newsyslog\n'; inst_fragments)" \
 		"$(cat "$VT_STATE/crontab.user")"
+	grep -Eq '^30	3	\*	\*	\*	-ns /usr/local/sbin/vertrice-upgrade # vertrice$' "$VT_STATE/crontab.user" ||
+		fail "no nightly system update at 03:30"
+	grep -Eq '^@reboot	-ns /usr/local/sbin/vertrice-upgrade --boot # vertrice$' "$VT_STATE/crontab.user" ||
+		fail "no system update after a reboot"
+	grep -Eq '^@reboot	-ns \$HOME/.local/bin/openbsd/vertrice-update --user --boot # vertrice$' "$VT_STATE/crontab.puffy" ||
+		fail "no user update after a reboot"
 	logged '^rcctl enable apmd hotplugd unwind$'
 	logged '^rcctl enable messagebus obsdfreqd$'
 	logged '^rcctl set apmd flags -L -z 17$'
@@ -134,7 +140,7 @@ t_install_twice() {
 	inst_setup; inst; inst
 	cmp -s "$data/doas.conf" "$R/etc/doas.conf" || fail "doas.conf changed: $(cat "$R/etc/doas.conf")"
 	eq "root's table once" "$(printf '0\t*\t*\t*\t*\t/usr/bin/newsyslog\n'; inst_fragments)" "$(cat "$VT_STATE/crontab.user")"
-	eq "one user job" 1 "$(grep -c 'vertrice-update --user # vertrice$' "$VT_STATE/crontab.puffy")"
+	eq "one user job" 1 "$(grep -c 'vertrice-update --user --boot # vertrice$' "$VT_STATE/crontab.puffy")"
 	eq "the owner's own job kept" 1 "$(grep -c 'logger monday' "$VT_STATE/crontab.puffy")"
 	eq "one root alias" 1 "$(grep -c '^root:' "$R/etc/mail/aliases")"
 	echo sd1 >"$R/var/db/hotplug-disk"; inst

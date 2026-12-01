@@ -14,7 +14,10 @@ description: >
 
 Start with `vertrice status`: OpenBSD version, the home repository's commit
 and changes, installed Pi/Crush/Hermes, notices of failed updates, waiting
-migrations and package updates. `vertrice help` lists every Vertrice
+migrations and package updates, and when the system and the owner's files
+last updated (flagged over 2 days). Updates are automatic: root at 03:30
+(on -current an idle machine reboots into the new snapshot) and after every
+reboot, the owner's part at 03:50 and after every reboot. `vertrice help` lists every Vertrice
 command with its summary. Each is a script `vertrice-GROUP[-VERB]` on PATH that
 `vertrice GROUP VERB ARGS` runs, described by `# vertrice:summary=` lines after
 its shebang. Read a command's source before guessing
@@ -82,7 +85,8 @@ without `--user`) is for the owner: give the exact command, and say why.
   `~/.config/cwm/cwmrc`, then `vertrice restart cwm`.
 - "Switch to the night theme": `theme night`.
 - "Undo my changes to the bar clock": `vertrice refresh ~/.local/bin/statusbar/sb-clock`.
-- "Why did the update fail?": `vertrice status`, then the notice it names.
+- "Why did the update fail?": `vertrice status`, then the notice it names
+  (system failures: the "update failed" line, and root's mail).
 - "Update everything": the owner runs `vertrice update`; an agent may run
   `vertrice update --user` (no root).
 - "Set up a mail account": `vertrice mail add ADDRESS` (the owner types the password).

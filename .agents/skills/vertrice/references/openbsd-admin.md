@@ -8,7 +8,11 @@ installed manual (`man 8 rcctl`) rather than guessing from Linux habits.
 - Firewall: pf; `pfctl -nf /etc/pf.conf` checks a ruleset without loading it.
 - Logs: syslogd, /var/log/messages and /var/log/daemon; daily(8) mails a summary.
 - Updates: `syspatch` (base errata), `pkg_add -u` (packages), `fw_update`
-  (firmware); `vertrice update` runs them all.
+  (firmware), `sysupgrade` (-current snapshots); `vertrice-upgrade` runs
+  them from root's cron at 03:30 and after each reboot (`--boot`), and on
+  -current reboots into a new snapshot only when nobody has touched the
+  keyboard, mouse or a terminal for 30 minutes. /var/db/vertrice/updated is
+  the last good run, /var/db/vertrice/failed the last failed one.
 - Scheduled work: cron (`crontab -l`); root's comes from Vertrice's root.cron.
 
 Before a change that matters, write down the current state, the exact intended

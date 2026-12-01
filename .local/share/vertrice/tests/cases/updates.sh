@@ -7,11 +7,16 @@
 up_setup() {
 	mkdir -p "$T/db"
 	up=$(derived .local/share/openbsd/upgrade.sh vertrice-upgrade \
-		"s|/var/db/updates|$T/db/updates|g; s|/bsd.upgrade|$T/bsd.upgrade|g; s|/usr/local/sbin/vertrice-sysupgrade|$T/stager|")
+		"s|/var/db/updates|$T/db/updates|g; s|/var/db/vertrice|$T/db/vertrice|g; s|/bsd.upgrade|$T/bsd.upgrade|g; s|/usr/local/sbin/vertrice-sysupgrade|$T/stager|; s|/dev/ws|$T/dev/ws|g; s|\"/dev/\"|\"$T/dev/\"|")
+	# Nobody has touched the keyboard, the mouse or the one login for an hour.
+	mkdir -p "$T/dev"
+	touch "$T/dev/wskbd" "$T/dev/wsmouse" "$T/dev/ttyp0"
+	touch -a -t 202601010000 "$T/dev/wskbd" "$T/dev/wsmouse" "$T/dev/ttyp0"
+	echo 'puffy    ttyp0    Nov 30 01:02' >"$VT_STATE/who"
 	# sysupgrade stages a snapshot (makes /bsd.upgrade) unless told it is the latest.
 	printf '#!/bin/sh\necho sysupgrade "$@" >>"$VT_STATE/log"\n[ -e "$VT_STATE/latest" ] || : >%s/bsd.upgrade\n' "$T" >"$T/bin/sysupgrade"
 	chmod +x "$T/bin/sysupgrade"
-	bar=$(derived .local/bin/statusbar/sb-updates sb-updates "s|/var/db/updates|$T/db/updates|g")
+	bar=$(derived .local/bin/statusbar/sb-updates sb-updates "s|/var/db/updates|$T/db/updates|g; s|/var/db/vertrice|$T/db/vertrice|g")
 	printf '#!/bin/sh\n[ "$*" = "-n kern.version" ] && echo "OpenBSD %s (GENERIC.MP) #0" || exec "$VT_MOCKS/sysctl" "$@"\n' "$1" >"$T/bin/sysctl"
 	cat >"$T/bin/syspatch" <<'EOF'
 #!/bin/sh
@@ -38,16 +43,59 @@ pkg_add -u -I -n -v" "$(cat "$VT_STATE/log")"
 	eq "bar" "📦3" "$("$VT_SH" "$bar")"
 }
 
-t_upgrade_current_stages() {
+# In use (the mouse moved just now): staged, packages wait, the bar says why.
+t_upgrade_current_busy() {
 	up_setup 8.0-current
+	touch -a "$T/dev/wsmouse"
 	"$VT_SH" "$up" || fail "upgrade failed"
 	notlogged '^syspatch'
 	logged '^sysupgrade -s -n$'
+	notlogged '^reboot'
 	notlogged '^pkg_add -u -I$'
 	logged '^fw_update'
-	eq "count: the reboot" "snapshot staged: reboot to install it" "$(cat "$T/db/updates")"
+	has "count: why it waits" 'snapshot waiting: the machine was in use at' "$(cat "$T/db/updates")"
+	[ ! -e "$T/db/vertrice/updated" ] || fail "a waiting snapshot counted as updated"
 	"$VT_SH" "$up"
 	eq "staged once" 1 "$(grep -c '^sysupgrade' "$VT_STATE/log")"
+	"$VT_SH" "$up" --check
+	has "the check keeps why" 'snapshot waiting' "$(cat "$T/db/updates")"
+	eq "bar" "📦1" "$("$VT_SH" "$bar")"
+}
+
+# A logged-in terminal typed in just now is in use too.
+t_upgrade_current_busy_terminal() {
+	up_setup 8.0-current
+	touch -a "$T/dev/ttyp0"
+	"$VT_SH" "$up" || fail "upgrade failed"
+	notlogged '^reboot'
+}
+
+# Idle at night: stage, then reboot; the boot installs it.
+t_upgrade_current_idle_installs() {
+	up_setup 8.0-current
+	"$VT_SH" "$up" || fail "upgrade failed"
+	eq "stage, then reboot" "sysupgrade -s -n
+reboot " "$(cat "$VT_STATE/log")"
+}
+
+# No X and nobody logged in is idle.
+t_upgrade_current_nobody() {
+	up_setup 8.0-current
+	rm -f "$T/dev/wskbd" "$T/dev/wsmouse" "$VT_STATE/who"
+	"$VT_SH" "$up" || fail "upgrade failed"
+	logged '^reboot'
+}
+
+# A snapshot that waited a night installs the next idle one, unfetched again.
+t_upgrade_current_waited() {
+	up_setup 8.0-current
+	touch -a "$T/dev/wsmouse"
+	"$VT_SH" "$up"
+	touch -a -t 202601010000 "$T/dev/wsmouse"
+	: >"$VT_STATE/log"
+	"$VT_SH" "$up" || fail "upgrade failed"
+	eq "only the reboot" "reboot " "$(cat "$VT_STATE/log")"
+	[ ! -e "$T/db/vertrice/busy" ] || fail "still says it waits"
 }
 
 t_upgrade_current_latest() {
@@ -55,16 +103,51 @@ t_upgrade_current_latest() {
 	: >"$VT_STATE/latest"
 	"$VT_SH" "$up" || fail "upgrade failed"
 	logged '^sysupgrade -s -n$'
+	notlogged '^reboot'
 	logged '^pkg_add -u -I$'
 	eq "bar: packages" "📦2" "$("$VT_SH" "$bar")"
+	grep -Eq '^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{4}$' "$T/db/vertrice/updated" ||
+		fail "no heartbeat: $(cat "$T/db/vertrice/updated" 2>&1)"
 }
 
+# The machine's own stager is run with no arguments, must leave
+# /bsd.upgrade and not reboot; the reboot is ours.
 t_upgrade_current_own_stager() {
 	up_setup 8.0-current
-	printf '#!/bin/sh\necho stager >>"$VT_STATE/log"\n' >"$T/stager"; chmod +x "$T/stager"
+	printf '#!/bin/sh
+echo stager "$@" >>"$VT_STATE/log"
+: >%s/bsd.upgrade
+' "$T" >"$T/stager"; chmod +x "$T/stager"
 	"$VT_SH" "$up" || fail "upgrade failed"
-	logged '^stager$'
+	eq "stager, then reboot" "stager
+reboot " "$(cat "$VT_STATE/log")"
+}
+
+# After the reboot (root's @reboot): packages and firmware once the network
+# is up, never a new snapshot; the heartbeat.
+t_upgrade_boot() {
+	up_setup 8.0-current
+	mkdir -p "$T/db/vertrice"; echo 'snapshot waiting: old' >"$T/db/vertrice/busy"
+	"$VT_SH" "$up" --boot || fail "boot run failed"
+	logged '^route -n get default$'
 	notlogged '^sysupgrade'
+	notlogged '^reboot'
+	logged '^pkg_add -u -I$'
+	logged '^fw_update'
+	[ -s "$T/db/vertrice/updated" ] || fail "no heartbeat"
+	[ ! -e "$T/db/vertrice/busy" ] || fail "still says it waits"
+	[ -e "$T/db/vertrice/boot-done" ] || fail "root's boot run did not say it ended"
+}
+
+t_upgrade_boot_offline() {
+	up_setup 8.0-current
+	echo 1 >"$VT_STATE/rc.route"
+	VT_SLEEP=0 "$VT_SH" "$up" --boot || fail "offline is not a failure"
+	eq "waited 5 minutes" 61 "$(grep -c '^route' "$VT_STATE/log")"
+	notlogged '^pkg_add'
+	notlogged '^fw_update'
+	[ ! -e "$T/db/vertrice/updated" ] || fail "heartbeat without an update"
+	[ -e "$T/db/vertrice/boot-done" ] || fail "offline, it must still say it ended"
 }
 
 t_upgrade_check() {
@@ -79,10 +162,32 @@ pkg_add -u -I -n -v" "$(cat "$VT_STATE/log")"
 
 t_upgrade_failure() {
 	up_setup 7.8
+	mkdir -p "$T/db/vertrice"; echo 2026-11-01T03:31:00+0000 >"$T/db/vertrice/updated"
 	echo 1 >"$VT_STATE/rc.pkg_add"
 	"$VT_SH" "$up" && fail "a failed pkg_add passed"
 	logged '^fw_update'
 	[ -f "$T/db/updates" ] || fail "no count after a failure"
+	eq "heartbeat untouched" 2026-11-01T03:31:00+0000 "$(cat "$T/db/vertrice/updated")"
+	has "the count says so" 'update failed at ' "$(head -n 1 "$T/db/updates")"
+	has "and what" ': pkg_add (root' "$(head -n 1 "$T/db/updates")"
+	"$VT_SH" "$up" --check
+	has "the check keeps it" 'update failed' "$(cat "$T/db/updates")"
+	eq "bar: a warning, not an update" "📦3 ⚠1" "$("$VT_SH" "$bar")"
+	rm "$VT_STATE/rc.pkg_add"
+	"$VT_SH" "$up" || fail "upgrade failed"
+	hasnt "a good run clears it" 'update failed' "$(cat "$T/db/updates")"
+	[ "$(cat "$T/db/vertrice/updated")" != 2026-11-01T03:31:00+0000 ] || fail "heartbeat not renewed"
+}
+
+t_upgrade_release_heartbeat() {
+	up_setup 7.8
+	"$VT_SH" "$up" || fail "upgrade failed"
+	[ -s "$T/db/vertrice/updated" ] || fail "no heartbeat"
+	eq "fresh: no warning" "📦3" "$("$VT_SH" "$bar")"
+	touch -m -t 202601010000 "$T/db/vertrice/updated"
+	"$VT_SH" "$up" --check
+	# Still old after the check: the check only counts.
+	eq "bar: stale" "📦3 ⚠1" "$("$VT_SH" "$bar")"
 }
 
 # A home repository as README makes it, from a bare clone of "upstream".
@@ -103,6 +208,8 @@ home_repo() {
 	mkdir -p "$HOME/.local/bin"
 	printf '#!/bin/sh\necho "nvim $*" >>"$VT_STATE/log"\n' >"$HOME/.local/bin/nvim"
 	chmod +x "$HOME/.local/bin/nvim"
+	# vertrice-update sets its own PATH: the mocks it needs go in its way.
+	cp "$VT_MOCKS/route" "$VT_MOCKS/sleep" "$HOME/.local/bin/"
 	upstream_commit() {
 		echo "$1" >"$T/upstream/notes"
 		git -C "$T/upstream" -c user.name=t -c user.email=t@t commit -qam "$1"
@@ -118,6 +225,67 @@ t_update_user_pulls() {
 	eq "pulled" two "$(cat "$HOME/notes")"
 	logged '^nvim --headless \+PlugUpdate --sync \+qa$'
 	notlogged 'crush'
+	logged '^route -n get default$'
+	grep -Eq '^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{4}$' "$HOME/.local/state/vertrice/updated" ||
+		fail "no heartbeat: $(cat "$HOME/.local/state/vertrice/updated" 2>&1)"
+	[ ! -e "$HOME/.local/state/vertrice/notices/update" ] || fail "a notice after success"
+	[ ! -e "$HOME/.local/state/vertrice/update.pid" ] || fail "left its pid"
+}
+
+# After a reboot with no network for 5 minutes: nothing tried, nothing failed.
+t_update_user_offline() {
+	command -v git >/dev/null 2>&1 || skip 'no git'
+	home_repo
+	echo 1 >"$VT_STATE/rc.route"
+	VT_SLEEP=0 "$VT_SH" "$REPO/.local/bin/openbsd/vertrice-update" --user >"$T/out" 2>&1 || fail "offline failed: $(cat "$T/out")"
+	notlogged '^nvim'
+	[ ! -e "$HOME/.local/state/vertrice/updated" ] || fail "heartbeat without an update"
+	[ ! -e "$HOME/.local/state/vertrice/notices/update" ] || fail "offline is not a failure"
+}
+
+# After a reboot the owner's part waits for root's (boot-done newer than
+# the boot), then goes ahead; after 15 minutes it goes ahead anyway.
+boot_update() {
+	home_repo
+	cp "$VT_MOCKS/sysctl" "$HOME/.local/bin/"
+	setsysctl kern.boottime $(($(date +%s) - 60))
+	mkdir -p "$T/db/vertrice"
+	touch -m -t 202601010000 "$T/db/vertrice/boot-done"
+	upd=$(derived .local/bin/openbsd/vertrice-update vertrice-update "s|/var/db/vertrice|$T/db/vertrice|g")
+}
+
+t_update_user_boot_waits() {
+	command -v git >/dev/null 2>&1 || skip 'no git'
+	boot_update
+	# Root finishes during the first wait.
+	printf '#!/bin/sh\necho "sleep $*" >>"$VT_STATE/log"\ntouch %s/db/vertrice/boot-done\n' "$T" >"$HOME/.local/bin/sleep"
+	"$VT_SH" "$upd" --user --boot >"$T/out" 2>&1 || fail "boot update failed: $(cat "$T/out")"
+	eq "waited once" 1 "$(nlogged '^sleep')"
+	logged '^nvim'
+	[ ! -e "$HOME/.local/state/vertrice/notices/boot-wait" ] || fail "a notice after root finished"
+}
+
+t_update_user_boot_timeout() {
+	command -v git >/dev/null 2>&1 || skip 'no git'
+	boot_update
+	printf '#!/bin/sh\necho "sleep $*" >>"$VT_STATE/log"\n' >"$HOME/.local/bin/sleep"
+	"$VT_SH" "$upd" --user --boot >"$T/out" 2>&1 || fail "a timeout is not a failure: $(cat "$T/out")"
+	eq "waited 15 minutes" 180 "$(nlogged '^sleep 5$')"
+	logged '^nvim'
+	has "a notice" 'went ahead' "$(cat "$HOME/.local/state/vertrice/notices/boot-wait")"
+	[ -s "$HOME/.local/state/vertrice/updated" ] || fail "no heartbeat"
+	[ ! -e "$HOME/.local/state/vertrice/notices/update" ] || fail "counted as a failure"
+}
+
+# The nightly run and the one after a reboot may meet: the second stops.
+t_update_user_one_at_a_time() {
+	command -v git >/dev/null 2>&1 || skip 'no git'
+	home_repo
+	mkdir -p "$HOME/.local/state/vertrice"
+	echo $$ >"$HOME/.local/state/vertrice/update.pid"
+	"$VT_SH" "$REPO/.local/bin/openbsd/vertrice-update" --user >"$T/out" 2>&1
+	has "says so" 'already running' "$(cat "$T/out")"
+	notlogged '^nvim'
 }
 
 # The one-shot migrations: run once, recorded, retried; a retired path stops
@@ -137,6 +305,7 @@ t_update_user_migration_stops_it() {
 	"$VT_SH" "$REPO/.local/bin/openbsd/vertrice-update" --user >"$T/out" 2>&1 && fail "a failed migration did not stop the update"
 	has "says which" '2000-01-01-fails failed' "$(cat "$T/out")"
 	notlogged '^nvim'
+	has "a notice for the bar" 'failed at' "$(cat "$HOME/.local/state/vertrice/notices/update")"
 }
 
 t_update_user_keeps_your_change() {
@@ -148,11 +317,13 @@ t_update_user_keeps_your_change() {
 	eq "your change kept" mine "$(cat "$HOME/notes")"
 	has "git says why" 'notes' "$(cat "$T/out")"
 	logged '^nvim'
+	[ ! -e "$HOME/.local/state/vertrice/updated" ] || fail "heartbeat after a failure"
+	[ -s "$HOME/.local/state/vertrice/notices/update" ] || fail "no notice after a failure"
 }
 
 t_updates_bar() {
 	mkdir -p "$T/db"
-	bar=$(derived .local/bin/statusbar/sb-updates sb-updates "s|/var/db/updates|$T/db/updates|g")
+	bar=$(derived .local/bin/statusbar/sb-updates sb-updates "s|/var/db/updates|$T/db/updates|g; s|/var/db/vertrice|$T/db/vertrice|g")
 	eq "no file: nothing" "" "$("$VT_SH" "$bar")"
 	printf 'a\nb\n' >"$T/db/updates"
 	eq "two" "📦2" "$("$VT_SH" "$bar")"
@@ -161,6 +332,14 @@ t_updates_bar() {
 	eq "and one that failed" "📦2 ⚠1" "$("$VT_SH" "$bar")"
 	: >"$T/db/updates"
 	eq "only the failure" "⚠1" "$("$VT_SH" "$bar")"
+	rm "$HOME/.local/state/vertrice/notices/crush"
+	date >"$HOME/.local/state/vertrice/updated"
+	eq "a fresh heartbeat: nothing" "" "$("$VT_SH" "$bar")"
+	touch -m -t 202601010000 "$HOME/.local/state/vertrice/updated"
+	eq "yours over 2 days old" "⚠1" "$("$VT_SH" "$bar")"
+	mkdir -p "$T/db/vertrice"; : >"$T/db/vertrice/updated"
+	touch -m -t 202601010000 "$T/db/vertrice/updated"
+	eq "and the system's" "⚠2" "$("$VT_SH" "$bar")"
 }
 
 # sb-popupgrade in a terminal runs vertrice-update; Enter closes it.

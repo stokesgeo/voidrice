@@ -107,7 +107,10 @@ t_vertrice_status() {
 	: >"$HOME/.local/share/openbsd/migrations/2026-11-28-ran"
 	: >"$HOME/.local/share/openbsd/migrations/2026-11-29-waits"
 	echo 2026-11-28-ran >"$HOME/.local/state/vertrice/migrations"
+	echo 2026-11-27T03:52:10+0000 >"$HOME/.local/state/vertrice/updated"
+	touch -m -t 202611270352 "$HOME/.local/state/vertrice/updated"
 	out=$(vertrice status </dev/null) || fail 'status failed'
+	has 'when your files updated, flagged' 'your files updated: 2026-11-27T03:52:10+0000 (over 2 days ago' "$out"
 	has 'the system' 'OpenBSD 8.0-current' "$out"
 	has 'the home commit and changes' '1 changed file' "$out"
 	has 'Pi version' 'pi=1.6.0' "$out"
@@ -122,6 +125,7 @@ import json, sys
 d = json.load(sys.stdin)
 assert d["tools"] == {"crush": "v0.102.0", "pi": "1.6.0"}, d["tools"]
 assert d["home"]["changed"] == 1 and d["pending_migrations"] == ["2026-11-29-waits"], d
-assert d["notices"][0].startswith("hermes: "), d["notices"]' || fail 'status --json is wrong'
+assert d["notices"][0].startswith("hermes: "), d["notices"]
+assert d["updated"]["user"] == "2026-11-27T03:52:10+0000" and d["updated"]["user_stale"] is True, d["updated"]' || fail 'status --json is wrong'
 	fi
 }

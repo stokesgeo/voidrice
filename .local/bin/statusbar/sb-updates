@@ -1,17 +1,24 @@
 #!/bin/sh
 
-# sb-updates: number of updates waiting, and ⚠ with the number of programs
-# that could not be updated. Root's cron job writes one line per update to
-# /var/db/updates (root.cron); the setup scripts write a line each to
-# ~/.local/state/vertrice/notices when a new release fails to build (cat them to
-# see why). On the Mac, the user's launchd agent writes the cache instead.
-# Prints nothing when there is nothing.
+# sb-updates: number of updates waiting, and ⚠ with the number of things
+# that need a look: updates that failed, and an update that has not
+# succeeded for two days. Root's cron job writes one line per update to
+# /var/db/updates (root.cron), a failed run's line starting "update failed",
+# and the time of the last good run to /var/db/vertrice/updated; vertrice
+# update --user writes its time to ~/.local/state/vertrice/updated. The
+# setup scripts write a line each to ~/.local/state/vertrice/notices when a
+# new release fails to build (cat them to see why). On the Mac, the user's
+# launchd agent writes the cache instead. Prints nothing when there is
+# nothing.
 
+state=${XDG_STATE_HOME:-$HOME/.local/state}/vertrice
 f=/var/db/updates
 [ "$(uname)" = Darwin ] && f=${XDG_CACHE_HOME:-$HOME/.cache}/updates
-n=$(grep -c . "$f" 2>/dev/null)
-w=$(cat "${XDG_STATE_HOME:-$HOME/.local/state}"/vertrice/notices/* 2>/dev/null | grep -c .)
+set -- $(awk '/^update failed/ { w++; next } /./ { n++ } END { print n + 0, w + 0 }' "$f" 2>/dev/null)
+n=${1:-0} w=${2:-0}
+w=$((w + $(cat "$state"/notices/* 2>/dev/null | grep -c .)))
+w=$((w + $(find /var/db/vertrice/updated "$state/updated" -mmin +2880 2>/dev/null | grep -c .)))
 out=
-[ "${n:-0}" -gt 0 ] && out="📦$n"
-[ "${w:-0}" -gt 0 ] && out="$out${out:+ }⚠$w"
+[ "$n" -gt 0 ] && out="📦$n"
+[ "$w" -gt 0 ] && out="$out${out:+ }⚠$w"
 [ -n "$out" ] && echo "$out"
