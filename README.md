@@ -17,30 +17,21 @@ OS or firmware. Review the scripts before running them. Use a local console:
 the system installer replaces configuration and firewall rules, can interrupt
 inbound SSH, and does not roll back earlier changes after a failure.
 
-For a prepared setup USB, follow its `README.txt` and run `SETUP` with base
-`sh` as the normal user. Authenticate locally when asked and retain its recovery
-copies. Do not put credentials or personal profiles on transfer media.
+Fetch the bootstrap and read it:
 
-For a manual fresh-home checkout, install Git as root:
+    ftp -o /tmp/bootstrap https://raw.githubusercontent.com/stokesgeo/voidrice/master/.local/share/openbsd/bootstrap
 
-    pkg_add git
+Then run it as root:
 
-Then, as the normal user:
+    doas sh /tmp/bootstrap
 
-    git clone --bare https://github.com/stokesgeo/voidrice.git ~/.local/share/vertrice.git
-    cd ~/.local/share/vertrice.git
-    git show HEAD:.local/share/$(uname | tr A-Z a-z)/sparse-checkout | git --work-tree=$HOME sparse-checkout set --no-cone --stdin
-    git --work-tree=$HOME checkout -f
-    git config status.showUntrackedFiles no
+or, before doas is set up, `su -` and `sh /tmp/bootstrap`. It installs Git,
+puts Vertrice's files in the home of the first user (uid 1000; name another
+as its argument) and runs `~/.local/bin/vertrice-install`. Run it again to
+reapply the system half; a home that has Vertrice's files is left as it is.
 
-**Forced checkout replaces selected files.** On an existing account, save the
-files you want to keep first.
-
-Read `~/.local/bin/vertrice-install`, then run it as root. With configured doas:
-
-    doas sh ~/.local/bin/vertrice-install
-
-Otherwise use `su` and the script's absolute path.
+**The checkout replaces files of the same name.** On an existing account, save
+the files you want to keep first.
 
 Return to the ordinary user and install the assistants (the nightly update
 does it too):
@@ -82,8 +73,17 @@ vertrice(7), Updates.
 
 ## macOS
 
-Review and merge selected files before checkout on an existing Mac. Run the
-installer as your user, not root; `--keep-shell` retains your login shell.
+Review and merge selected files before checkout on an existing Mac. With Git
+installed, as your user:
+
+    git clone --bare https://github.com/stokesgeo/voidrice.git ~/.local/share/vertrice.git
+    cd ~/.local/share/vertrice.git
+    git show HEAD:.local/share/darwin/sparse-checkout | git --work-tree=$HOME sparse-checkout set --no-cone --stdin
+    git --work-tree=$HOME checkout -f
+    git config status.showUntrackedFiles no
+
+Run `~/.local/bin/vertrice-install` as your user, not root; `--keep-shell`
+retains your login shell.
 See the manual's Mac section for desktop permissions and keys. Existing sleep
 and password-delay settings are preserved; display-off does not promise locking.
 

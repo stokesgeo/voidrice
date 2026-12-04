@@ -2,7 +2,7 @@
 # .local/share/openbsd/sparse-checkout (the X220),
 # .local/share/darwin/sparse-checkout (the Mac) and
 # .local/share/vertrice/repo-only (neither). git applies each one, as the
-# home half of vertrice-install does, to a scratch index holding every
+# home half of the install does, to a scratch index holding every
 # tracked path (empty files), and ls-files -t says which it checks out.
 
 # takes LIST: the tracked files LIST checks out, one a line.
@@ -84,18 +84,18 @@ t_select_mac_runs() {
 	done
 }
 
-# The home half, as vertrice-install's header gives it, cloning this
-# repository's last commit: each system gets its own list's files only.
+# The home half, cloning this repository's last commit: the bootstrap's on
+# OpenBSD, README.md's on the Mac. Each system gets its own list's files only.
 t_select_home_half() {
 	command -v git >/dev/null 2>&1 || skip "no git"
 	git -C "$REPO" rev-parse -q --verify HEAD >/dev/null 2>&1 || skip "not in a clone"
-	sed -n '/^# The home half/,/^$/s/^#	//p' "$REPO/.local/bin/vertrice-install" |
-		sed "s|https://github.com/stokesgeo/voidrice.git|$REPO|" >"$T/half"
-	[ "$(wc -l <"$T/half")" -ge 4 ] || fail "no commands in the header"
+	url="s|https://github.com/stokesgeo/voidrice.git|$REPO|"
+	sed -n "/^su -l /,/'\$/p" "$REPO/.local/share/openbsd/bootstrap" | sed "1d; \$s/'\$//; $url" >"$T/half.OpenBSD"
+	sed -n '/^## macOS/,/^## /s/^    //p' "$REPO/README.md" | sed "$url" >"$T/half.Darwin"
 	for os in OpenBSD Darwin; do
-		printf '#!/bin/sh\necho %s\n' "$os" >"$T/bin/uname"; chmod +x "$T/bin/uname"
+		[ "$(wc -l <"$T/half.$os")" -ge 4 ] || fail "$os: no commands"
 		rm -rf "$HOME"; mkdir -p "$HOME"
-		(cd "$HOME" && "$VT_SH" -e "$T/half") >"$T/out.$os" 2>&1 ||
+		(cd "$HOME" && "$VT_SH" -e "$T/half.$os") >"$T/out.$os" 2>&1 ||
 			fail "home half failed on $os: $(cat "$T/out.$os")"
 		[ -f "$HOME/.local/bin/vertrice-install" ] || fail "$os: no vertrice-install"
 		[ -f "$HOME/.local/share/man/man7/vertrice.7" ] || fail "$os: no man page"

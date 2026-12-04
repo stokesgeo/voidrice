@@ -7,8 +7,8 @@
 # sudo asks for your password where root is needed. It is safe to run again.
 #
 # Before it: the Command Line Tools (xcode-select --install) for git and
-# Homebrew, then Homebrew (https://brew.sh), then the clone in the header
-# of vertrice-install.
+# Homebrew, then Homebrew (https://brew.sh), then the clone in README.md,
+# macOS.
 
 set -e
 

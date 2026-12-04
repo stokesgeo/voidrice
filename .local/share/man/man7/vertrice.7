@@ -68,7 +68,20 @@ for the same map.
 .Ss Install
 The dotfiles are a bare git repository whose work tree is the home
 directory.
-On a fresh system, as root:
+On a fresh OpenBSD, fetch the bootstrap, read it, and run it as root:
+.Bd -literal -offset indent
+# ftp -o /tmp/bootstrap \e
+    https://raw.githubusercontent.com/stokesgeo/voidrice/master/.local/share/openbsd/bootstrap
+# sh /tmp/bootstrap
+.Ed
+.Pp
+It installs git, makes the checkout below in the home of the account with
+uid 1000 (or the user given as its argument) and runs
+.Ic vertrice-install -y .
+Run again, it leaves a home that has the files as it is and reapplies the
+system half.
+With no network it says how to run it again.
+By hand, on OpenBSD first as root:
 .Pp
 .Dl # pkg_add git
 .Pp

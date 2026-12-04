@@ -1,0 +1,42 @@
+#!/bin/sh
+
+# bootstrap: install Vertrice on a fresh OpenBSD, or apply it again. Read
+# it, then run it as root from a local console (the install loads the
+# firewall):
+#	ftp -o /tmp/bootstrap https://raw.githubusercontent.com/stokesgeo/voidrice/master/.local/share/openbsd/bootstrap
+#	doas sh /tmp/bootstrap [user]		(no doas yet: su -, then sh /tmp/bootstrap)
+# The user is the one Vertrice is for: by default the first account adduser
+# made (uid 1000). It installs git; as the user, clones Vertrice bare into
+# ~/.local/share/vertrice.git and checks out this system's files (the list
+# in ~/.local/share/openbsd/sparse-checkout) into the home, replacing files
+# of the same name; then runs vertrice-install -y. A home that already has
+# Vertrice's files is left as it is.
+
+u=${1:-$(awk -F: '$3 == 1000 { print $1; exit }' /etc/passwd)}
+h=$(awk -F: -v u="$u" '$1 == u { print $6; exit }' /etc/passwd)
+[ "$(id -u)" -eq 0 ] || { echo 'bootstrap: run it as root' >&2; exit 1; }
+[ -n "$h" ] || { echo "bootstrap: no user ${u:-with uid 1000}; name one: sh $0 USER" >&2; exit 1; }
+
+# The network may still be coming up: wait a minute for a default route.
+i=0
+until route -n get default >/dev/null 2>&1; do
+	i=$((i + 1))
+	if [ "$i" -gt 12 ]; then
+		echo "bootstrap: no network (no default route); connect, then run it again: sh $0 $u" >&2
+		exit 1
+	fi
+	sleep 5
+done
+
+set -e
+pkg_add git
+su -l "$u" -c '
+set -e
+[ ! -e "$HOME/.local/bin/vertrice-install" ] || exit 0
+r=$HOME/.local/share/vertrice.git
+[ -d "$r" ] || git clone --bare https://github.com/stokesgeo/voidrice.git "$r"
+cd "$r"
+git show HEAD:.local/share/openbsd/sparse-checkout | git --work-tree="$HOME" sparse-checkout set --no-cone --stdin
+git --work-tree="$HOME" checkout -f
+git config status.showUntrackedFiles no'
+sh "$h/.local/bin/vertrice-install" -y
