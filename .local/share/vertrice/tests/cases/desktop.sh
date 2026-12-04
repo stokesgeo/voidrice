@@ -26,14 +26,14 @@ started() { DISPLAY=:0 USB_HANDLER=$handler "$VT_SH" "$watch" >/dev/null 2>&1 & 
 seen() { grep -q -- "$1" "$VT_STATE/log" 2>/dev/null; }
 entrs() { "$VT_REAL_PGREP" -f "entr .*$handler" | wc -l | tr -d ' '; }
 watching() { [ "$(entrs)" -ge 1 ]; }
-usb_mounted() { seen '^doas /sbin/mount /mnt/usb$'; }
+usb_mounted() { seen '^doas -n /usr/local/bin/usbctl fstab /mnt/usb$'; }
 
 t_hotplug_first_attach() {
 	hp_setup
 	started
 	waitfor 5 watching || fail "entr never started"
 	"$VT_REAL_SLEEP" 0.3
-	notlogged '^doas /sbin/mount'
+	notlogged 'usbctl fstab'
 	"$VT_SH" "$attach" 2 sd0
 	eq "file written" sd0 "$(cat "$T/hotplug-disk")"
 	waitfor 5 usb_mounted || fail "known disk was not mounted"
@@ -56,7 +56,7 @@ t_hotplug_login_after_attach() {
 	notlogged '^notify-send 💾 Unknown disk sd0'
 	"$VT_SH" "$attach" 2 sd2
 	waitfor 5 seen '^notify-send 💾 Unknown disk sd2' || fail "no notice for a later attach"
-	notlogged '^doas /sbin/mount'
+	notlogged 'usbctl fstab'
 }
 
 t_hotplug_stops_with_session() {
@@ -75,6 +75,23 @@ t_hotplug_attach_non_disk() {
 	"$VT_SH" "$attach" 5 uhidev0
 	[ -s "$T/hotplug-disk" ] && fail "non-disk device wrote the file"
 	return 0
+}
+
+# usb-handler run once: a present known disk is mounted through usbctl's
+# fstab verb, without a password; a pathname line is not a known disk.
+t_usb_handler_known_disk() {
+	handler=$(derived .local/bin/usb-handler usb-handler \
+		"s|/var/db/hotplug-disk|$T/hotplug-disk|g; s|/etc/fstab|$VT_STATE/fstab|g")
+	echo sd0 >"$T/hotplug-disk"
+	printf '%s\n' '4f2a19c07d3e8b61.i /mnt/usb msdos rw,nodev,nosuid 0 0' \
+		'/dev/sd2i /mnt/other msdos rw,nodev,nosuid 0 0' >"$VT_STATE/fstab"
+	printf '#!/bin/sh\nexit 1\n' >"$T/bin/pgrep"
+	chmod +x "$T/bin/pgrep"
+	DISPLAY=:0 "$VT_KSH" "$handler"
+	logged '^doas -n /usr/local/bin/usbctl fstab /mnt/usb$'
+	logged '^notify-send 💾 Mounted /mnt/usb$'
+	notlogged '/mnt/other'
+	notlogged '^doas /sbin/mount'
 }
 
 # theme writes escape sequences to /dev/tty*; here those are files under

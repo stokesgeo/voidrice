@@ -5,9 +5,9 @@
 # running it by hand is safe. While the session is unlocked it mounts every
 # present, known, unmounted /mnt disk, and notices an unknown disk.
 #
-# A known disk is an fstab line under /mnt. Its options, including
-# nosuid,nodev, are the line's; mount takes only the mount point, which is
-# what the narrow doas rule allows.
+# A known disk is an fstab line under /mnt whose spec is a DUID. Its
+# options, including nosuid,nodev, are the line's; `usbctl fstab` mounts it
+# by the mount point alone, with no password.
 
 [ -n "$DISPLAY" ] || exit 0
 pgrep -x -u "$(id -un)" xlock >/dev/null && exit 0
@@ -37,7 +37,7 @@ while read -r spec mp type opts rest; do
 	known="$known $duid"
 	case "$duids" in *" $duid "*)
 		case "$mounted" in *" on $mp "*) ;; *)
-			if doas /sbin/mount "$mp"; then
+			if doas -n /usr/local/bin/usbctl fstab "$mp"; then
 				notify-send "💾 Mounted" "$mp"
 			else
 				notify-send "💾 Mount failed" "$mp"

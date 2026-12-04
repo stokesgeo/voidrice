@@ -1,13 +1,14 @@
 #!/bin/sh
 
 # usbctl: the one privileged door for removable media. Run as
-# `doas /usr/local/bin/usbctl ...`; the manual pickers and nothing else call
+# `doas /usr/local/bin/usbctl ...`; mounter, unmounter and usb-handler call
 # it. Every argument is validated here because this is the broad rule.
 #
 # probe DISK        "part size type label" for each usable partition
 # volumes           softraid volumes currently attached
 # mount DEV DIR T   mount DEV at DIR with nosuid,nodev
 # umount DIR        unmount DIR
+# fstab DIR         mount DIR by its /etc/fstab line, if that names a DUID
 # unlock PART       attach the CRYPTO volume on PART; print the new disk
 # lock DISK         detach softraid DISK when nothing of it is mounted
 #
@@ -67,6 +68,16 @@ umount)
 	target "$2"
 	umount "$2" || die "cannot unmount $2"
 	;;
+fstab)
+	# A known disk: the line's options are root's, so take them as written.
+	[ $# -eq 2 ] || die "usage: fstab DIR"
+	target "$2"
+	spec=$(awk -v d="$2" '$1 !~ /^#/ && $2 == d { print $1; exit }' /etc/fstab) ||
+		die "cannot read /etc/fstab"
+	case $spec in ????????????????.[a-p]) ;; *) die "no DUID line for $2 in /etc/fstab" ;; esac
+	case ${spec%.?} in *[!0-9a-f]*) die "no DUID line for $2 in /etc/fstab" ;; esac
+	mount "$2" || die "cannot mount $2"
+	;;
 unlock)
 	[ $# -eq 2 ] || die "usage: unlock PART"
 	case $2 in sd[0-9][a-p]|sd[0-9][0-9][a-p]) ;; *) die "bad partition" ;; esac
@@ -82,6 +93,6 @@ lock)
 	bioctl -d "$2" 2>/dev/null || exit 0	# a plain disk has nothing to lock
 	;;
 *)
-	die "usage: probe|volumes|mount|umount|unlock|lock"
+	die "usage: probe|volumes|mount|umount|fstab|unlock|lock"
 	;;
 esac

@@ -1,33 +1,30 @@
 #!/bin/ksh
 
-# unmounter: unmount the drive picked in dmenu. The system disk is never
-# offered. A softraid volume with nothing left mounted is locked (bioctl -d).
+# unmounter: unmount the drive picked in dmenu, then lock a softraid volume
+# when nothing of it stays mounted. usbctl does the privileged work.
 
-# doas may ask for a password, so run in a terminal.
-[ -t 0 ] || exec floatterm floatterm 64x4 "$0"
+[ -t 0 ] || exec floatterm unmounter 72x6 "$0"
 
-# The system disk (sd0, say): the device mounted on /, without its partition letter.
 rootdisk=$(mount | awk '$3 == "/" {sub("/dev/", "", $1); sub("[a-p]$", "", $1); print $1}')
 offered=$(mount | awk -v r="$rootdisk" '
 	$1 ~ /^\/dev\// { disk = $1; sub("^/dev/", "", disk); sub("[a-p]$", "", disk); if (disk == r) next }
 	$1 ~ /^simple-mtpfs/	{ printf "📱%s (%s)\n", $3, $1; next }
 	$1 ~ /^\/dev\//		{ printf "💾%s (%s)\n", $3, $1 }')
 chosen=$(print -r -- "$offered" | dmenu -i -p "Unmount which drive?") || exit 1
-print -r -- "$offered" | grep -qxF -- "$chosen" || exit 1	# only what was offered
+print -r -- "$offered" | grep -qxF -- "$chosen" || exit 1
+
 mp=$(print -r -- "$chosen" | sed 's|^[^/]*||; s| (.*||')	# "💾/mnt/usb (/dev/sd1i)"
 dev=$(print -r -- "$chosen" | sed 's|.*(||; s|)$||')
 [ -n "$mp" ] || exit 1
 
-doas umount "$mp" || { notify-send "💾 Unmount failed." "$mp is busy? Close programs using it."; exit 1; }
-case $mp in /mnt/*) doas rmdir "$mp" 2>/dev/null ;; esac
+if ! doas /usr/local/bin/usbctl umount "$mp"; then
+	notify-send "💾 Unmount failed." "$mp is busy? Close programs using it."
+	exit 1
+fi
+case $mp in /mnt/*) rmdir "$mp" 2>/dev/null ;; esac
 notify-send "💾 Drive unmounted." "$mp: safe to remove."
 
-# If nothing of this disk stays mounted, try bioctl -d: it locks a softraid
-# volume and fails on a plain stick.
-disk=${dev#/dev/}; disk=${disk%[a-p]}
-case $disk in sd[0-9]*)
-	if ! mount | awk '{print $1}' | grep -q "^/dev/${disk}[a-p]\$" &&
-	    doas bioctl -d "$disk" 2>/dev/null; then
-		notify-send "🔒 Drive locked." "$disk detached."
-	fi
+case $dev in
+/dev/sd*) disk=${dev#/dev/}; disk=${disk%[a-p]}
+	doas /usr/local/bin/usbctl lock "$disk" ;;
 esac
