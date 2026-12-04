@@ -25,6 +25,14 @@ lfcd() {
 	[ -d "$dir" ] && [ "$dir" != "$PWD" ] && cd "$dir"
 }
 
+# voidrice's zsh keys ^o, ^f and ^a, as vi-mode macros: ksh binds no keys
+# in vi mode (^f and ^e are its completion there), but in command mode @x
+# types the alias _x. So Esc @o is lfcd, Esc @f cds to a file found with
+# fzf, Esc @a is bc; Esc v edits the line in $EDITOR, as zsh's ^e.
+cr=$(printf '\r')
+alias _o="Slfcd$cr" _f="Scd \"\$(dirname \"\$(fzf)\")\"$cr" _a="Sbc -lq$cr"
+unset cr
+
 # config: git for the dotfiles, a bare repo with $HOME as the work tree.
 # The bare clone has no fetch refspec: update with `config pull origin master`.
 # Add files by name, never `config add .` from $HOME.
