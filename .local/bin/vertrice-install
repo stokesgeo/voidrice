@@ -112,4 +112,12 @@ for f in wsconsctl.conf fbtab; do
 		grep -Fqx -- "$line" "/etc/$f" || printf '%s\n' "$line" >>"/etc/$f"
 	done <"$f"
 done
+# Checksums of what this run installed, readable by you: vertrice status
+# and the bar compare your checkout with them and say when to run this again.
+mkdir -p /var/db/vertrice
+cksum -a sha256 pkglist doas.conf root.kshrc login.conf.d/staff pf.conf \
+    apm-suspend hotplug-attach hotplug-detach usbctl upgrade.sh node-install \
+    root.cron user.cron wsconsctl.conf fbtab ../../bin/vertrice-install \
+    >/var/db/vertrice/installed
+chmod 644 /var/db/vertrice/installed
 echo "Done. Reboot to load it all."

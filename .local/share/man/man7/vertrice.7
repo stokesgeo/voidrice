@@ -790,6 +790,16 @@ or
 .Ic vertrice status
 shows both, and it and the bar warn when either is over two days old or the
 last run failed.
+An update never installs system files: the installer writes checksums of
+what it installed to
+.Pa /var/db/vertrice/installed ,
+and when your checkout no longer matches them,
+.Ic vertrice status
+and the bar say
+.Dq system files changed
+until you run
+.Ic vertrice install
+again.
 Every four hours root counts what is waiting into
 .Pa /var/db/updates ,
 which the bar shows; clicking it runs

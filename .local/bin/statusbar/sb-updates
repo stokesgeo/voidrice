@@ -7,7 +7,9 @@
 # and the time of the last good run to /var/db/vertrice/updated; vertrice
 # update --user writes its time to ~/.local/state/vertrice/updated. The
 # setup scripts write a line each to ~/.local/state/vertrice/notices when a
-# new release fails to build (cat them to see why). On the Mac, the user's
+# new release fails to build (cat them to see why). vertrice-install writes
+# checksums of what it installed to /var/db/vertrice/installed; a checkout
+# that no longer matches them counts too. On the Mac, the user's
 # launchd agent writes the cache instead. Prints nothing when there is
 # nothing.
 
@@ -18,6 +20,8 @@ set -- $(awk '/^update failed/ { w++; next } /./ { n++ } END { print n + 0, w + 
 n=${1:-0} w=${2:-0}
 w=$((w + $(cat "$state"/notices/* 2>/dev/null | grep -c .)))
 w=$((w + $(find /var/db/vertrice/updated "$state/updated" -mmin +2880 2>/dev/null | grep -c .)))
+[ -r /var/db/vertrice/installed ] && ! (cd "$HOME/.local/share/openbsd" &&
+    cksum -c /var/db/vertrice/installed) >/dev/null 2>&1 && w=$((w + 1))
 out=
 [ "$n" -gt 0 ] && out="📦$n"
 [ "$w" -gt 0 ] && out="$out${out:+ }⚠$w"

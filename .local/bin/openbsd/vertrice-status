@@ -4,8 +4,9 @@
 
 # vertrice-status [--json]: the system, the home repository's commit and
 # changed files, the installed assistants' versions, notices from failed
-# updates, waiting migrations, waiting package updates and when the system
-# and your files last updated without a failure (flagged when over 2 days).
+# updates and of system files changed since vertrice install, waiting
+# migrations, waiting package updates and when the system and your files
+# last updated without a failure (flagged when over 2 days).
 
 config() { git --git-dir="$HOME/.local/share/vertrice.git" --work-tree="$HOME" "$@"; }
 state=${XDG_STATE_HOME:-$HOME/.local/state}
@@ -31,6 +32,13 @@ for n in "$state"/vertrice/notices/*; do
 	[ -f "$n" ] && notices="$notices${notices:+
 }${n##*/}: $(head -n 1 "$n")"
 done
+# vertrice-install wrote checksums of what it installed; a checkout that no
+# longer matches them waits for it to run again.
+if [ -r /var/db/vertrice/installed ] && ! (cd "$HOME/.local/share/openbsd" &&
+    cksum -c /var/db/vertrice/installed) >/dev/null 2>&1; then
+	notices="$notices${notices:+
+}install: system files changed: run vertrice install"
+fi
 pending=
 ran=$state/vertrice/migrations
 for step in "$HOME"/.local/share/openbsd/migrations/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*; do

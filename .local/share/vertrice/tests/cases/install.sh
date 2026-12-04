@@ -9,7 +9,7 @@ inst_setup() {
 	mkdir -p "$T/x/bin" "$T/x/share" "$R/etc/hotplug" "$R/etc/login.conf.d" "$R/root" "$R/var/db" "$R/usr/local/sbin" "$R/usr/local/bin"
 	cp -R "$REPO/.local/share/openbsd" "$T/x/share/"
 	derived .local/bin/vertrice-install x/bin/vertrice-install \
-		"s|/etc/|$R/etc/|g; s|/root/|$R/root/|g; s|/var/db/hotplug-disk|$R/var/db/hotplug-disk|g; s|/usr/local/bin/|$R/usr/local/bin/|g; s|upgrade.sh /usr/local/sbin/vertrice-upgrade|upgrade.sh $R/usr/local/sbin/vertrice-upgrade|; s|node-install /usr/local/sbin/|node-install $R/usr/local/sbin/|; s|/usr/local/vertrice-build|$R/usr/local/vertrice-build|" >/dev/null
+		"s|/etc/|$R/etc/|g; s|/root/|$R/root/|g; s|/var/db/hotplug-disk|$R/var/db/hotplug-disk|g; s|/var/db/vertrice|$R/var/db/vertrice|g; s|/usr/local/bin/|$R/usr/local/bin/|g; s|upgrade.sh /usr/local/sbin/vertrice-upgrade|upgrade.sh $R/usr/local/sbin/vertrice-upgrade|; s|node-install /usr/local/sbin/|node-install $R/usr/local/sbin/|; s|/usr/local/vertrice-build|$R/usr/local/vertrice-build|" >/dev/null
 	# Verify the future root:wheel argv without changing fixture ownership.
 	cat >"$T/bin/install" <<'EOF'
 #!/bin/sh
@@ -156,6 +156,26 @@ t_install_twice() {
 	eq "one root alias" 1 "$(grep -c '^root:' "$R/etc/mail/aliases")"
 	echo sd1 >"$R/var/db/hotplug-disk"; inst
 	eq "the last disk's name kept" sd1 "$(cat "$R/var/db/hotplug-disk")"
+}
+
+# The install records checksums of its sources; status and the bar flag a
+# checkout that has moved past them until the next install.
+t_install_drift() {
+	inst_setup; inst
+	[ -n "$(find "$R/var/db/vertrice/installed" -perm 0644)" ] || fail "record is not 0644"
+	mkdir -p "$HOME/.local/share"
+	ln -s "$data" "$HOME/.local/share/openbsd"
+	sed="s|/var/db/vertrice|$R/var/db/vertrice|g"
+	st=$(derived .local/bin/openbsd/vertrice-status vertrice-status "$sed")
+	bar=$(derived .local/bin/statusbar/sb-updates sb-updates "$sed")
+	hasnt "same: no notice" 'system files changed' "$("$VT_SH" "$st")"
+	eq "same: nothing on the bar" "" "$("$VT_SH" "$bar")"
+	echo '# changed' >>"$data/upgrade.sh"
+	has "changed: a notice" 'install: system files changed: run vertrice install' "$("$VT_SH" "$st")"
+	eq "changed: the bar warns" "⚠1" "$("$VT_SH" "$bar")"
+	inst
+	hasnt "reinstalled: no notice" 'system files changed' "$("$VT_SH" "$st")"
+	eq "reinstalled: nothing on the bar" "" "$("$VT_SH" "$bar")"
 }
 
 t_install_doas_rejected() {
