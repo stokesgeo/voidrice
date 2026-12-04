@@ -60,10 +60,10 @@ t_dependencies_browser_roles() {
 }
 
 t_dependencies_tex_cleanup_guard() {
-	# Even an installed latexmk may evaluate untrusted project configuration.
-	if grep -Eq 'autocmd[[:space:]]+VimLeave.*latexmk' "$REPO/.config/nvim/init.vim"; then
-		fail 'editor exit must not invoke latexmk'
-	fi
+	# latexmk may evaluate untrusted project configuration: the exit
+	# cleanup runs only for a file compiled in that session.
+	grep -Eq "autocmd[[:space:]]+VimLeave .*if exists\('b:compiled'\)" "$REPO/.config/nvim/init.vim" ||
+		fail 'editor exit cleanup must be guarded by b:compiled'
 }
 
 t_dependencies_preview_creates_cache() {

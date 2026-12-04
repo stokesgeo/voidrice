@@ -363,7 +363,9 @@ t_zathura_native_defaults() {
 	fi
 }
 
-t_nvim_save_preserves_text() {
+# As in voidrice, a save strips trailing whitespace and blank lines at the
+# end; a file without a final newline still gets none.
+t_nvim_save_strips_whitespace() {
 	[ -n "$VT_REAL_NVIM" ] || skip "no native nvim"
 	mkdir -p "$XDG_CONFIG_HOME/nvim/autoload"
 	# Keep this a config test: no network or third-party plugin execution.
@@ -375,15 +377,13 @@ function! plug#end()
 endfunction
 EOF
 	printf 'First line  \nSecond line\n\n\n' >"$T/prose.md"
-	cp "$T/prose.md" "$T/expected"
 	"$VT_REAL_NVIM" --headless -n -i NONE -u "$REPO/.config/nvim/init.vim" \
 		"$T/prose.md" -c wq >"$T/nvim.out" 2>&1 || fail "nvim startup/save failed: $(cat "$T/nvim.out")"
-	cmp "$T/expected" "$T/prose.md" || fail "ordinary save changed Markdown whitespace"
+	eq "stripped" "$(printf 'First line\nSecond line\n.')" "$(cat "$T/prose.md"; echo .)"
 	printf 'First line  \nLast line\t' >"$T/noeol.md"
-	cp "$T/noeol.md" "$T/expected-noeol"
 	"$VT_REAL_NVIM" --headless -n -i NONE -u "$REPO/.config/nvim/init.vim" \
 		"$T/noeol.md" -c wq >"$T/noeol.out" 2>&1 || fail "nvim no-EOL save failed"
-	cmp "$T/expected-noeol" "$T/noeol.md" || fail "ordinary save added a final newline"
+	eq "no final newline added" "$(printf 'First line\nLast line.')" "$(cat "$T/noeol.md"; echo .)"
 }
 
 t_nvim_loads_generated_shortcuts() {

@@ -90,13 +90,19 @@ colorscheme vim
 	nnoremap S :%s//g<Left><Left>
 
 " Compile document, be it groff/LaTeX/markdown/etc.
-	map <leader>c :w! \| execute '!compiler ' . shellescape(expand('%:p'), 1)<CR>
+	map <leader>c :w! \| let b:compiled = 1 \| execute '!compiler ' . shellescape(expand('%:p'), 1)<CR>
 
 " View the exact adjacent PDF or direct HTML/sent preview (without saving).
 	map <leader>p :execute '!opout ' . shellescape(expand('%:p'), 1)<CR>
 
-" TeX build/cleanup is explicit: latexmk can execute project configuration.
-" Closing an untrusted document must not run a shell or a project tool.
+" Clean out TeX build files when leaving a .tex file, as compiler built
+" them. Only if compiled here: latexmk runs a project's latexmkrc, and
+" merely opening a document must not run that.
+	function! s:TexClear() abort
+		let l:f = shellescape(expand('%:t'), 1)
+		execute 'silent !cd ' . shellescape(expand('%:p:h'), 1) . ' && r=$(getcomproot ' . l:f . ' || echo ' . l:f . ') && cd "$(dirname "$r")" && latexmk -c "$(basename "$r")"'
+	endfunction
+	autocmd VimLeave *.tex if exists('b:compiled') | call s:TexClear() | endif
 
 " Ensure files are read as what I want:
 	let g:vimwiki_ext2syntax = {'.Rmd': 'markdown', '.rmd': 'markdown','.md': 'markdown', '.markdown': 'markdown', '.mdown': 'markdown'}
@@ -106,12 +112,40 @@ colorscheme vim
 	autocmd BufRead,BufNewFile *.ms,*.me,*.mom,*.man set filetype=groff
 	autocmd BufRead,BufNewFile *.tex set filetype=tex
 
-" No w!!: doas cannot ask for a password inside nvim. Use `doas vi file`.
+" Save file as root with doas: w!!. doas asks for the password on a
+" terminal, which :! lacks, so it runs in a small :terminal.
+	function! s:DoasWrite() abort
+		let l:tmp = tempname()
+		let l:file = expand('%:p')
+		let l:win = win_getid()
+		execute 'silent write ' . fnameescape(l:tmp)
+		botright 3new
+		let l:term = bufnr()
+		call termopen(['doas', 'cp', l:tmp, l:file], {'on_exit': {j, rc, e -> s:DoasDone(l:tmp, l:win, l:term, rc)}})
+		startinsert
+	endfunction
+	function! s:DoasDone(tmp, win, term, rc) abort
+		call delete(a:tmp)
+		if a:rc != 0 | return | endif
+		execute 'bwipeout!' a:term
+		call win_gotoid(a:win)
+		edit!
+	endfunction
+	cabbrev w!! call <SID>DoasWrite()
 
 " Enable Goyo by default for mutt writing
 	autocmd BufRead,BufNewFile /tmp/neomutt* :Goyo 80 | call feedkeys("jk")
 	autocmd BufRead,BufNewFile /tmp/neomutt* map ZZ :Goyo!\|x!<CR>
 	autocmd BufRead,BufNewFile /tmp/neomutt* map ZQ :Goyo!\|q!<CR>
+
+" Automatically deletes all trailing whitespace and newlines at end of file on save. & reset cursor position
+	autocmd BufWritePre * let currPos = getpos(".")
+	autocmd BufWritePre * %s/\s\+$//e
+	autocmd BufWritePre * %s/\n\+\%$//e
+	autocmd BufWritePre *neomutt* %s/^--$/-- /e " dash-dash-space signature delimiter in emails
+	autocmd BufWritePre * cal cursor(currPos[1], currPos[2])
+" C files end in a newline (ANSI C), whatever nofixendofline says.
+	autocmd BufRead,BufNewFile *.[ch] setlocal fixendofline
 
 " When shortcut files are updated, renew shell, lf and vim configs with new material:
 	autocmd BufWritePost bm-files,bm-dirs !vertrice-shortcuts
