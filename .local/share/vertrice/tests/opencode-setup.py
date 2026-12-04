@@ -49,7 +49,8 @@ class Setup(unittest.TestCase):
         (self.bin / 'doas').write_text(f'#!/bin/sh\necho "doas $*" >>{self.log}\n')
         (self.bin / 'doas').chmod(0o755)
         self.saved = dict(os.environ)
-        os.environ.pop('XDG_STATE_HOME', None)
+        for name in ('XDG_STATE_HOME', 'XDG_CONFIG_HOME'):
+            os.environ.pop(name, None)
         os.environ.update(HOME=str(self.home), PATH=f'{self.bin}:/bin:/usr/bin:/usr/local/bin')
         self.g = runpy.run_path(str(SETUP))['main'].__globals__
         self.g['NODES'] = self.home / 'nodes'
@@ -241,6 +242,18 @@ class Setup(unittest.TestCase):
                                        'draft': False, 'prerelease': False}]
         self.assertEqual(self.g['main']([]), 0)
         self.assertEqual(self.selected(), 'v1.0.0')
+
+    # --- ~/.agents ---
+
+    def test_links_agents_md_and_keeps_the_owners(self):
+        self.stub_build()
+        link = self.home / '.config/opencode/AGENTS.md'
+        self.g['main'](['--tag', 'v1.0.0'])
+        self.assertEqual(os.readlink(link), str(self.home / '.agents/AGENTS.md'))
+        link.unlink()
+        link.write_text('mine\n')
+        self.g['main'](['--tag', 'v1.0.0'])
+        self.assertEqual(link.read_text(), 'mine\n', 'replaced the owner\'s AGENTS.md')
 
 
 if __name__ == '__main__':

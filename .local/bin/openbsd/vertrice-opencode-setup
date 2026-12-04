@@ -26,7 +26,9 @@ Linux and Windows. Steps, all from ~/.local/share/openbsd/opencode:
 - check.py: this OpenCode against a loopback provider;
 then point ~/.local/share/vertrice-opencode/current at it, keeping the one
 before. If a step fails, current stays and
-~/.local/state/vertrice/notices/opencode says why. vertrice-update runs this on every update."""
+~/.local/state/vertrice/notices/opencode says why. vertrice-update runs this on every update.
+Each run also links ~/.config/opencode/AGENTS.md to ~/.agents/AGENTS.md when
+there is no AGENTS.md there."""
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import datetime
@@ -495,9 +497,22 @@ def install(dist, receipt):
     return gen
 
 
+def adopt():
+    """Link OpenCode's global AGENTS.md to ~/.agents/AGENTS.md, unless the
+    owner already has one. OpenCode does not read ~/.agents itself."""
+    link = Path(os.environ.get('XDG_CONFIG_HOME', home / '.config')) / 'opencode/AGENTS.md'
+    if not link.is_symlink() and not link.exists():
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(home / '.agents/AGENTS.md')
+
+
 def main(argv):
     if os.getuid() == 0:
         sys.exit('vertrice-opencode-setup: run it as yourself, not root')
+    try:
+        adopt()
+    except OSError as error:
+        print(f'vertrice-opencode-setup: opencode does not see ~/.agents/AGENTS.md ({error})', file=sys.stderr)
     known_good = (assets / 'known-good').read_text().strip()
     if argv[:1] == ['--tag'] and len(argv) == 2:
         tags = [argv[1]]

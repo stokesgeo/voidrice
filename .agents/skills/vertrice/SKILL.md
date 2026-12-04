@@ -8,12 +8,13 @@ description: >
   pkglist, root.cron). Triggers: window manager, key bindings, the X session,
   status bar, bar blocks, themes, day and night, fonts, wallpaper, terminal,
   shell and profile, PATH, mail accounts, updates, packages, doas, services,
-  suspend, Wi-Fi, USB disks, Pi or Crush or Hermes config, "this laptop".
+  suspend, Wi-Fi, USB disks, Pi or Crush or Hermes or OpenCode config,
+  "this laptop".
 ---
 # Vertrice on this system
 
 Start with `vertrice status`: OpenBSD version, the home repository's commit
-and changes, installed Pi/Crush/Hermes, notices of failed updates, waiting
+and changes, installed Pi/Crush/Hermes/OpenCode, notices of failed updates, waiting
 migrations and package updates, and when the system and the owner's files
 last updated (flagged over 2 days). Updates are automatic: root at 03:30
 (on -current an idle machine reboots into the new snapshot) and after every
@@ -27,7 +28,7 @@ Keys, Machine settings, Mail, Themes, Updates, Install.
 ## Layers
 
 - **Read only:** installed generations (~/.local/share/vertrice-pi, -crush,
-  -hermes: `current` and `generations/`), packages in /usr/local, OpenBSD
+  -hermes, -opencode: `current` and `generations/`), packages in /usr/local, OpenBSD
   base. Never edit them; change their source and let the setup rebuild.
 - **The owner's home:** Vertrice's files in ~ are tracked by a bare repository
   (~/.local/share/vertrice.git), used through the shell's `config` command
@@ -61,8 +62,9 @@ changing a service, the firewall, logs, updates or cron.
 ## Privilege
 
 Root work goes through `doas`. Agents cannot type passwords, and must not
-change doas policy. The one passwordless rule is `doas usbctl` (removable
-disks). Anything else as root (packages, system files, `vertrice update`
+change doas policy. The passwordless rules are `doas usbctl` (removable
+disks) and `doas vertrice-node-install` (the Node OpenCode's setup builds
+with). Anything else as root (packages, system files, `vertrice update`
 without `--user`) is for the owner: give the exact command, and say why.
 
 ## Deciding where a change goes

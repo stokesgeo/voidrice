@@ -80,7 +80,8 @@ bash syntax or ksh93 features. Native C helper Makefiles use OpenBSD
 - `.agents/` installs to `~/.agents`, which holds only what harnesses discover:
   AGENTS.md (Pi loads it through `extensions/shared-instructions.js`, Crush
   through `crushrc`, Hermes through the plugin `vertrice-hermes-setup`
-  enables), VALUES.md and skills. The owner's records live in
+  enables, OpenCode through the link `vertrice-opencode-setup` makes),
+  VALUES.md and skills. The owner's records live in
   `~/.local/share/agents` (with the viceroy's log); they are never in this
   repository.
 - Crush's generic configuration contains no provider account defaults. Native
