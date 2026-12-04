@@ -144,14 +144,16 @@ class Setup(unittest.TestCase):
         self.assertEqual(dirs, ['/owner/skills', '~/.agents/skills'])
         link = self.home / '.hermes/plugins/agents-md'
         self.assertEqual(Path(os.readlink(link)), self.assets / 'agents')
-        self.assertEqual(json.loads((self.state / 'enabled').read_text()), ['agents-md'])
+        guard = self.home / '.hermes/plugins/vertrice-guard'
+        self.assertEqual(Path(os.readlink(guard)), self.assets / 'guard')
+        self.assertEqual(json.loads((self.state / 'enabled').read_text()), ['agents-md', 'vertrice-guard'])
         # Up to date: adopted again, nothing doubled; the same folder spelt out counts.
         (self.state / 'external_dirs').write_text(json.dumps(['/owner/skills', str(self.home / '.agents/skills/')]))
         (self.state / 'hermes-log').unlink()
         self.assertEqual(self.setup('--tag', 'v1.0.0').returncode, 0)
         self.assertNotIn('config set', (self.state / 'hermes-log').read_text())
         self.assertEqual(len(json.loads((self.state / 'external_dirs').read_text())), 2)
-        self.assertEqual(json.loads((self.state / 'enabled').read_text()), ['agents-md'])
+        self.assertEqual(json.loads((self.state / 'enabled').read_text()), ['agents-md', 'vertrice-guard'])
 
     def test_owners_plugin_folder_is_left_alone(self):
         own = self.home / '.hermes/plugins/agents-md'
@@ -163,6 +165,7 @@ class Setup(unittest.TestCase):
         self.env['HERMES_HOME'] = str(self.home / 'elsewhere')
         self.assertEqual(self.setup('--tag', 'v1.0.0').returncode, 0)
         self.assertTrue((self.home / 'elsewhere/plugins/agents-md').is_symlink())
+        self.assertTrue((self.home / 'elsewhere/plugins/vertrice-guard').is_symlink())
 
     def test_adopt_failure_says_why(self):
         self.setup('--tag', 'v1.0.0')

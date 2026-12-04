@@ -45,8 +45,9 @@ transfer media. Pi keeps its sign-in in `~/.config/pi/auth.json`.
 After a harmless synthetic request, inspect the selected provider/model and
 resume a disposable session. Check questions, cancellations and native
 permission prompts before using private work. Add your own private paths to
-`~/.agents/private`: both assistants ask before touching what it lists. See
-[the assistants](assistants.md) for what each may read and change.
+`~/.agents/private`: every assistant asks before touching what it lists, or
+refuses. See [the assistants](assistants.md) for what each may read and
+change.
 
 ## Writing and files
 

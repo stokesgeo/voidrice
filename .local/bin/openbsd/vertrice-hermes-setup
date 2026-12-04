@@ -19,8 +19,10 @@ vertrice-update runs this on every update; `hermes update` too.
 Each run also lets Hermes see what every harness sees (adopt): ~/.agents/skills
 as one of its skills.external_dirs, and ~/.agents/AGENTS.md through the
 agents-md plugin (~/.local/share/openbsd/hermes/agents, linked into
-~/.hermes/plugins and enabled). It adds to the owner's ~/.hermes through
-Hermes's own config commands and replaces nothing there."""
+~/.hermes/plugins and enabled); and the agent guard every harness checks,
+through the vertrice-guard plugin (hermes/guard, the same way). It adds to
+the owner's ~/.hermes through Hermes's own config commands and replaces
+nothing there."""
 import datetime
 import hashlib
 import json
@@ -135,11 +137,14 @@ def select(tag, gen, commit):
 
 def adopt(hermes, env, plugin):
     """Add ~/.agents/skills to skills.external_dirs and link and enable the
-    agents-md plugin, in the Hermes home env names. Idempotent."""
-    link = Path(env.get('HERMES_HOME') or Path(env['HOME']) / '.hermes') / 'plugins/agents-md'
-    if not link.is_symlink() and not link.exists():
-        link.parent.mkdir(parents=True, exist_ok=True)
-        link.symlink_to(plugin)
+    agents-md plugin (plugin) and the vertrice-guard plugin beside it, in the
+    Hermes home env names. Idempotent."""
+    plugins = Path(env.get('HERMES_HOME') or Path(env['HOME']) / '.hermes') / 'plugins'
+    for name, source in (('agents-md', Path(plugin)), ('vertrice-guard', Path(plugin).parent / 'guard')):
+        link = plugins / name
+        if not link.is_symlink() and not link.exists():
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(source)
     def add(key, value, same=lambda v: v):
         """Append value to the list setting key unless it is there."""
         got = subprocess.run([hermes, 'config', 'get', key, '--json'], env=env, stdin=subprocess.DEVNULL,
@@ -154,6 +159,7 @@ def adopt(hermes, env, plugin):
         lambda d: os.path.normpath(env['HOME'] + d[1:] if d.startswith('~/') else d))
     # Not `hermes plugins enable`: that first installs Hermes's own uv, which has no OpenBSD build.
     add('plugins.enabled', 'agents-md')
+    add('plugins.enabled', 'vertrice-guard')
 
 
 def main(argv):

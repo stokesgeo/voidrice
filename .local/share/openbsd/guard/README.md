@@ -21,3 +21,12 @@ What each assistant does with a verdict, and how it calls `guard.py`:
   at each start: private paths refused (an ask answered Always would stop
   asking); npm and other installs, npm list edits and files outside the
   project asked about.
+- Hermes: the `vertrice-guard` plugin (`../hermes/guard`, which
+  `vertrice-hermes-setup` links and enables) runs `judge()` in its
+  `pre_tool_call` hook and sends each call it flags to Hermes's approval
+  prompt. Where nobody can answer, or approvals are off (yolo), it refuses
+  private paths, npm installs and npm list edits, and allows the rest.
+
+If the guard cannot run, Pi, Crush and Hermes refuse the call and OpenCode
+does not start (Crush only once its hook runs: with no `python3` the hook
+fails and Crush goes on).

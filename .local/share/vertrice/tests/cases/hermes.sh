@@ -32,3 +32,10 @@ t_hermes_real() {
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
 	python3 "$REPO/.local/share/openbsd/hermes/check.py" "$VT_REAL_HERMES" || fail 'Hermes against a loopback provider'
 }
+
+# The vertrice-guard plugin: what Hermes's prompt is asked about, what is
+# refused when no one can answer, and what runs.
+t_hermes_guard() {
+	command -v python3 >/dev/null 2>&1 || skip 'no python3'
+	python3 "$REPO/.local/share/vertrice/tests/hermes-guard.py" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+}

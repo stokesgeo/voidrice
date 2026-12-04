@@ -440,11 +440,14 @@ The box is built from
 on first use.
 .Pp
 Privacy is by asking, not hiding.
-Both assistants read the project freely and ask before reading outside it.
+Pi, Crush, OpenCode and Hermes check one agent guard,
+.Pa ~/.local/share/openbsd/guard :
+they read the project freely and ask before reading outside it, and
 .Pa ~/.agents/private
 lists paths (keys, passwords, mail, browser profiles, sign-in files) that
-they never touch unasked: Pi asks each time, and Crush's privacy hook
-refuses and has the model ask you.
+they never touch unasked: Pi and Hermes ask each time, and Crush and
+OpenCode refuse and have the model ask you.
+The guard also asks before npm and other dependency installs.
 A command that names such a path is caught too; one built to get around
 the list is not.
 .Pp

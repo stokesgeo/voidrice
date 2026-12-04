@@ -37,6 +37,17 @@ Sign in to the chosen provider locally in each assistant. No provider account,
 credential, personal session or task history is distributed with the defaults.
 Keep auth files, tokens, browser cookies and private keys out of conversations.
 
+## The same rules for all four
+
+Pi, Crush, OpenCode and Hermes check one agent guard before a tool runs
+(`~/.local/share/openbsd/guard`): what `~/.agents/private` lists, files
+outside the project, npm installs and npm list edits, and PyPI, Go and
+crates installs. Pi and Hermes ask you; Crush refuses what it cannot ask
+about and the model asks you; OpenCode refuses private paths and asks about
+the rest. With nobody to answer, private paths and npm are refused. It
+catches an assistant's mistakes; it is not a sandbox. See the guard's
+README for each in detail.
+
 ## Separate configuration
 
 Optional LSP servers and remote ingestion, personal-corpus search, device

@@ -1,0 +1,5 @@
+name: vertrice-guard
+version: "1"
+description: The agent guard Pi, Crush and OpenCode check too, before each tool call.
+provides_hooks:
+  - pre_tool_call

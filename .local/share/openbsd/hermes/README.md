@@ -14,16 +14,21 @@ carries the LibreSSL fix its sdist lacks); the rest come from the lock.
   service manager here), and the browser tool keeps Chromium's profile and
   runtime directories where Chromium's unveil(2) lets it write.
 - `known-good`: the release the patch is known to apply to and pass on.
-- `check.py`: the built Hermes answers a loopback provider in one-shot mode
-  and sees `~/.agents`.
+- `check.py`: the built Hermes answers a loopback provider in one-shot mode,
+  sees `~/.agents`, and its guard keeps a private key from the provider.
 - `agents/`: the `agents-md` plugin, which puts `~/.agents/AGENTS.md` in
   each new session's system prompt (Hermes reads AGENTS.md only per project).
   Hermes drops a plugin section over 4000 characters, so a longer file is cut
   there with a pointer to the rest.
+- `guard/`: the `vertrice-guard` plugin, the agent guard Pi, Crush and
+  OpenCode check too (`../guard`): its `pre_tool_call` hook sends private
+  paths, files outside the directory Hermes runs in and dependency installs
+  to Hermes's approval prompt, and refuses private paths and npm installs
+  where nobody can answer or approvals are off.
 
 Every run of the setup also lets Hermes see what every harness sees: it adds
-`~/.agents/skills` to `skills.external_dirs`, links `agents/` into
-`~/.hermes/plugins` and adds it to `plugins.enabled`, with Hermes's own
+`~/.agents/skills` to `skills.external_dirs`, links `agents/` and `guard/`
+into `~/.hermes/plugins` and adds them to `plugins.enabled`, with Hermes's own
 `config get` and `config set` (not `plugins enable`, which first installs
 Hermes's own uv, and that has no OpenBSD build). Your other settings, skills
 and plugins stay as they are.
