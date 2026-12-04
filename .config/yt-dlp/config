@@ -1,0 +1,3 @@
+# YouTube needs a JavaScript runtime or formats go missing (mpv too). yt-dlp
+# enables only deno by default, which OpenBSD lacks; Node is in pkglist.
+--js-runtimes node
