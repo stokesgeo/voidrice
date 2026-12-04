@@ -1,0 +1,415 @@
+#!/usr/bin/env python3
+"""officeimport FILE: make <stem>.import beside FILE, to open natively.
+
+xlsx, ods, csv: one sc sheet per sheet (1-NAME.sc, 2-NAME.sc, ...); cached
+values, with simple formulas (cell arithmetic, SUM/AVERAGE/MIN/MAX of a
+range) kept as sc formulas. pptx, odp: slides.sent for sent, slide titles
+and text, with PNG/JPEG/GIF pictures under media/ as their own slides.
+The original is untouched; an existing output directory is refused.
+Prints the files made, the one to open first."""
+import csv, datetime, io, math, os, posixpath, re, shutil, sys
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+KINDS = {'xlsx': 'sheets', 'ods': 'sheets', 'csv': 'sheets', 'pptx': 'slides', 'odp': 'slides'}
+IMAGES = ('.png', '.jpg', '.jpeg', '.gif')
+MAXCOLS = 702  # sc's columns stop at ZZ
+
+
+def die(msg, code=1):
+    print('officeimport: ' + msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def local(tag):
+    return tag.rsplit('}', 1)[-1]
+
+
+def attr(el, name):
+    """An attribute by local name, whatever its namespace."""
+    for k, v in el.attrib.items():
+        if local(k) == name:
+            return v
+    return None
+
+
+def rid(el, name='id'):
+    """A relationship attribute (r:id, r:embed), transitional or strict."""
+    for k, v in el.attrib.items():
+        if k.startswith('{') and k[1:].split('}')[0].endswith('/relationships') and local(k) == name:
+            return v
+    return None
+
+
+def children(el, name):
+    return [c for c in el if local(c.tag) == name]
+
+
+def find(el, name):
+    return next((c for c in el.iter() if local(c.tag) == name), None)
+
+
+def rels(z, part):
+    """Relationship id -> package path for a part."""
+    d, base = posixpath.split(part)
+    path = posixpath.join(d, '_rels', base + '.rels')
+    if path not in z.namelist():
+        return {}
+    out = {}
+    for r in ET.fromstring(z.read(path)):
+        target = r.get('Target', '')
+        if r.get('TargetMode') == 'External':
+            continue
+        full = target[1:] if target.startswith('/') else posixpath.normpath(posixpath.join(d, target))
+        out[r.get('Id')] = full
+    return out
+
+
+# Sheets
+
+def colname(n):
+    s = ''
+    n += 1
+    while n:
+        n, r = divmod(n - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def colnum(letters):
+    n = 0
+    for ch in letters.upper():
+        n = n * 26 + ord(ch) - 64
+    return n - 1
+
+
+REF = r'\$?[A-Za-z]{1,3}\$?\d+'
+TRIVIAL = re.compile(r'(?:\s+|(?:SUM|AVERAGE|MIN|MAX)\(%s:%s\)|%s|\d+(?:\.\d+)?|[-+*/()])+' % (REF, REF, REF), re.I)
+FUNCS = {'SUM': '@sum', 'AVERAGE': '@avg', 'MIN': '@min', 'MAX': '@max'}
+
+
+def formula(f):
+    """An A1-style formula as an sc expression, or None when it is not simple."""
+    f = f.strip().lstrip('=')
+    if not f or not TRIVIAL.fullmatch(f):
+        return None
+
+    def ref(m):
+        c, row = colnum(m.group(2)), int(m.group(4))
+        if c >= MAXCOLS or row < 1:
+            raise ValueError
+        return m.group(1) + colname(c) + m.group(3) + str(row - 1)
+    try:
+        f = re.sub(r'(\$?)([A-Za-z]{1,3})(\$?)(\d+)', ref, f)
+    except ValueError:
+        return None
+    return re.sub(r'(?i)\b(SUM|AVERAGE|MIN|MAX)\(', lambda m: FUNCS[m.group(1).upper()] + '(', f)
+
+
+def number(s):
+    s = (s or '').strip()
+    if not re.fullmatch(r'[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?', s):
+        return None
+    v = float(s)
+    if not math.isfinite(v):
+        return None
+    return s.lstrip('+') if re.fullmatch(r'[-+]?\d+(\.\d+)?', s) else repr(v)
+
+
+def quote(s):
+    s = re.sub(r'[\x00-\x1f\x7f]+', ' ', s)
+    return '"' + s.replace('"', '\\"') + '"'
+
+
+def write_sheet(path, cells):
+    """cells: {(row, col): ('let', expr) | ('label', text)}, rows and columns from 0."""
+    width = {}
+    lines = ['# Imported by officeimport; sc rewrites this file when it saves.']
+    for (r, c), (kind, v) in sorted(cells.items()):
+        name = colname(c) + str(r)
+        if kind == 'let':
+            lines.append('let %s = %s' % (name, v))
+        else:
+            lines.append('leftstring %s = %s' % (name, quote(v)))
+            width[c] = max(width.get(c, 0), len(v) + 1)
+    fmts = ['format %s %d 2 0' % (colname(c), min(w, 40)) for c, w in sorted(width.items()) if w > 10]
+    with open(path, 'w', encoding='utf-8') as out:
+        out.write('\n'.join(lines[:1] + fmts + lines[1:]) + '\n')
+
+
+DROPPED = []
+
+
+def put(cells, r, c, kind, v):
+    if c >= MAXCOLS:
+        DROPPED.append(c)
+    elif v is not None and v != '':
+        cells[(r, c)] = (kind, v)
+
+
+def value(cells, r, c, v):
+    n = number(v)
+    put(cells, r, c, 'let' if n is not None else 'label', n if n is not None else v)
+
+
+DATE_IDS = {14, 15, 16, 17, 22}
+
+
+def xlsx_dates(z):
+    """Style index -> True when its number format is a date."""
+    if 'xl/styles.xml' not in z.namelist():
+        return []
+    st = ET.fromstring(z.read('xl/styles.xml'))
+    custom = {}
+    for nf in st.iter():
+        if local(nf.tag) == 'numFmt':
+            code = re.sub(r'"[^"]*"|\[[^]]*\]', '', attr(nf, 'formatCode') or '')
+            custom[int(attr(nf, 'numFmtId'))] = bool(re.search(r'[dDyY]', code))
+    xfs = find(st, 'cellXfs')
+    out = []
+    for xf in children(xfs, 'xf') if xfs is not None else []:
+        i = int(attr(xf, 'numFmtId') or 0)
+        out.append(i in DATE_IDS or custom.get(i, False))
+    return out
+
+
+def xlsx_date(serial, epoch1904):
+    base = datetime.datetime(1904, 1, 1) if epoch1904 else datetime.datetime(1899, 12, 30)
+    d = base + datetime.timedelta(days=serial)
+    return d.strftime('%Y-%m-%d %H:%M' if d.time() != datetime.time() else '%Y-%m-%d')
+
+
+def xlsx(path):
+    with ZipFile(path) as z:
+        book = ET.fromstring(z.read('xl/workbook.xml'))
+        targets = rels(z, 'xl/workbook.xml')
+        pr = find(book, 'workbookPr')
+        epoch1904 = pr is not None and (attr(pr, 'date1904') or '') in ('1', 'true')
+        shared = []
+        for part in targets.values():
+            if part.endswith('sharedStrings.xml'):
+                for si in ET.fromstring(z.read(part)):  # plain or rich text; not phonetic guides
+                    runs = children(si, 't') + [t for r in children(si, 'r') for t in children(r, 't')]
+                    shared.append(''.join(t.text or '' for t in runs))
+        dates = xlsx_dates(z)
+        for sheet in find(book, 'sheets'):
+            cells = {}
+            root = ET.fromstring(z.read(targets[rid(sheet)]))
+            data = find(root, 'sheetData')
+            r = -1
+            for row in children(data, 'row') if data is not None else []:
+                r = int(attr(row, 'r')) - 1 if attr(row, 'r') else r + 1
+                c = -1
+                for cell in children(row, 'c'):
+                    ref = attr(cell, 'r')
+                    c = colnum(re.match(r'[A-Za-z]+', ref).group()) if ref else c + 1
+                    t = attr(cell, 't') or 'n'
+                    v, f = find(cell, 'v'), find(cell, 'f')
+                    v = v.text if v is not None else None
+                    expr = formula(f.text) if f is not None and f.text and t == 'n' else None
+                    s = int(attr(cell, 's') or 0)
+                    if expr is not None:
+                        put(cells, r, c, 'let', expr)
+                    elif t == 's' and v is not None:
+                        put(cells, r, c, 'label', shared[int(v)])
+                    elif t == 'inlineStr':
+                        put(cells, r, c, 'label', ''.join(x.text or '' for x in cell.iter() if local(x.tag) == 't'))
+                    elif t == 'b' and v is not None:
+                        put(cells, r, c, 'label', 'TRUE' if v == '1' else 'FALSE')
+                    elif t == 'n' and v is not None and s < len(dates) and dates[s] and number(v) is not None:
+                        put(cells, r, c, 'label', xlsx_date(float(v), epoch1904))
+                    elif t == 'n':
+                        value(cells, r, c, v)
+                    else:
+                        put(cells, r, c, 'label', v)
+            yield attr(sheet, 'name'), cells
+
+
+def odf_text(el):
+    """Text of an ODF paragraph: spaces, tabs and line breaks as written."""
+    out = [el.text or '']
+    for ch in el:
+        name = local(ch.tag)
+        if name == 's':
+            out.append(' ' * int(attr(ch, 'c') or 1))
+        elif name == 'tab':
+            out.append('\t')
+        elif name == 'line-break':
+            out.append('\n')
+        elif name not in ('annotation', 'note'):
+            out.append(odf_text(ch))
+        out.append(ch.tail or '')
+    return ''.join(out)
+
+
+def ods_formula(f):
+    f = re.sub(r'^(?:of:)?=', '', f or '')
+    f = re.sub(r'\[\.(%s)(?::\.(%s))?\]' % (REF, REF), lambda m: m.group(1) + (':' + m.group(2) if m.group(2) else ''), f)
+    return formula(f)
+
+
+def ods(path):
+    with ZipFile(path) as z:
+        doc = ET.fromstring(z.read('content.xml'))
+    for table in doc.iter():
+        if local(table.tag) != 'table':
+            continue
+        cells, r = {}, 0
+        for row in (x for x in table.iter() if local(x.tag) == 'table-row'):
+            c = 0
+            for cell in row:
+                if local(cell.tag) not in ('table-cell', 'covered-table-cell'):
+                    continue
+                span = int(attr(cell, 'number-columns-repeated') or 1)
+                kind = attr(cell, 'value-type')
+                text = '\n'.join(odf_text(p) for p in children(cell, 'p'))
+                if kind or text:
+                    for i in range(min(span, MAXCOLS + 1)):
+                        expr = ods_formula(attr(cell, 'formula')) if attr(cell, 'formula') else None
+                        if expr is not None:
+                            put(cells, r, c + i, 'let', expr)
+                        elif kind in ('float', 'percentage', 'currency'):
+                            value(cells, r, c + i, attr(cell, 'value'))
+                        elif kind == 'date':
+                            put(cells, r, c + i, 'label', attr(cell, 'date-value').replace('T00:00:00', '').replace('T', ' '))
+                        else:
+                            put(cells, r, c + i, 'label', text)
+                c += span
+            span = int(attr(row, 'number-rows-repeated') or 1)
+            if span > 1 and any(k[0] == r for k in cells):
+                row_cells = {k[1]: v for k, v in cells.items() if k[0] == r}
+                for i in range(1, min(span, 1000)):
+                    for col, v in row_cells.items():
+                        cells[(r + i, col)] = v
+            r += span
+        yield attr(table, 'name'), cells
+
+
+def csv_sheet(path):
+    raw = open(path, 'rb').read()
+    try:
+        text = raw.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        text = raw.decode('latin-1')
+    try:
+        dialect = csv.Sniffer().sniff(text[:4096], delimiters=',;\t')
+    except csv.Error:
+        dialect = csv.excel
+    cells = {}
+    for r, row in enumerate(csv.reader(io.StringIO(text, newline=''), dialect)):
+        for c, v in enumerate(row):
+            value(cells, r, c, v)
+    yield os.path.splitext(os.path.basename(path))[0], cells
+
+
+def sheets(src, ext, out):
+    made = []
+    for i, (name, cells) in enumerate({'xlsx': xlsx, 'ods': ods, 'csv': csv_sheet}[ext](src), 1):
+        path = os.path.join(out, '%d-%s.sc' % (i, re.sub(r'[^\w.-]+', '_', name or 'sheet').strip('.') or 'sheet'))
+        write_sheet(path, cells)
+        made.append(path)
+    if DROPPED:
+        print('officeimport: columns past ZZ were left out (sc stops there)', file=sys.stderr)
+    return made
+
+
+# Slides
+
+def walk(el, title=False):
+    """('text', is_title, line) and ('image', target-or-rid) in reading order."""
+    name = local(el.tag)
+    if name in ('notes', 'nvPr', 'annotation'):
+        return
+    if name == 'sp':
+        ph = find(el, 'ph')
+        title = ph is not None and attr(ph, 'type') in ('title', 'ctrTitle')
+    elif name == 'frame' and attr(el, 'class'):
+        title = attr(el, 'class') == 'title'
+    if name == 'p' and 'drawingml' in el.tag:
+        line = ''.join('\n' if local(x.tag) == 'br' else (x.text or '') for x in el.iter() if local(x.tag) in ('t', 'br'))
+        yield from (('text', title, s) for s in line.split('\n'))
+        return
+    if name in ('p', 'h') and 'opendocument' in el.tag:
+        yield from (('text', title, s) for s in odf_text(el).split('\n'))
+        return
+    if name == 'blip' and rid(el, 'embed'):
+        yield 'image', rid(el, 'embed')
+    elif name == 'image' and attr(el, 'href'):
+        yield 'image', attr(el, 'href')
+    for ch in el:
+        yield from walk(ch, title)
+
+
+def pptx(z):
+    pres = 'ppt/presentation.xml'
+    targets = rels(z, pres)
+    for sld in find(ET.fromstring(z.read(pres)), 'sldIdLst'):
+        part = targets[rid(sld)]
+        links = rels(z, part)
+        yield [('image', links.get(x[1])) if x[0] == 'image' else x for x in walk(ET.fromstring(z.read(part)))]
+
+
+def odp(z):
+    doc = ET.fromstring(z.read('content.xml'))
+    for page in doc.iter():
+        if local(page.tag) == 'page' and 'drawing' in page.tag:
+            yield list(walk(page))
+
+
+def sent_line(s):
+    s = ' '.join(s.split())
+    return '\\' + s if s[:1] in ('@', '#', '\\') else s
+
+
+def slides(src, ext, out):
+    deck, names = [], {}
+    with ZipFile(src) as z:
+        for items in (pptx if ext == 'pptx' else odp)(z):
+            lines = [(x[1], sent_line(x[2])) for x in items if x[0] == 'text']
+            text = [s for title, s in lines if title and s] + [s for title, s in lines if not title and s]
+            if text:
+                deck.append('\n'.join(text))
+            for target in (x[1] for x in items if x[0] == 'image'):
+                if not target or target not in z.namelist() or not target.lower().endswith(IMAGES):
+                    continue
+                if target not in names:
+                    base = re.sub(r'[^\w.-]+', '_', posixpath.basename(target)).lstrip('.')
+                    names[target] = 'media/%d-%s' % (len(names) + 1, base)
+                    os.makedirs(os.path.join(out, 'media'), exist_ok=True)
+                    with open(os.path.join(out, names[target]), 'wb') as f:
+                        f.write(z.read(target))
+                deck.append('@' + names[target])
+    if not deck:
+        die('no slide text or pictures found in ' + src)
+    path = os.path.join(out, 'slides.sent')
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write('\n\n'.join(deck) + '\n')
+    return [path]
+
+
+def main():
+    if len(sys.argv) != 2 or sys.argv[1].startswith('-'):
+        die('usage: officeimport file.xlsx|.ods|.csv|.pptx|.odp', 2)
+    src = os.path.abspath(sys.argv[1])
+    stem, ext = os.path.splitext(src)
+    ext = ext[1:].lower()
+    if ext not in KINDS:
+        die('expected an xlsx, ods, csv, pptx or odp filename', 2)
+    if not os.path.isfile(src) or not os.access(src, os.R_OK):
+        die('not a readable file: ' + src)
+    out = stem + '.import'
+    try:
+        os.mkdir(out)
+    except OSError as e:
+        die('%s: %s' % (out, e.strerror))
+    try:
+        made = (sheets if KINDS[ext] == 'sheets' else slides)(src, ext, out)
+    except BaseException as e:
+        shutil.rmtree(out, ignore_errors=True)
+        if isinstance(e, SystemExit):
+            raise
+        die('cannot read %s: %s' % (src, e))
+    print('\n'.join(made))
+
+
+main()

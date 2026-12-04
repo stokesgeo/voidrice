@@ -92,13 +92,18 @@ EOF
 	cat >"$T/bin/docimport" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$@" >"$T/imported"
+case $1 in --review) ;; *) mkdir "${1%.*}.import" && : >"${1%.*}.import/document.md" ;; esac
 EOF
 	cat >"$T/bin/lf" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$@" >"$T/remote"
 EOF
-	chmod +x "$T/bin/file" "$T/bin/uname" "$T/bin/detach" "$T/bin/docimport" "$T/bin/lf"
-	export id=1234 OPENER=generic-opener
+	cat >"$T/bin/ed" <<'EOF'
+#!/bin/sh
+{ pwd; printf '%s\n' "$@"; } >"$T/edited"
+EOF
+	chmod +x "$T/bin/file" "$T/bin/uname" "$T/bin/detach" "$T/bin/docimport" "$T/bin/lf" "$T/bin/ed"
+	export id=1234 OPENER=generic-opener EDITOR=ed
 	export DI_OS=OpenBSD f="$T/a '\" [x]*.DoCx" fx="$T/other.docx"
 	for mime in application/vnd.openxmlformats-officedocument.wordprocessingml.document \
 	    application/vnd.oasis.opendocument.text application/octet-stream application/zip; do
@@ -106,9 +111,11 @@ EOF
 		for suffix in docx odt DoCx ODT; do
 			f="$T/a '\" [x]*.$suffix"
 			"$VT_SH" -eu "$T/lf-open.sh" >out 2>err || fail "LF OpenBSD open"
-			printf '%s\n' -remote "send $id echo 'DOCX/ODT: use :docimport (reading) or :docreview (DOCX annotations); original retained.'" >"$T/want-remote"
-			cmp -s "$T/want-remote" "$T/remote" || fail "LF native notice emission"
-			rm "$T/remote"
+			eq "LF imports the focused file" "$f" "$(cat "$T/imported")"
+			printf '%s\n' "$T/a '\" [x]*.import" document.md >"$T/want-edit"
+			cmp -s "$T/want-edit" "$T/edited" || fail "LF opens the import in the editor"
+			rm -r "$T/edited" "$T/imported" "$T/a '\" [x]*.import"
+			[ ! -e "$T/remote" ] || fail "LF sent a notice"
 			[ ! -e "$T/launched" ] || fail "LF launched app"
 			DI_OS=Darwin "$VT_SH" -eu "$T/lf-open.sh" || fail "LF Darwin open"
 			app=libreoffice
@@ -157,17 +164,23 @@ EOF
 #!/bin/sh
 printf '%s\n' "$@" >"$T/launched"
 EOF
-	chmod +x "$T/bin/uname" "$T/bin/lf" "$T/bin/detach"
-	export id=1234 OPENER=generic-opener fx="$T/other.docx"
+	cat >"$T/bin/docimport" <<'EOF'
+#!/bin/sh
+mkdir "${1%.*}.import" && : >"${1%.*}.import/document.md"
+EOF
+	printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"$T/edited"\n' >"$T/bin/ed"
+	chmod +x "$T/bin/uname" "$T/bin/lf" "$T/bin/detach" "$T/bin/docimport" "$T/bin/ed"
+	export id=1234 OPENER=generic-opener fx="$T/other.docx" EDITOR=ed
 	mime=$(file -b --mime-type "$T/fixtures/foreign.docx")
 	[ "$VT_HOST" != OpenBSD ] || eq "actual DOCX MIME" application/zip "$mime"
 	for suffix in docx DoCx odt ODT; do
 		cp "$T/fixtures/foreign.docx" "$T/document.$suffix"
 		export f="$T/document.$suffix"
 		"$VT_SH" -eu "$T/lf-open.sh" >out 2>err || fail "LF ZIP open"
-		has "ZIP notice emission" "send $id echo 'DOCX/ODT:" "$(cat "$T/remote")"
+		eq "ZIP opens as its import" document.md "$(cat "$T/edited")"
+		[ ! -e "$T/remote" ] || fail "LF ZIP sent a notice"
 		[ ! -e "$T/launched" ] || fail "LF ZIP reached generic opener"
-		rm "$T/remote"
+		rm -r "$T/edited" "$T/document.import"
 	done
 }
 

@@ -654,9 +654,84 @@ Full-screen writing
 The word count of the last file changed in
 .Pa ~/writing .
 .El
+.Ss Sheets and slides
+Spreadsheets are
+.Xr sc 1
+files:
+.Ic sc Ar sheet.sc ,
+which is how LF opens them on
+.Ox .
+Move with
+.Ic h/j/k/l ;
+.Ic =
+enters a number or formula,
+.Ic <
+text,
+.Ic e/E
+edits a number or text,
+.Ic P
+saves,
+.Ic q
+quits and
+.Ic \&?
+opens help.
+.Ic T
+writes the sheet colon-separated; for CSV to send, answer its file prompt with
+.Ql "| tr : , >sheet.csv"
+(numbers come out as shown; a colon or comma in text splits a column).
+Agents can send commands on stdin to
+.Ic sc -q Ar sheet.sc :
+.Ic let
+changes cells,
+.Ic eval
+inspects values and
+.Ic put
+saves; run
+.Ic recalc
+before reading cells that depend on changed ones.
+Check stderr: syntax errors can still exit zero.
+.Pp
+Presentations are plain text for
+.Xr sent 1 :
+.Ic sent Ar talk.sent .
+Blank lines separate slides;
+.Ql @photo.png
+makes an image-only slide, its path relative to where sent runs;
+.Ql \e
+starts a line that begins with
+.Ql @
+or
+.Ql # .
+In nvim,
+.Ic ,c
+presents the saved file.
+Sent neither runs code nor exports slides.
 .Ss Foreign documents
 On
 .Ox ,
+opening an office file in LF opens an import made beside it:
+DOCX and ODT in the editor, XLSX, ODS and CSV in sc, PPTX and ODP in sent.
+The import is made on first open and reused after, so edits to it are kept;
+move the
+.Pa <stem>.import
+directory away to import again.
+.Pp
+.Ic officeimport Ar file
+makes that import for sheets and slides.
+Each sheet becomes
+.Pa <stem>.import/1-NAME.sc ,
+.Pa 2-NAME.sc
+and so on, the first opened.
+Cells keep the values the file was saved with; simple formulas (cell
+arithmetic, SUM, AVERAGE, MIN or MAX of a range) stay formulas, the rest stay
+values; dates become text; columns past ZZ, sc's last, are left out.
+Slides become
+.Pa <stem>.import/slides.sent :
+each slide's title, then its text, with PNG, JPEG and GIF pictures copied to
+.Pa media/
+as slides of their own.
+Layout, speaker notes, charts and other pictures are left out.
+.Pp
 .Ic docimport Ar file.docx
 or
 .Ic docimport Ar file.odt
@@ -676,21 +751,18 @@ comments) in
 so reading and review copies can coexist.
 This is not complete fidelity; ODT review is rejected as DOCX-only.
 .Pp
-In LF, ordinary
-.Ox
-opening of files with a DOCX/ODT suffix (case-insensitive) sends a notice
-instead of launching an application, even when the MIME type is ZIP.
-Use
+In LF,
 .Ic :docimport
-or
+and
 .Ic :docreview
-on the focused file, not the selection.
-Both commands wait for a key after success or failure; neither opens an editor.
+run on the focused file, not the selection; both wait for a key and open
+nothing.
 .Pp
 LibreOffice is not in the
 .Ox
 package lists.
-Other office formats receive an unsupported-handler notice.
+Other office formats (DOC, XLS, PPT and the rest) receive an unsupported-handler
+notice.
 ODT previews use Pandoc's sandboxed plain-text reader without extracting media
 or writing a cache; other OpenDocument formats have no preview.
 Mac office opening and OpenDocument previews are unchanged.

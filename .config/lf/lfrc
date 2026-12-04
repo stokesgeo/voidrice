@@ -31,11 +31,34 @@ set autoquit true
 cmd open ${{
     set -f
     case $(uname) in
-    OpenBSD) case ${f##*.} in
-        [dD][oO][cC][xX]|[oO][dD][tT])
-            lf -remote "send $id echo 'DOCX/ODT: use :docimport (reading) or :docreview (DOCX annotations); original retained.'"
-            exit 0 ;;
-        esac ;;
+    OpenBSD) import=officeimport
+        case ${f##*.} in
+        sc) sc "$f"; exit 0 ;;
+        [dD][oO][cC][xX]|[oO][dD][tT]) import=docimport want=document.md ;;
+        [xX][lL][sS][xX]|[oO][dD][sS]|[cC][sS][vV]) want='1-*.sc' ;;
+        [pP][pP][tT][xX]|[oO][dD][pP]) want=slides.sent ;;
+        *) import= ;;
+        esac
+        # Office files open as an import beside them, made on first open.
+        if [ -n "$import" ]; then
+            out=${f%.*}.import
+            [ -e "$out" ] || err=$("$import" "$f" 2>&1 >/dev/null) || {
+                lf -remote "send $id echoerr '$(printf '%s' "$err" | tr "'\n" '  ')'"
+                exit 0
+            }
+            cd -- "$out" || exit 0
+            set +f; set -- $want; set -f
+            [ -f "$1" ] || {
+                lf -remote "send $id echoerr 'The .import beside this file holds another import; move it away to import again.'"
+                exit 0
+            }
+            case $1 in
+            *.sc) sc "$1" ;;
+            *.sent) detach sent "$1" ;;
+            *) $EDITOR "$1" ;;
+            esac
+            exit 0
+        fi ;;
     esac
     mime=$(file -b --mime-type "$(readlink -f "$f")")	# the Mac's file -i means something else
     case ${mime%%;*} in
