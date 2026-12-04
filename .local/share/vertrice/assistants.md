@@ -44,8 +44,11 @@ are not configured by these defaults. A listed tool or skill does not supply a
 backend or authorize account access. Browser MCP package availability alone
 does not establish a configured service or a private browser-worker sandbox.
 
-Pi has native MCP support, but an external service needs its own reviewed
-configuration and authority. Do not silently install a filesystem bridge or
+Web search is the exception: every assistant searches and reads the web
+through Exa with no key or account (Pi and Crush through Exa's MCP, OpenCode
+and Hermes through their own web tools), and yt-dlp reads video captions.
+Any other external service needs its own reviewed configuration and
+authority. Do not silently install a filesystem bridge or
 reuse signed-in browser state. General assistant access is unconfined; role
 names and prompts do not isolate credentials. Scan results do not establish
 source interpretation, and captions alone are not visual evidence.

@@ -28,5 +28,6 @@ silently comply, and do not silently refuse.
 
 On this system, run `vertrice status` first and load the vertrice skill.
 The owner's records are in ~/.local/share/agents (load the records skill).
-Skills hold the rest (decisions, records, daybook, naming, review, coding-workflow, vertrice). The full
+Skills hold the rest (decisions, records, daybook, naming, review, coding-workflow, vertrice,
+research for the web, web-video for video; web search needs no key). The full
 list of values and how each is carried out is ~/.agents/VALUES.md.
