@@ -10,7 +10,8 @@ Escape cancels the preview. Files must be installed under the normal Crush confi
 directory's `themes/` directory. No account or provider changes are needed.
 
 These are application palettes, not terminal palettes. The patched Crush runtime
-supports `options.tui.active_theme: "terminal"`: it queries terminal colors,
+supports `options.tui.active_theme: "terminal"`, also the default when no theme
+is set: it queries terminal colors,
 selects the matching palette and reloads changed palette files within about two
 seconds. The Themes picker also offers `terminal` to return from a fixed theme
 to automatic following. Fixed selections remain fixed. This requires the patched

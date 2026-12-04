@@ -3941,7 +3941,7 @@ diff --git a/internal/ui/model/terminal_theme.go b/internal/ui/model/terminal_th
 new file mode 100644
 --- /dev/null
 +++ b/internal/ui/model/terminal_theme.go
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,82 @@
 +package model
 +
 +import (
@@ -3972,8 +3972,10 @@ new file mode 100644
 +	return tea.Tick(2*time.Second, func(time.Time) tea.Msg { return terminalThemeTick{} })
 +}
 +
++// followsTerminal: an unset theme follows the terminal too.
 +func (m *UI) followsTerminal() bool {
-+	return common.ThemeNameFromConfig(m.com.Config()) == "terminal" && !m.userThemeSelected && !m.hostTheme.active
++	name := common.ThemeNameFromConfig(m.com.Config())
++	return (name == "" || name == "terminal") && !m.userThemeSelected && !m.hostTheme.active
 +}
 +
 +func (m *UI) updateTerminalTheme() tea.Cmd {
@@ -4040,7 +4042,7 @@ new file mode 100644
 +func TestFollowsTerminal(t *testing.T) {
 +	for _, name := range []string{"", "terminal", "vertrice-day", "vertrice-night"} {
 +		model := newTestUIWithConfig(t, &config.Config{Options: &config.Options{TUI: &config.TUIOptions{ActiveTheme: name}}})
-+		require.Equal(t, name == "terminal", model.followsTerminal())
++		require.Equal(t, name == "" || name == "terminal", model.followsTerminal())
 +		model.userThemeSelected = true
 +		require.False(t, model.followsTerminal())
 +	}
