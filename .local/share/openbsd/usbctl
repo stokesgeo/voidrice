@@ -1,8 +1,8 @@
 #!/bin/sh
 
-# usbctl: the one privileged door for removable media. Run as
-# `doas /usr/local/bin/usbctl ...`; mounter, unmounter and usb-handler call
-# it. Every argument is validated here because this is the broad rule.
+# usbctl: the one privileged door for removable media and network shares.
+# Run as `doas /usr/local/bin/usbctl ...`; mounter, unmounter and usb-handler
+# call it. Every argument is validated here because this is the broad rule.
 #
 # probe DISK        "part size type label" for each usable partition
 # volumes           softraid volumes currently attached
@@ -11,6 +11,10 @@
 # fstab DIR         mount DIR by its /etc/fstab line, if that names a DUID
 # unlock PART       attach the CRYPTO volume on PART; print the new disk
 # lock DISK         detach softraid DISK when nothing of it is mounted
+# nfs HOST:/PATH DIR
+#                   mount an NFS export at DIR with nosuid,nodev
+# sshfs [USER@]HOST:[PATH] DIR [AGENT]
+#                   mount a directory over SSH; ssh runs as the caller
 #
 # DOAS_USER names the caller, so their uid and gid own FAT and FUSE mounts.
 
@@ -21,6 +25,21 @@ die() { echo "usbctl: $*" >&2; exit 1; }
 target() {
 	case $1 in /mnt/*) ;; *) die "target must be under /mnt" ;; esac
 	case ${1#/mnt/} in ''|.*|*[!A-Za-z0-9_.-]*) die "bad target $1" ;; esac
+}
+
+# free DIR: not already a mount point (mount would stack on it).
+free() {
+	if mount | awk -v d="$1" '$3 == d { f = 1 } END { exit !f }'; then
+		die "$1 is already mounted"
+	fi
+}
+# share SPEC: HOST:PATH, where HOST may carry USER@; nothing that could pass
+# as an option, no space or comma.
+share() {
+	case $1 in *:*) ;; *) die "bad share $1" ;; esac
+	case ${1%%:*} in [A-Za-z0-9]*) ;; *) die "bad host in $1" ;; esac
+	case ${1%%:*} in *[!A-Za-z0-9_.@-]*|*@*@*) die "bad host in $1" ;; esac
+	case ${1#*:} in *[!A-Za-z0-9_./+@-]*) die "bad path in $1" ;; esac
 }
 
 user=${DOAS_USER:?usbctl must be run through doas}
@@ -92,7 +111,44 @@ lock)
 	fi
 	bioctl -d "$2" 2>/dev/null || exit 0	# a plain disk has nothing to lock
 	;;
+nfs)
+	[ $# -eq 3 ] || die "usage: nfs HOST:/PATH DIR"
+	share "$2"
+	case ${2%%:*} in *@*) die "bad host in $2" ;; esac
+	case ${2#*:} in /*) ;; *) die "bad path in $2" ;; esac
+	target "$3"
+	free "$3"
+	[ -d "$3" ] || mkdir -p "$3" || die "cannot create $3"
+	# TCP: Linux servers have NFS over UDP off. -i: a dead server's calls
+	# can be interrupted.
+	mount_nfs -T -i -o nosuid,nodev "$2" "$3" || die "cannot mount $2"
+	;;
+sshfs)
+	# Only root may mount FUSE, but ssh runs as the caller (su -s ssh), with
+	# their keys, config, known_hosts and agent: root reads none of them.
+	# uid and gid make the files the caller's, so their setuid bits are
+	# theirs too (OpenBSD's FUSE takes no nosuid). AGENT is the caller's
+	# SSH_AUTH_SOCK, so a reconnect needs no passphrase.
+	[ $# -eq 3 ] || [ $# -eq 4 ] || die "usage: sshfs [USER@]HOST:[PATH] DIR [AGENT]"
+	share "$2"
+	target "$3"
+	free "$3"
+	case $user in ''|-*|*[!A-Za-z0-9_.-]*) die "bad user $user" ;; esac
+	ssh="su -s /usr/bin/ssh $user"
+	if [ $# -eq 4 ]; then
+		case $4 in /*) ;; *) die "bad agent socket" ;; esac
+		case $4 in *[!A-Za-z0-9_./-]*) die "bad agent socket" ;; esac
+		ssh="$ssh -oIdentityAgent=$4"
+	fi
+	uid=$(id -u "$user") gid=$(id -g "$user")
+	[ -d "$3" ] || mkdir -p "$3" || die "cannot create $3"
+	# ssh stays in the menu's terminal session: ignore the hangup it gets
+	# when that window closes (ssh keeps an ignored SIGHUP ignored).
+	trap '' HUP
+	sshfs -o "allow_other,uid=$uid,gid=$gid,reconnect,ServerAliveInterval=15" \
+		-o "ssh_command=$ssh" "$2" "$3" || die "cannot mount $2"
+	;;
 *)
-	die "usage: probe|volumes|mount|umount|fstab|unlock|lock"
+	die "usage: probe|volumes|mount|umount|fstab|unlock|lock|nfs|sshfs"
 	;;
 esac

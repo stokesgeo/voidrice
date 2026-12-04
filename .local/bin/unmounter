@@ -1,7 +1,9 @@
 #!/bin/ksh
 
 # unmounter: unmount the drive picked in dmenu, then lock a softraid volume
-# when nothing of it stays mounted. usbctl does the privileged work.
+# when nothing of it stays mounted. usbctl does the privileged work. Network
+# shares (NFS, and sshfs: a FUSE mount under /mnt with no device) are listed
+# too.
 
 [ -t 0 ] || exec floatterm unmounter 72x6 "$0"
 
@@ -9,7 +11,8 @@ rootdisk=$(mount | awk '$3 == "/" {sub("/dev/", "", $1); sub("[a-p]$", "", $1); 
 offered=$(mount | awk -v r="$rootdisk" '
 	$1 ~ /^\/dev\// { disk = $1; sub("^/dev/", "", disk); sub("[a-p]$", "", disk); if (disk == r) next }
 	$1 ~ /^simple-mtpfs/	{ printf "📱%s (%s)\n", $3, $1; next }
-	$1 ~ /^\/dev\//		{ printf "💾%s (%s)\n", $3, $1 }')
+	$1 ~ /^\/dev\//		{ printf "💾%s (%s)\n", $3, $1; next }
+	$5 == "nfs" || ($5 == "fuse" && $3 ~ /^\/mnt\//) { printf "🌐%s (%s)\n", $3, $1 }')
 chosen=$(print -r -- "$offered" | dmenu -i -p "Unmount which drive?") || exit 1
 print -r -- "$offered" | grep -qxF -- "$chosen" || exit 1
 
@@ -22,6 +25,7 @@ if ! doas /usr/local/bin/usbctl umount "$mp"; then
 	exit 1
 fi
 case $mp in /mnt/*) rmdir "$mp" 2>/dev/null ;; esac
+case $chosen in 🌐*) notify-send "🌐 Share unmounted." "$mp"; exit ;; esac
 notify-send "💾 Drive unmounted." "$mp: safe to remove."
 
 case $dev in

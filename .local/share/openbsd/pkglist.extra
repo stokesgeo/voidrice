@@ -6,6 +6,7 @@ transmission
 tremc
 unclutter
 simple-mtpfs
+sshfs-fuse
 highlight
 ImageMagick
 dictd-client

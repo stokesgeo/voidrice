@@ -43,7 +43,8 @@ t_mounter_fat() {
 	stub_usbctl
 	answers "$stick"
 	with_tty "$VT_KSH" "$mounter"
-	eq "offered: the stick only" "$stick" "$(cat "$VT_STATE/menu.1")"
+	eq "offered: the stick, then a share" "$stick
+🌐 Network share" "$(cat "$VT_STATE/menu.1")"
 	logged '^usbctl mount /dev/sd2i /mnt/sandisk-32gen1 MSDOS$'
 	logged '^notify-send 💾 Drive mounted\. /mnt/sandisk-32gen1$'
 	notlogged '^doas'
@@ -154,7 +155,7 @@ EOF
 	answers
 	with_tty "$VT_KSH" "$mounter"
 	m=$(cat "$VT_STATE/menu.1")
-	eq "one line" 1 "$(printf '%s\n' "$m" | wc -l | tr -d ' ')"
+	eq "one drive line and the share" 2 "$(printf '%s\n' "$m" | wc -l | tr -d ' ')"
 	case $m in "💾 sd1j"*) fail "a menu line starts with 💾 sd1j: $m" ;; esac
 	hasnt "no escape character" "$esc" "$m"
 }
@@ -193,12 +194,64 @@ EOF
 }
 
 t_mounter_nothing() {
+	# No drive or phone: a network share is still offered.
 	stub_usbctl
 	setsysctl hw.disknames "sd0:4f2a19c07d3e8b61,sd1:9c1e5f7a3b2d4c68,cd0:"
 	with_tty "$VT_KSH" "$mounter"
-	logged '^notify-send 💾 mounter Nothing to mount\.$'
-	[ -f "$VT_STATE/dmenu.n" ] && fail "dmenu opened with nothing to offer"
+	eq "only the share" "🌐 Network share" "$(cat "$VT_STATE/menu.1")"
+	notlogged '^usbctl (mount|nfs|sshfs)'
+}
+
+# Network shares: typed once, then offered again, newest first.
+shares() { printf '%s\n' "${XDG_STATE_HOME:-$HOME/.local/state}/vertrice/shares"; }
+
+t_mounter_nfs() {
+	stub_usbctl
+	answers "🌐 Network share" "nfs nas.local:/mnt/tank/media/"
+	with_tty "$VT_KSH" "$mounter"
+	eq "share is the last line" "🌐 Network share" "$(sed -n '$p' "$VT_STATE/menu.1")"
+	logged '^usbctl nfs nas\.local:/mnt/tank/media/ /mnt/nas-local-media$'
+	logged '^notify-send 🌐 Share mounted\. /mnt/nas-local-media$'
+	eq "remembered" "nfs nas.local:/mnt/tank/media/" "$(cat "$(shares)")"
+	notlogged '^doas'
+}
+
+t_mounter_sshfs_recent() {
+	# A bare HOST:PATH asks how; the agent goes along; the newest is first.
+	stub_usbctl
+	mkdir -p "$(dirname "$(shares)")"
+	printf '%s\n' "nfs nas:/tank" "sshfs me@box:" >"$(shares)"
+	answers "🌐 Network share" "me@box:" sshfs
+	SSH_AUTH_SOCK=/tmp/ssh-x/agent.1 with_tty "$VT_KSH" "$mounter"
+	eq "recent offered" "nfs nas:/tank
+sshfs me@box:" "$(cat "$VT_STATE/menu.2")"
+	logged '^usbctl sshfs me@box: /mnt/box /tmp/ssh-x/agent\.1$'
+	eq "newest first, once" "sshfs me@box:
+nfs nas:/tank" "$(cat "$(shares)")"
+}
+
+t_mounter_share_refused() {
+	# A failed or unknown kind of mount is not remembered.
+	stub_usbctl
+	answers "🌐 Network share" "smb nas:/tank"
+	with_tty "$VT_KSH" "$mounter"
+	notlogged '^usbctl (nfs|sshfs|smb)'
+	echo 1 >"$VT_STATE/rc.usbctl"
+	rm "$VT_STATE/dmenu.n"
+	answers "🌐 Network share" "nfs nas:/tank"
+	with_tty "$VT_KSH" "$mounter"
+	logged '^notify-send 🌐 Mount failed\. nfs nas:/tank$'
+	[ -f "$(shares)" ] && fail "failed share remembered"
 	return 0
+}
+
+t_mounter_share_mounted() {
+	stub_usbctl
+	mounted "nas:/tank on /mnt/nas-tank type nfs (nodev, nosuid, intr, tcp)"
+	answers "🌐 Network share" "nfs nas:/tank"
+	with_tty "$VT_KSH" "$mounter"
+	logged '^notify-send 🌐 Already mounted\. /mnt/nas-tank$'
+	notlogged '^usbctl nfs'
 }
 
 t_mounter_phone() {
@@ -275,5 +328,19 @@ t_unmounter_phone() {
 	answers "📱/mnt/phone (simple-mtpfs-google-pixel-6)"
 	with_tty "$VT_KSH" "$unmounter"
 	logged '^usbctl umount /mnt/phone$'
+	notlogged '^usbctl lock'
+}
+
+t_unmounter_shares() {
+	# NFS and sshfs (FUSE under /mnt, no device) are offered; never locked.
+	stub_usbctl
+	mounted "nas:/tank on /mnt/nas-tank type nfs (nodev, nosuid, intr, tcp)" \
+		"me@box: on /mnt/box type fuse (local)"
+	answers "🌐/mnt/box (me@box:)"
+	with_tty "$VT_KSH" "$unmounter"
+	eq "both offered" "🌐/mnt/nas-tank (nas:/tank)
+🌐/mnt/box (me@box:)" "$(cat "$VT_STATE/menu.1")"
+	logged '^usbctl umount /mnt/box$'
+	logged '^notify-send 🌐 Share unmounted\. /mnt/box$'
 	notlogged '^usbctl lock'
 }

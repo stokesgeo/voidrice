@@ -57,3 +57,47 @@ t_usbctl_fstab() {
 	DOAS_USER=$(id -un) "$VT_SH" "$u" fstab /mnt/usb || fail "known disk refused"
 	logged '^mount /mnt/usb$'
 }
+
+# nfs and sshfs: the share can never pass as an option, the target is one
+# name under /mnt that is not already mounted.
+t_usbctl_shares_refused() {
+	for share in -oProxyCommand=x:/ nas nas:/a,b 'nas:/a b' .nas:/a a@b@c:/x; do
+		ut nfs "$share" /mnt/x 2>"$T/err" && fail "nfs took $share"
+		has "nfs $share refused" "bad" "$(cat "$T/err")"
+		ut sshfs "$share" /mnt/x 2>"$T/err" && fail "sshfs took $share"
+		has "sshfs $share refused" "bad" "$(cat "$T/err")"
+	done
+	ut nfs me@nas:/tank /mnt/x 2>/dev/null && fail "nfs took a user"
+	ut nfs nas:tank /mnt/x 2>/dev/null && fail "nfs took a relative path"
+	ut nfs nas:/tank /mnt/../etc 2>/dev/null && fail "nfs took /mnt/../etc"
+	ut nfs nas:/tank /home 2>/dev/null && fail "nfs took /home"
+	ut sshfs box: /mnt/x tmp/agent 2>/dev/null && fail "relative agent taken"
+	ut sshfs box: /mnt/x '/tmp/a -oProxyCommand=x' 2>/dev/null && fail "agent with a space taken"
+	notlogged '^(mount_nfs|sshfs) '
+}
+
+t_usbctl_share_mounted() {
+	mount >/dev/null
+	echo "nas:/tank on /mnt/nas type nfs (nodev, nosuid)" >>"$VT_STATE/mounts"
+	ut nfs nas:/other /mnt/nas 2>"$T/err" && fail "stacked on a mount"
+	has "in use" "already mounted" "$(cat "$T/err")"
+	notlogged '^mount_nfs '
+}
+
+t_usbctl_nfs() {
+	ctl=$(derived .local/share/openbsd/usbctl usbctl "s|/mnt|$T/mnt|g")
+	DOAS_USER=$(id -un) "$VT_SH" "$ctl" nfs nas.local:/tank/media "$T/mnt/media" ||
+		fail "nfs failed"
+	logged "^mount_nfs -T -i -o nosuid,nodev nas\\.local:/tank/media $T/mnt/media\$"
+}
+
+t_usbctl_sshfs() {
+	# ssh runs as the caller through su; the files are theirs.
+	ctl=$(derived .local/share/openbsd/usbctl usbctl "s|/mnt|$T/mnt|g")
+	me=$(id -un) u=$(id -u) g=$(id -g)
+	DOAS_USER=$me "$VT_SH" "$ctl" sshfs me@box:src "$T/mnt/box" /tmp/ssh-x/agent.1 ||
+		fail "sshfs failed"
+	logged "^sshfs -o allow_other,uid=$u,gid=$g,reconnect,ServerAliveInterval=15 -o ssh_command=su -s /usr/bin/ssh $me -oIdentityAgent=/tmp/ssh-x/agent\\.1 me@box:src $T/mnt/box\$"
+	DOAS_USER=$me "$VT_SH" "$ctl" sshfs box: "$T/mnt/box2" || fail "sshfs without agent failed"
+	logged "^sshfs .* -o ssh_command=su -s /usr/bin/ssh $me box: $T/mnt/box2\$"
+}
