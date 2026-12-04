@@ -367,6 +367,40 @@ t_update_user_boot_timeout() {
 	[ ! -e "$HOME/.local/state/vertrice/notices/update" ] || fail "counted as a failure"
 }
 
+# Nights the machine slept through are logged once, at the next boot or
+# nightly run, and the newest is a notice until the next nightly run. A run
+# by hand is not the nightly one. Times are from 2026-12-01 00:00 UTC.
+t_update_user_missed_night() {
+	command -v git >/dev/null 2>&1 || skip 'no git'
+	boot_update
+	touch "$T/db/vertrice/boot-done"
+	cp "$VT_MOCKS/date" "$HOME/.local/bin/"
+	s=$HOME/.local/state/vertrice day=86400 n=13800	# 03:50
+	# VT_SLEEP: off OpenBSD, stat -f cannot read boot-done; do not wait for it.
+	at() {
+		_t=$1; shift
+		TZ=UTC VT_SLEEP=0 VT_EPOCH=$((1796083200 + _t)) "$VT_SH" "$upd" --user "$@" >"$T/out" 2>&1 ||
+			fail "update --user $* failed: $(cat "$T/out")"
+	}
+	at "$n" --nightly
+	[ ! -e "$s/missed" ] || fail "the first nightly run missed nothing"
+	at $((2 * day + 36000)) --boot		# 12-03 10:00, two nights asleep
+	eq "both nights" "nightly update did not run on 2026-12-02
+nightly update did not run on 2026-12-03" "$(cat "$s/missed")"
+	eq "the newest as a notice" "nightly update did not run on 2026-12-03" "$(cat "$s/notices/missed")"
+	has "status shows it" 'missed: nightly update did not run on 2026-12-03' \
+		"$("$VT_SH" "$REPO/.local/bin/openbsd/vertrice-status")"
+	at $((3 * day + n)) --nightly		# 12-04 03:50
+	eq "each night once" 2 "$(grep -c . "$s/missed")"
+	[ ! -e "$s/notices/missed" ] || fail "the nightly run left the notice"
+	at $((4 * day + 36000))			# 12-05 10:00, by hand
+	eq "no stamp by hand" $((1796083200 + 3 * day + n)) "$(cat "$s/nightly")"
+	[ ! -e "$s/notices/missed" ] || fail "a run by hand looked for missed nights"
+	at $((5 * day + n)) --nightly		# 12-06 03:50
+	eq "the night before" "nightly update did not run on 2026-12-05" "$(cat "$s/notices/missed")"
+	eq "logged" 3 "$(grep -c . "$s/missed")"
+}
+
 # The nightly run and the one after a reboot may meet: the second stops.
 t_update_user_one_at_a_time() {
 	command -v git >/dev/null 2>&1 || skip 'no git'

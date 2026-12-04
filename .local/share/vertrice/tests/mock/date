@@ -2,8 +2,13 @@
 
 # date(1) mock: with VT_EPOCH set, the real date formats that moment
 # instead of now (GNU date takes -d @N, BSD date -r N). Without it, the
-# real date runs unchanged.
+# real date runs unchanged. BSD date -r N, formatting N, works on GNU too.
 
+if [ "$1" = -r ]; then
+	"$VT_REAL_DATE" -d @0 +%s >/dev/null 2>&1 || exec "$VT_REAL_DATE" "$@"
+	n=$2; shift 2
+	exec "$VT_REAL_DATE" -d "@$n" "$@"
+fi
 [ -n "$VT_EPOCH" ] || exec "$VT_REAL_DATE" "$@"
 if "$VT_REAL_DATE" -d @0 +%s >/dev/null 2>&1; then
 	exec "$VT_REAL_DATE" -d "@$VT_EPOCH" "$@"

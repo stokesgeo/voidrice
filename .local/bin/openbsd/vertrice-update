@@ -1,14 +1,18 @@
 #!/bin/sh
 # vertrice:summary=Update everything: the system, Vertrice's files, Pi, Crush, Hermes, OpenCode, Neovim plugins
-# vertrice:args=[--user [--boot]]
+# vertrice:args=[--user [--boot | --nightly]]
 
 # vertrice-update: update the machine (doas vertrice-upgrade), then yours
 # (--user, which cron runs nightly): Vertrice's files, the newest releases of
 # Pi, Crush, Hermes and OpenCode through their setup scripts (the first
 # update installs them), and Neovim's plugins. The setups run at low priority
 # (nice), so they yield to the owner's work. Git refuses to overwrite files you changed: commit or
-# stash them (config stash) and run it again. Cron runs --user at 03:50 and
-# after every reboot (--user --boot; the user part is safe to run again).
+# stash them (config stash) and run it again. Cron runs --user --nightly at
+# 03:50 and --user --boot after every reboot (the user part is safe to run
+# again). A night the nightly run missed (the machine asleep or off) is not
+# caught up: the next boot or nightly run logs "nightly update did not run
+# on DATE" to ~/.local/state/vertrice/missed and as the notice
+# vertrice/notices/missed, which the next nightly run clears.
 # After a reboot it first waits up to 15 minutes for root's update of the
 # packages (vertrice-upgrade --boot) to end, then goes ahead anyway. With no
 # network after 5 minutes it leaves the update to the next run. A user part that
@@ -32,10 +36,28 @@ finish() {
 	exit "$1"
 }
 
+# missed: log, once each, the nights since the last nightly run (its time
+# is in $state/nightly) that had none, each 26 hours after the run before.
+missed() {
+	last=$(cat "$state/nightly" 2>/dev/null) || return 0
+	t=$((last + 86400)) now=$(date +%s)
+	while [ $((t + 7200)) -lt "$now" ]; do
+		line="nightly update did not run on $(date -r "$t" +%Y-%m-%d)"
+		grep -qxF "$line" "$state/missed" 2>/dev/null ||
+			echo "$line" | tee -a "$state/missed" >"$state/notices/missed"
+		t=$((t + 86400))
+	done
+}
+
 sys=0
 case $* in
 '') doas /usr/local/sbin/vertrice-upgrade || sys=1 ;;
---user|'--user --boot')
+--user|'--user --boot'|'--user --nightly')
+	mkdir -p "$state/notices"
+	case $2 in
+	--boot) missed ;;
+	--nightly) rm -f "$state/notices/missed"; missed; date +%s >"$state/nightly" ;;
+	esac
 	if [ "$2" = --boot ]; then
 		booted=$(sysctl -n kern.boottime) i=0
 		until [ "$(stat -f %m /var/db/vertrice/boot-done 2>/dev/null || echo 0)" -ge "$booted" ]; do
@@ -55,7 +77,7 @@ case $* in
 		[ "$i" -le 60 ] || exit 0
 		sleep 5
 	done ;;
-*) echo 'usage: vertrice update [--user [--boot]]' >&2; exit 2 ;;
+*) echo 'usage: vertrice update [--user [--boot | --nightly]]' >&2; exit 2 ;;
 esac
 rc=0
 mkdir -p "$state/notices"

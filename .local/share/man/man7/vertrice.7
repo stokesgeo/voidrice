@@ -783,6 +783,12 @@ in use stays and the bar shows a warning;
 says what failed.
 Cron runs root's part at 03:30 and yours at 03:50, and mails you only when
 something fails.
+A night the machine slept through is not caught up: the next boot or
+nightly run adds
+.Dq nightly update did not run on DATE
+to
+.Pa ~/.local/state/vertrice/missed
+and shows the newest as a notice until the next nightly run.
 Each part that succeeds writes the time to
 .Pa /var/db/vertrice/updated
 or
