@@ -13,3 +13,5 @@ fi
 option global-context-path "$HOME/.config/crush/CRUSH.md"
 option global-context-path "$HOME/.config/AGENTS.md"
 option global-context-path "$HOME/.agents/AGENTS.md"
+# Web search and page reading: Exa's hosted MCP, keyless at a free rate limit.
+mcp add exa --type http --url https://mcp.exa.ai/mcp
