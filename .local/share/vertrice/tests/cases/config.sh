@@ -83,19 +83,10 @@ t_terminal_clipboard_x() {
 		fail "terminal clipboard interaction failed"
 }
 
-t_cwmrc_terminal_home() {
-	command=$(sed -n 's/^bind-key[[:space:]]*4-Return[[:space:]]*"\(.*\)"$/\1/p' "$REPO/.config/cwm/cwmrc" | sed 's/\\"/"/g')
-	[ -n "$command" ] || fail "no quoted default terminal command"
-	mkdir -p "$T/home space" "$T/other"
-	printf '#!/bin/sh\npwd\n' >"$T/terminal space"
-	chmod +x "$T/terminal space"
-	out=$(cd "$T/other" && HOME="$T/home space" TERMINAL="$T/terminal space" "$VT_SH" -c "$command") ||
-		fail "terminal launch failed"
-	eq "terminal starts in HOME" "$T/home space" "$out"
-	if HOME="$T/missing" TERMINAL="$T/terminal space" "$VT_SH" -c "$command" >"$T/out" 2>"$T/err"; then
-		fail "terminal launched with missing HOME"
-	fi
-	eq "no terminal after failed cd" "" "$(cat "$T/out")"
+# Super+Return is voidrice's: a terminal in the focused window's folder (sd.sh).
+t_cwmrc_terminal_here() {
+	eq "Super+Return command" sd \
+	    "$(awk '$1 == "bind-key" && $2 == "4-Return" { print $3 }' "$REPO/.config/cwm/cwmrc")"
 }
 
 t_cwmrc_function_names() {
