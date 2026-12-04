@@ -60,6 +60,9 @@ t_vertrice_routes() {
 	has 'an unknown command shows help' 'Demo go' "$err"
 	vertrice update --user || fail 'update failed'
 	logged '^vertrice-update --user$'
+	vertrice_stub vertrice-update-system 'summary=Stand-in'
+	vertrice update system --check || fail 'update system failed'
+	logged '^vertrice-update-system --check$'
 	if [ "$(id -u)" -ne 0 ]; then
 		vertrice_stub vertrice-demo-root 'summary=As root' 'requires-doas=true'
 		vertrice demo root y
@@ -74,6 +77,16 @@ t_vertrice_routes() {
 	logged '^pkill -HUP -x cwm$'
 	DISPLAY=:0 vertrice restart nothing >/dev/null 2>&1 && fail 'restarted an unknown component'
 	return 0
+}
+
+# The updater keeps its installed name, which root's cron runs; vertrice
+# lists it as update system, not as upgrade.
+t_vertrice_update_system() {
+	f=$REPO/.local/bin/openbsd/vertrice-update-system
+	eq 'update system runs as root' true "$(sed -n 's/^# vertrice:requires-doas=//p' "$f")"
+	grep -qx 'exec /usr/local/sbin/vertrice-upgrade "$@"' "$f" || fail 'update system does not run the installed updater'
+	eq 'the updater is not listed' true "$(sed -n '2,9s/^# vertrice:hidden=//p' "$REPO/.local/share/openbsd/upgrade.sh")"
+	has 'help lists update system' 'vertrice update system [--check | --boot]' "$(vertrice help)"
 }
 
 t_vertrice_refresh() {

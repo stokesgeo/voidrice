@@ -816,7 +816,7 @@ Settings.
 .Ic vertrice update
 updates everything: it asks for your password once and runs
 .Ic vertrice-upgrade
-.Pq alone: Ic vertrice upgrade
+.Pq alone: Ic vertrice update system
 as root, which installs base errata with
 .Xr syspatch 8 ,
 package updates with
@@ -861,7 +861,7 @@ snapshot; if somebody has, it waits for the next night and the bar counts
 it.
 A snapshot the boot did not install is removed and the bar warns; no
 snapshot is staged again until
-.Ic vertrice upgrade
+.Ic vertrice update system
 is run by hand in a terminal.
 After every reboot, with nobody logged in, cron updates the packages and
 firmware as root

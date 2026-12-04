@@ -2,6 +2,7 @@
 # vertrice:summary=Update the system: errata, packages, firmware or the next snapshot (vertrice update runs it)
 # vertrice:args=[--check | --boot]
 # vertrice:requires-doas=true
+# vertrice:hidden=true
 
 # vertrice-upgrade: as root, bring the system up to date, then count what is
 # still waiting into /var/db/updates, one line each, for sb-updates.
@@ -22,13 +23,14 @@
 # next night and the bar says so.
 # The boot loader takes x off /bsd.upgrade when it loads it, so one left
 # without x did not install: it is removed, the bar says so, and no snapshot
-# is staged again until vertrice-upgrade is run by hand (in a terminal), or
+# is staged again until vertrice update system is run by hand (in a terminal), or
 # a machine whose installer hangs would hang every night.
 # Packages wait for the snapshot, since they are built for the newest base.
 # A run that leaves nothing failed and nothing waiting writes the time to
 # /var/db/vertrice/updated; a failed one writes /var/db/vertrice/failed,
 # which the count shows until a run succeeds.
-# Installed as /usr/local/sbin/vertrice-upgrade.
+# Installed as /usr/local/sbin/vertrice-upgrade, the name root's cron
+# runs; by hand it is vertrice update system (vertrice-update-system).
 
 kernel=$(sysctl -n kern.version)
 case $kernel in *-current*|*-beta*) release= ;; *) release=1 ;; esac
@@ -77,7 +79,7 @@ if [ "$mode" != --check ]; then
 	elif [ "$mode" != --boot ]; then
 		if [ -e /bsd.upgrade ] && ! staged; then
 			rm -f /bsd.upgrade
-			echo "update failed at $(date +%Y-%m-%dT%H:%M): the staged snapshot did not install; run vertrice upgrade to try again" >"$db/hold"
+			echo "update failed at $(date +%Y-%m-%dT%H:%M): the staged snapshot did not install; run vertrice update system to try again" >"$db/hold"
 		fi
 		[ ! -t 0 ] || rm -f "$db/hold"
 		if [ -n "$stager" ] && [ ! -e "$db/hold" ]; then

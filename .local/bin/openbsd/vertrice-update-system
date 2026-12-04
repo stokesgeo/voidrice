@@ -1,0 +1,9 @@
+#!/bin/sh
+# vertrice:summary=Update the system: errata, packages, firmware or the next snapshot (vertrice update runs it)
+# vertrice:args=[--check | --boot]
+# vertrice:requires-doas=true
+
+# vertrice-update-system: the system's part of vertrice update, by hand.
+# vertrice install puts the updater in /usr/local/sbin/vertrice-upgrade,
+# under the name root's cron runs it by; this is its name in vertrice.
+exec /usr/local/sbin/vertrice-upgrade "$@"

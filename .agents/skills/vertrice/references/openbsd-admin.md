@@ -9,7 +9,8 @@ installed manual (`man 8 rcctl`) rather than guessing from Linux habits.
 - Logs: syslogd, /var/log/messages and /var/log/daemon; daily(8) mails a summary.
 - Updates: `syspatch` (base errata), `pkg_add -u` (packages), `fw_update`
   (firmware), `sysupgrade` (-current snapshots); `vertrice-upgrade` runs
-  them from root's cron at 03:30 and after each reboot (`--boot`), and on
+  them from root's cron at 03:30 and after each reboot (`--boot`; by hand,
+  `vertrice update system`), and on
   -current reboots into a new snapshot only when nobody has touched the
   keyboard, mouse or a terminal for 30 minutes. /var/db/vertrice/updated is
   the last good run, /var/db/vertrice/failed the last failed one.
