@@ -77,6 +77,14 @@ t_install_eof() {
 	inst_cancelled
 }
 
+# -y, for a script (the bootstrap): no question, even with stdin closed.
+t_install_yes() {
+	inst_setup
+	"$VT_SH" "$T/x/bin/vertrice-install" -y <&- >"$T/out" 2>&1 || fail "-y did not install: $(cat "$T/out")"
+	hasnt "no question" 'Type yes' "$(cat "$T/out")"
+	logged '^pkg_add -l pkglist$'
+}
+
 t_install_system() {
 	inst_setup; inst
 	logged '^pkg_add -l pkglist$'

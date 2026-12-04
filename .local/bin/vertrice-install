@@ -6,6 +6,7 @@
 # services. Read it, then run it as root:
 #	doas sh ~/.local/bin/vertrice-install
 # Before doas.conf exists, use: su -, then sh ~you/.local/bin/vertrice-install
+# It asks before changing anything; -y, for scripts, does not.
 # It stops on failure; a second run keeps configuration lines once.
 #
 # The home half comes first, as you, once root has run pkg_add git. It puts
@@ -28,10 +29,12 @@ printf '%s\n' \
     'It overwrites system configuration and firewall rules, loads the firewall,' \
     'and resets service settings and power tuning to the shipped defaults.' \
     'This is not routine maintenance; earlier changes are not rolled back on failure.' >&2
-printf 'Type yes to continue: ' >&2
-if ! IFS= read -r answer || [ "$answer" != yes ]; then
-	echo 'vertrice-install: cancelled; no changes made' >&2
-	exit 1
+if [ "${1-}" != -y ]; then
+	printf 'Type yes to continue: ' >&2
+	if ! IFS= read -r answer || [ "$answer" != yes ]; then
+		echo 'vertrice-install: cancelled; no changes made' >&2
+		exit 1
+	fi
 fi
 
 trap 'rm -f /etc/doas.new' EXIT
