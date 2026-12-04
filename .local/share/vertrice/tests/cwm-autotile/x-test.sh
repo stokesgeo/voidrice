@@ -16,7 +16,8 @@ T=$(mktemp -d /tmp/cwm-autotile.XXXXXXXX)
 pids=
 cleanup() {
 	if [ -n "${sessionpid:-}" ]; then
-		pkill -KILL -P "$sessionpid" -x 'cwm|cwm-autotile|sleep' 2>/dev/null || :
+		pkill -KILL -P "$sessionpid" -x 'cwm|sleep|sh' 2>/dev/null || :
+		pkill -KILL -xf "$helper --wait-for-cwm" 2>/dev/null || :
 	fi
 	for pid in $pids; do kill "$pid" 2>/dev/null || :; done
 	wait 2>/dev/null || :
@@ -136,7 +137,8 @@ wm_ready() {
 	    xprop -root _NET_SUPPORTED | grep -q _CWM_WM_STATE_FREEZE
 }
 watching() { grep -q 'watching cwm' "$1"; }
-watcher_pid() { pgrep -P "$sessionpid" -x cwm-autotile; }
+# The session's watcher runs under its restart loop, a child of the session.
+watcher_pid() { pgrep -xf "$helper --wait-for-cwm"; }
 start_ready() {
 	session_start
 	until_ok wm_ready || fail 'xsession cwm not ready'
@@ -153,7 +155,7 @@ done
 until_ok wm_ready || fail 'xsession cwm not ready'
 [ ! -e "$XDG_STATE_HOME/vertrice/notices/cwm-autotile" ] || fail 'notice after a good build'
 until_ok watching "$T/cwm.log" || fail 'xsession autotiler not ready'
-wp=$(watcher_pid) || fail 'autotiler is not a direct child of xsession'
+wp=$(watcher_pid) || fail 'xsession did not start the autotiler'
 if "$T/cwm-autotile" >"$T/watcher.log" 2>&1; then
 	fail 'duplicate watcher was accepted'
 fi
@@ -333,7 +335,8 @@ wait_cwm_idle
 kill -TERM "$cwmpid"
 finish_session
 
-# HUP keeps cwm's PID; the login-owned watcher must exit on X identity loss.
+# HUP keeps cwm's PID; the login-owned watcher exits on X identity loss and
+# the session starts a new one, as dwm keeps tiling after a restart.
 start_ready
 until_ok watching "$T/cwm.log" || fail 'no session watcher for re-exec'
 wp=$(watcher_pid) || fail 'missing session watcher for re-exec'
@@ -344,12 +347,26 @@ until_ok exited "$wp" || fail 'watcher survived cwm re-exec'
 grep -Eq 'window manager (exited|changed)' "$T/cwm.log" || fail 'missing re-exec diagnostic'
 until_ok wm_ready || fail 'cwm did not return after re-exec'
 [ "$cwmpid" = "$old_cwmpid" ] || fail 'fixture did not re-exec in place'
-if watcher_pid; then fail 'xsession resurrected the stopped watcher'; fi
+rewatching() { [ "$(grep -c 'watching cwm' "$T/cwm.log")" -ge 2 ]; }
+until_ok rewatching || fail 'xsession did not restart the watcher after re-exec'
+new_wp=$(watcher_pid) || fail 'missing restarted watcher'
+[ "$new_wp" != "$wp" ] || fail 'watcher was not replaced'
+make_client rewatched; rp=$cp
+tiled() { [ "$(size "$1")" != '220 90 7' ]; }
+until_ok tiled "$id" || fail 'restarted watcher did not tile a new window'
+stop_child "$rp"
+echo 'PASS idle cwm HUP re-execs in the same PID; the session restarts the watcher and tiling resumes'
+
+# --stop is a deliberate stop: the session must not start the watcher again.
+"$T/cwm-autotile" --stop
+until_ok exited "$new_wp" || fail '--stop did not stop the session watcher'
+sleep 3
+if watcher_pid >/dev/null; then fail 'xsession restarted a watcher stopped with --stop'; fi
 wait_cwm_idle
 kill -TERM "$sessionpid"
 finish_session
 exited "$cwmpid" || fail 'session TERM left cwm running after watcher exited'
-echo 'PASS idle cwm HUP re-execs in the same PID; watcher stops without respawn; one session TERM stops idle cwm without an X wake'
+echo 'PASS --stop keeps the session watcher stopped; one session TERM stops idle cwm without an X wake'
 
 # Active children must both go away when cwm exits, or when the session is
 # asked to terminate. Test the direct cwm arm (preexisting SSH_AUTH_SOCK) too.

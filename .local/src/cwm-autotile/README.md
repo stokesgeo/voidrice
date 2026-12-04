@@ -51,8 +51,9 @@ marker to enable the next login. If the build fails, cwm runs floating and
 `~/.local/state/vertrice/notices/cwm-autotile` says so (`vertrice` lists
 notices); the next good build removes it. A failed helper also leaves cwm
 running; look for diagnostics on session stderr (`~/.xsession-errors` under
-xenodm). The session launches one watcher and does not restart it after
-failure, stop, or cwm re-exec.
+xenodm). The session restarts the watcher after it fails, cwm re-execs or the
+display changes, waiting 1 s and doubling to 60 s between tries; `--stop` or a
+signal leaves it stopped until the next login.
 
 ## Start or stop without restarting the session
 
@@ -104,9 +105,9 @@ controls.
 - Tested only on one OpenBSD Xvfb screen with one unrotated RandR 1.5 output
   and one monitor covering the root. No split, mirrored, scaled, rotated or
   external-display setup is supported. A reported screen/topology change stops
-  the watcher; it also rechecks topology before moving anything and requires a
-  readable, identity active CRTC transform. Stop before changing display
-  configuration or restarting cwm.
+  the watcher, and the session starts it again; it refuses an unsupported
+  topology. It also rechecks topology before moving anything and requires a
+  readable, identity active CRTC transform.
 - Before sending geometry requests, the watcher resamples the cwm identity,
   group, client list and eligibility (including borders and tile size checks),
   work area and topology, and discards the proposal if those checks disagree

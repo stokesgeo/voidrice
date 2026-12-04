@@ -65,7 +65,19 @@ else
 	else
 		rm -f "$notice"
 		start_cwm() { exec "$@" cwm -c "$cwmrc"; }
-		start_autotile() { exec "$autotile" --wait-for-cwm; }
+		# Restart the watcher after cwm re-execs or the display changes, as
+		# dwm keeps tiling. A clean stop (--stop) or a signal ends it.
+		start_autotile() {
+			delay=1
+			while kill -0 "$cwmpid" 2>/dev/null; do
+				started=$(date +%s)
+				"$autotile" --wait-for-cwm && return
+				[ "$?" -gt 128 ] && return
+				[ $(($(date +%s) - started)) -lt 60 ] || delay=1
+				sleep "$delay"
+				delay=$((delay < 30 ? delay * 2 : 60))
+			done
+		}
 		cleanup_cwm() {
 			trap '' HUP INT TERM
 			# Retire completed jobs before signalling the remaining job groups.
