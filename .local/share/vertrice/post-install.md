@@ -80,7 +80,7 @@ Optional packages are listed in `.local/share/openbsd/pkglist.extra`
 - **Music:** point user MPD/ncmpcpp at the wanted library and playlists. Check
   sndio playback and the loopback-only listener; avoid a conflicting system MPD.
 - **Dictionary:** after installing the optional packages, review and run
-  `vertrice dict` (it runs `~/.local/bin/vertrice-dict` through doas); keep the dictionary server local-only.
+  `vertrice dict setup` (it runs `~/.local/bin/vertrice-dict-setup` through doas); keep the dictionary server local-only.
 - **Reminders:** add entries to `~/.calendar/calendar` and check local mail
   delivery. User cron and feed refresh need their own configuration; the root
   updater does not establish those workflows.

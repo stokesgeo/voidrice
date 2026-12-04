@@ -47,7 +47,7 @@
 !/.local/bin/rectoggle
 !/.local/bin/remaps
 !/.local/bin/unmounter
-!/.local/bin/vertrice-dict
+!/.local/bin/vertrice-dict-setup
 !/.local/bin/xdg-terminal-exec
 !/.local/bin/statusbar/sb-brightness
 !/.local/bin/statusbar/sb-cpu

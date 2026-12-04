@@ -1,4 +1,4 @@
-# vertrice-dict: GCIDE and Roget compiled for dictd, run as root on the
+# vertrice-dict-setup: GCIDE and Roget compiled for dictd, run as root on the
 # machine. Here a copy of the script sits beside a copy of its data, with
 # /etc and /usr/local/share rewritten to $R (see derived in lib.sh). ftp is
 # the mock; dictfmt keeps what it reads in $VT_STATE/dictfmt.NAME; dictzip
@@ -8,7 +8,7 @@ dict_setup() {
 	R=$T/sys
 	mkdir -p "$T/x/bin" "$T/x/share" "$R/etc" "$R/share/doc/gcide"
 	cp -R "$REPO/.local/share/openbsd" "$T/x/share/"
-	derived .local/bin/vertrice-dict x/bin/vertrice-dict \
+	derived .local/bin/vertrice-dict-setup x/bin/vertrice-dict-setup \
 		"s|/etc/|$R/etc/|g; s|/usr/local/share/|$R/share/|g" >/dev/null
 	for m in dictzip rcctl; do ln -s "$VT_MOCKS/_log" "$T/bin/$m"; done
 	cat >"$T/bin/dictfmt" <<'EOF'
@@ -55,10 +55,10 @@ EOF
 		"*** END OF THE PROJECT GUTENBERG EBOOK ROGET'S THESAURUS ***" \
 		"Section 1. General Terms of Use" >"$VT_STATE/out.ftp"
 }
-dict_run() { "$VT_SH" "$T/x/bin/vertrice-dict" >"$T/out" 2>&1; }
+dict_run() { "$VT_SH" "$T/x/bin/vertrice-dict-setup" >"$T/out" 2>&1; }
 
 t_dict_compile() {
-	dict_setup; dict_run || fail "vertrice-dict failed: $(cat "$T/out")"
+	dict_setup; dict_run || fail "vertrice-dict-setup failed: $(cat "$T/out")"
 	cmp -s "$T/x/share/openbsd/dictd.conf" "$R/etc/dictd.conf" || fail "dictd.conf not installed"
 	logged '^dictfmt -c5 -q --without-headword --headword-separator %%% -s GCIDE gcide$'
 	logged '^dictzip gcide.dict$'
@@ -97,13 +97,13 @@ t_dict_fetch_fails() {
 	# No Roget text: stop before dictd is started with a missing database.
 	dict_setup
 	echo 1 >"$VT_STATE/rc.ftp"
-	dict_run && fail "vertrice-dict went on without Roget"
+	dict_run && fail "vertrice-dict-setup went on without Roget"
 	notlogged '^rcctl'
 	notlogged 'roget'
 }
 
 t_dict_conf() {
-	# Both databases, at the paths vertrice-dict writes.
+	# Both databases, at the paths vertrice-dict-setup writes.
 	f=$REPO/.local/share/openbsd/dictd.conf
 	for d in gcide roget; do
 		grep -q "^database $d {" "$f" || fail "no $d database"

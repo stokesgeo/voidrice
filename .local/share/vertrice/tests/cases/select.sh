@@ -36,7 +36,7 @@ takes_all() {
 }
 
 mac_only='^\.config/(aerospace|ghostty|karabiner|sketchybar)/|^\.local/(bin|share)/darwin/|^\.config/mpd/osx\.conf$'
-x220_only='^\.config/(cwm|dunst|wal|zathura)/|^\.config/mutt/mailcap$|^\.config/mpd/sndio\.conf$|^\.config/x11/x|^\.local/((bin|share)/openbsd|src)/|^\.x(profile|session)$|^\.calendar/|^\.local/bin/(bk|mounter|unmounter|remaps|dmenuwifi|rectoggle|vertrice-dict|statusbar/sb-cpu)$|/tests/check$'
+x220_only='^\.config/(cwm|dunst|wal|zathura)/|^\.config/mutt/mailcap$|^\.config/mpd/sndio\.conf$|^\.config/x11/x|^\.local/((bin|share)/openbsd|src)/|^\.x(profile|session)$|^\.calendar/|^\.local/bin/(bk|mounter|unmounter|remaps|dmenuwifi|rectoggle|vertrice-dict-setup|statusbar/sb-cpu)$|/tests/check$'
 
 t_select_x220() {
 	sel

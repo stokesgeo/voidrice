@@ -2,10 +2,10 @@
 # vertrice:summary=Build the dictionaries dictd serves: GCIDE and Roget
 # vertrice:requires-doas=true
 
-# vertrice-dict: GCIDE's definitions and Roget's Thesaurus (1911) from dictd
+# vertrice-dict-setup: GCIDE's definitions and Roget's Thesaurus (1911) from dictd
 # on localhost, for `dict word`, `dict -d roget word` and K in nvim. Run it
 # once as root, after pkg_add -l pkglist.extra:
-#	doas sh ~/.local/bin/vertrice-dict
+#	doas sh ~/.local/bin/vertrice-dict-setup
 # Each awk writes entries as dictfmt -c5 reads them: a line of underscores,
 # a blank line, the headwords joined by %%%, then the text.
 #	gcide: the headwords are the entry's <ent> lines. sed then drops the
