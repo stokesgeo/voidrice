@@ -112,6 +112,8 @@ t_install_system() {
 		fail "no system update after a reboot"
 	grep -Eq '^@reboot	-ns \$HOME/.local/bin/openbsd/vertrice-update --user --boot # vertrice$' "$VT_STATE/crontab.puffy" ||
 		fail "no user update after a reboot"
+	grep -Fq '*/15	*	*	*	*	-ns [ -s $HOME/.config/mbsync/config ] && PATH=$PATH:/usr/local/bin MBSYNCRC=$HOME/.config/mbsync/config $HOME/.local/bin/openbsd/vertrice-mail-sync # vertrice' \
+	    "$VT_STATE/crontab.puffy" || fail "no mail download every 15 minutes"
 	logged '^rcctl enable apmd hotplugd unwind$'
 	logged '^rcctl enable messagebus obsdfreqd$'
 	logged '^rcctl set apmd flags -L -z 17$'
@@ -141,6 +143,7 @@ t_install_twice() {
 	cmp -s "$data/doas.conf" "$R/etc/doas.conf" || fail "doas.conf changed: $(cat "$R/etc/doas.conf")"
 	eq "root's table once" "$(printf '0\t*\t*\t*\t*\t/usr/bin/newsyslog\n'; inst_fragments)" "$(cat "$VT_STATE/crontab.user")"
 	eq "one user job" 1 "$(grep -c 'vertrice-update --user --boot # vertrice$' "$VT_STATE/crontab.puffy")"
+	eq "one mail job" 1 "$(grep -c 'vertrice-mail-sync # vertrice$' "$VT_STATE/crontab.puffy")"
 	eq "the owner's own job kept" 1 "$(grep -c 'logger monday' "$VT_STATE/crontab.puffy")"
 	eq "one root alias" 1 "$(grep -c '^root:' "$R/etc/mail/aliases")"
 	echo sd1 >"$R/var/db/hotplug-disk"; inst

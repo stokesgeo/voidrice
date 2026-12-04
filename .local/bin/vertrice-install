@@ -77,7 +77,8 @@ install -d -o "$u" -m 700 /usr/local/vertrice-build
 [ -e /var/db/hotplug-disk ] || install -m 644 /dev/null /var/db/hotplug-disk
 # Cron: drop the lines Vertrice put there (tagged "# vertrice..."), add the
 # current ones (root.cron: install and count updates; user.cron: your
-# nightly vertrice-update), keep everything else.
+# nightly vertrice-update and mail download every 15 minutes), keep
+# everything else.
 # untagged [-u USER]: that table without Vertrice's lines; nothing if there
 # is none; fails, stopping the install, if it cannot be read.
 untagged() {
