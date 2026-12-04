@@ -1,0 +1,8 @@
+#!/bin/sh
+# vertrice:summary=The sessions running on the Claude host
+
+# vertrice-claude-ls: the tmux sessions on the Claude host (see
+# vertrice-claude), one per line, or a line saying there are none.
+
+host=${VERTRICE_CLAUDE_HOST:-claude-host}
+exec ssh "$host" 'tmux list-sessions 2>/dev/null || echo "no sessions"'

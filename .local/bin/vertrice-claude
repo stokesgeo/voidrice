@@ -1,0 +1,21 @@
+#!/bin/sh
+# vertrice:summary=Claude Code on the Claude host, in a session that outlives the connection
+# vertrice:args=[NAME]
+
+# vertrice-claude [NAME]: attach to the session NAME (default main) on the
+# Claude host, starting Claude there if it is not running. The session lives
+# in tmux on the host, so it keeps working when this machine sleeps or the
+# link drops; run the command again to come back. Remote Control is on, so
+# claude.ai/code and the Claude app reach the same session by its NAME.
+# The host is the ssh alias claude-host (give it a HostName in
+# ~/.ssh/config), or $VERTRICE_CLAUDE_HOST.
+
+host=${VERTRICE_CLAUDE_HOST:-claude-host}
+name=${1:-main}
+case $name in '' | *[!A-Za-z0-9_-]*)
+	echo "vertrice claude: a session name is letters, digits, - and _" >&2
+	exit 2 ;;
+esac
+# A login shell, so claude and what its hooks need are on PATH (a
+# non-login ssh shell may lack them).
+exec ssh -t "$host" "exec tmux new-session -A -s $name \"\$SHELL -lc 'claude --remote-control $name'\""
