@@ -11,3 +11,8 @@ What each assistant does with a verdict, and how it calls `guard.py`:
   you (private every time; outside the project once, or for the directory
   this session). In print mode, which cannot ask, it refuses private paths,
   npm installs and npm list edits, and allows the rest.
+- Crush: `crushrc` adds `guard.py --crush` as a PreToolUse hook. A hook
+  cannot ask, so it refuses private paths, npm installs and npm list edits
+  (even in yolo mode and `crush run`), and glob and grep outside the
+  project, with a reason, and the model asks you. Crush itself asks before
+  view, ls, edits and other commands.

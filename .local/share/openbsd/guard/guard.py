@@ -3,8 +3,11 @@
 ./rules and ~/.agents/private. A guard against an assistant's mistakes, not
 a sandbox: paths and commands are matched as text.
 
-    guard.py    read {"tool", "input", "cwd", "project"} as JSON on stdin;
-                print {"verdict", "target", "reason", "question"}.
+    guard.py          read {"tool", "input", "cwd", "project"} as JSON on
+                      stdin; print {"verdict", "target", "reason", "question"}.
+                      Pi's guards extension calls this.
+    guard.py --crush  a Crush PreToolUse hook (crushrc): exit 2 refuses the
+                      call, with the reason on stderr; otherwise no opinion.
 
 Verdicts, strongest first: private, npm, npm-list, add, outside, allow. Each
 assistant asks about all but allow where it can ask; where nobody can
@@ -143,10 +146,31 @@ def judge(tool, args, cwd, project=None, home=None, rules=None, entries=None):
     return verdict('allow', None, None, None)
 
 
+def crush():
+    """Crush's hook cannot ask, so it refuses and the model asks instead:
+    private, npm and npm-list always (yolo mode and `crush run` skip Crush's
+    own prompts), and glob and grep outside the project (view and ls ask).
+    A guard that cannot run refuses too."""
+    try:
+        event = json.load(sys.stdin)
+        tool = event.get('tool_name', '')
+        cwd = event.get('cwd') or os.getcwd()
+        v = judge(tool, event.get('tool_input') or {}, cwd, os.environ.get('CRUSH_PROJECT_DIR') or cwd)
+    except Exception as error:
+        print(f'The agent guard could not run ({error!r}); ask the user to fix it.', file=sys.stderr)
+        sys.exit(2)
+    if v['verdict'] in ('private', 'npm', 'npm-list') or v['verdict'] == 'outside' and tool in ('glob', 'grep'):
+        print(v['reason'], file=sys.stderr)
+        sys.exit(2)
+    print('{}')
+
+
 if __name__ == '__main__':
-    if len(sys.argv) == 1:
+    if sys.argv[1:2] == ['--crush']:
+        crush()
+    elif len(sys.argv) == 1:
         call = json.load(sys.stdin)
         print(json.dumps(judge(call.get('tool', ''), call.get('input') or {}, call.get('cwd') or os.getcwd(),
                                call.get('project'))))
     else:
-        sys.exit('usage: guard.py < call')
+        sys.exit('usage: guard.py [--crush] < call')

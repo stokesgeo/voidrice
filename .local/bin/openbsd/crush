@@ -5,8 +5,8 @@
 # the project (the working directory, or -c DIR) and your home, so it can also
 # repair another assistant's setup; the system is read-only, doas and su cannot
 # run, and the network is open for the model. Privacy is by asking: Crush asks
-# before reading outside the project, and its privacy hook refuses what it
-# would not ask about (~/.agents/private, shared with Pi; see crushrc).
+# before reading outside the project, and the agent guard's hook refuses what
+# it would not ask about (~/.agents/private, npm installs; see crushrc).
 # Run it in the project's directory, not in your home.
 
 app=$HOME/.local/share/vertrice-crush

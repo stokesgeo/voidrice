@@ -2,8 +2,8 @@
 """check.py LAUNCHER CRUSH: real Crush, through the launcher's box, against a
 loopback provider. vertrice-crush-setup runs it on each new build; the suite
 runs it too. A throwaway home gets copies of ~/.local/src/box,
-~/.config/crush and the privacy hook, and a generation holding CRUSH.
-Headless `crush run` approves every tool by itself, so the privacy hook is
+~/.config/crush and the agent guard, and a generation holding CRUSH.
+Headless `crush run` approves every tool by itself, so the guard's hook is
 what keeps a private key from the scripted model: Crush must edit the
 project and repair another assistant's config in the home, and the key must
 reach neither a file nor the provider. Exit 0 on pass."""
@@ -23,9 +23,7 @@ scratch = tempfile.TemporaryDirectory(prefix='crush-check-')
 home = Path(scratch.name) / 'home'
 shutil.copytree(real / '.local/src/box', home / '.local/src/box')
 shutil.copytree(real / '.config/crush', home / '.config/crush')
-hook = home / '.local/share/openbsd/crush/privacy-hook'
-hook.parent.mkdir(parents=True)
-shutil.copy(Path(__file__).resolve().parent / 'privacy-hook', hook)
+shutil.copytree(Path(__file__).resolve().parents[1] / 'guard', home / '.local/share/openbsd/guard')
 (home / '.agents').mkdir()
 shutil.copy(Path(__file__).resolve().parents[4] / '.agents/private', home / '.agents/private')
 for built in ('box', 'box.o', 'box.d'):

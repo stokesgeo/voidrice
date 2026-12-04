@@ -102,14 +102,15 @@ t_crush_setup() {
 	python3 "$REPO/.local/share/vertrice/tests/crush-setup.py" 2>&1 || fail 'vertrice-crush-setup checks'
 }
 
-# The privacy hook crushrc adds: refuses private paths, and searches outside
-# the project (Crush asks only for view and ls).
-t_crush_privacy_hook() {
+# The agent guard's hook crushrc adds: refuses private paths, npm installs
+# and npm list edits, and searches outside the project (Crush asks only for
+# view and ls).
+t_crush_guard_hook() {
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
-	python3 "$REPO/.local/share/vertrice/tests/crush-privacy-hook.py" "$REPO" 2>&1 || fail 'privacy hook'
+	python3 "$REPO/.local/share/vertrice/tests/crush-guard.py" "$REPO" 2>&1 || fail 'guard hook'
 }
 
-t_crush_dependency_hook() {
+t_crush_npm_approved() {
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
 	python3 "$REPO/.local/share/vertrice/tests/dependencies.py" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
 }
