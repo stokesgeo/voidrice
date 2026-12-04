@@ -28,7 +28,8 @@ then point ~/.local/share/vertrice-opencode/current at it, keeping the one
 before. If a step fails, current stays and
 ~/.local/state/vertrice/notices/opencode says why. vertrice-update runs this on every update.
 Each run also links ~/.config/opencode/AGENTS.md to ~/.agents/AGENTS.md when
-there is no AGENTS.md there."""
+there is no AGENTS.md there, and sets web search to Exa (no key) in
+~/.config/opencode/opencode.json when that chooses none."""
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import datetime
@@ -499,11 +500,18 @@ def install(dist, receipt):
 
 def adopt():
     """Link OpenCode's global AGENTS.md to ~/.agents/AGENTS.md, unless the
-    owner already has one. OpenCode does not read ~/.agents itself."""
-    link = Path(os.environ.get('XDG_CONFIG_HOME', home / '.config')) / 'opencode/AGENTS.md'
+    owner already has one. OpenCode does not read ~/.agents itself.
+    Choose Exa for web search unless opencode.json already chooses: Exa needs
+    no key, and otherwise the first search asks and may pick one that does."""
+    config = Path(os.environ.get('XDG_CONFIG_HOME', home / '.config')) / 'opencode'
+    config.mkdir(parents=True, exist_ok=True)
+    link = config / 'AGENTS.md'
     if not link.is_symlink() and not link.exists():
-        link.parent.mkdir(parents=True, exist_ok=True)
         link.symlink_to(home / '.agents/AGENTS.md')
+    file = config / 'opencode.json'
+    settings = json.loads(file.read_text()) if file.exists() else {}
+    if 'websearch' not in settings:
+        file.write_text(json.dumps({**settings, 'websearch': {'provider': 'exa'}}, indent=2) + '\n')
 
 
 def main(argv):
@@ -511,8 +519,8 @@ def main(argv):
         sys.exit('vertrice-opencode-setup: run it as yourself, not root')
     try:
         adopt()
-    except OSError as error:
-        print(f'vertrice-opencode-setup: opencode does not see ~/.agents/AGENTS.md ({error})', file=sys.stderr)
+    except (OSError, ValueError) as error:
+        print(f'vertrice-opencode-setup: cannot set up ~/.config/opencode ({error})', file=sys.stderr)
     known_good = (assets / 'known-good').read_text().strip()
     if argv[:1] == ['--tag'] and len(argv) == 2:
         tags = [argv[1]]

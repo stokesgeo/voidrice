@@ -255,6 +255,17 @@ class Setup(unittest.TestCase):
         self.g['main'](['--tag', 'v1.0.0'])
         self.assertEqual(link.read_text(), 'mine\n', 'replaced the owner\'s AGENTS.md')
 
+    def test_chooses_exa_for_web_search_and_keeps_the_owners_choice(self):
+        self.stub_build()
+        config = self.home / '.config/opencode/opencode.json'
+        config.parent.mkdir(parents=True)
+        config.write_text('{"model": "mine"}')
+        self.g['main'](['--tag', 'v1.0.0'])
+        self.assertEqual(json.loads(config.read_text()), {'model': 'mine', 'websearch': {'provider': 'exa'}})
+        config.write_text('{"websearch": false}')
+        self.g['main'](['--tag', 'v1.0.0'])
+        self.assertEqual(json.loads(config.read_text()), {'websearch': False}, 'replaced the owner\'s choice')
+
 
 if __name__ == '__main__':
     unittest.main()
