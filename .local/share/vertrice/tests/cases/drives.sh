@@ -201,6 +201,20 @@ t_mounter_nothing() {
 	return 0
 }
 
+t_mounter_phone() {
+	# A phone mounts with simple-mtpfs where you say, through plain doas.
+	stub_usbctl
+	echo "1: Google Pixel 6" >"$VT_STATE/phones"
+	mkdir "$T/phone"
+	answers "📱1: Google Pixel 6" "$T/phone"
+	with_tty "$VT_KSH" "$mounter"
+	has "phone offered first" "📱1: Google Pixel 6" "$(sed -n 1p "$VT_STATE/menu.1")"
+	eq "default mount point from the name" /mnt/google-pixel-6 "$(sed -n 1p "$VT_STATE/menu.2")"
+	logged "^simple-mtpfs -o allow_other,nosuid,nodev -o fsname=simple-mtpfs-google-pixel-6 --device 1 $T/phone\$"
+	logged "^notify-send 🤖 Android mounted\. Android device mounted to $T/phone\.\$"
+	notlogged '^usbctl mount'
+}
+
 t_mounter_floats() {
 	mounter </dev/null
 	logged "^xterm -name mounter -geometry 72x8 -e $REPO/.local/bin/mounter\$"

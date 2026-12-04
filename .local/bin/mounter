@@ -31,10 +31,31 @@ candidates=$(
 		fi
 	done
 )
+# Phone names come from the phone: printed with -r too.
+phones=$(simple-mtpfs -l 2>/dev/null | sed 's/^/📱/')
+candidates=$(printf '%s\n%s\n' "$phones" "$candidates" | sed '/^$/d')
 [ -n "$candidates" ] || { notify-send "💾 mounter" "Nothing to mount."; exit 1; }
 
 chosen=$(print -r -- "$candidates" | dmenu -i -p "Mount which drive?") || exit 1
 print -r -- "$candidates" | grep -qxF -- "$chosen" || exit 1	# only what was offered
+
+# A phone (simple-mtpfs) mounts where you say, which usbctl does not cover:
+# plain doas, so it asks for the password.
+case $chosen in 📱*)
+	notify-send "❗Note" "Remember to allow file access on your phone now."
+	name=${chosen#📱}
+	mp=$({ print "/mnt/$(escape "${name#*: }")"; find /mnt /media /mount /home -maxdepth 1 -type d 2>/dev/null; } |
+		dmenu -i -p "Mount this drive where?") || exit 1
+	[ -n "$mp" ] || exit 1
+	if [ ! -d "$mp" ]; then
+		[ "$(printf 'No\nYes' | dmenu -i -p "$mp does not exist. Create it?")" = Yes ] || exit 1
+		mkdir -p "$mp" 2>/dev/null || doas mkdir -p "$mp" || exit 1
+	fi
+	doas simple-mtpfs -o allow_other,nosuid,nodev -o fsname="simple-mtpfs-$(escape "${name#*: }")" \
+		--device "${name%%:*}" "$mp" || { notify-send "📱 Mount failed."; exit 1; }
+	notify-send "🤖 Android mounted." "Android device mounted to $mp."
+	exit
+esac
 
 set -- $chosen
 kind=$1 part=$2 size=$3 type=$4
