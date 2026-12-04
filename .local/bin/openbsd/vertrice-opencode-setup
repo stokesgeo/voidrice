@@ -26,7 +26,7 @@ Linux and Windows. Steps, all from ~/.local/share/openbsd/opencode:
 - check.py: this OpenCode against a loopback provider;
 then point ~/.local/share/vertrice-opencode/current at it, keeping the one
 before. If a step fails, current stays and
-~/.local/state/vertrice/notices/opencode says why. vertrice-update runs this when OpenCode is installed."""
+~/.local/state/vertrice/notices/opencode says why. vertrice-update runs this on every update."""
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import datetime

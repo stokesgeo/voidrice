@@ -2,9 +2,9 @@
 
 `vertrice-opencode-setup` builds OpenCode (anomalyco/opencode) from its
 upstream release, checks it and selects it; `opencode` runs it, and
-`opencode update` runs the setup. `vertrice-update` runs it when OpenCode is
-installed; it does nothing when the newest release at least a week old is
-already built. Its packages are in `pkglist` (Zig for OpenTUI, libffi for
+`opencode update` runs the setup. `vertrice-update` runs it, so the first
+update installs OpenCode; it does nothing when the newest release at least a
+week old is already built. Its packages are in `pkglist` (Zig for OpenTUI, libffi for
 Node's FFI, xz for Node's source), and `vertrice-install` installs
 `vertrice-node-install` and makes `/usr/local/vertrice-build`.
 

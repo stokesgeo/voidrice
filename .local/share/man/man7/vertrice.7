@@ -369,11 +369,11 @@ the keyboard and TrackPoint settings again.
 .El
 .Ss Pi, Crush and live writing
 Pi and Crush are both required supported assistants.
-After system provisioning, run both setup commands as the ordinary user:
-.Bd -literal -offset indent
-$ vertrice pi setup
-$ vertrice crush setup
-.Ed
+The first update after system provisioning installs both, with Hermes and
+OpenCode; to install them at once, run as the ordinary user:
+.Pp
+.Dl $ vertrice update --user
+.Pp
 Each takes the newest release at least a week old:
 .Ic vertrice pi setup
 installs stock Pi from npm (install scripts off, registry signatures
@@ -383,7 +383,8 @@ builds Crush with Vertrice's patch.
 Each checks the result against a local test provider, selects it and keeps
 the previous one;
 .Ic vertrice update
-runs both, at low priority, for each new release.
+runs both setups, and Hermes's and OpenCode's, at low priority, for each new
+release.
 Pi keeps its settings, sign-in and sessions in
 .Pa ~/.config/pi ,
 where the home repository also puts Vertrice's extensions, skills and

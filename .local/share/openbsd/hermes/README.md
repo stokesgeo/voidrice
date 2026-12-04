@@ -2,8 +2,8 @@
 
 `vertrice-hermes-setup` builds Hermes (NousResearch hermes-agent) from its upstream
 release with `hermes.patch` applied, checks it and selects it. `vertrice-update`
-runs it when Hermes is installed; it does nothing when the newest release at
-least a week old is already built. Its packages are in `pkglist`.
+runs it, so the first update installs Hermes; it does nothing when the newest
+release at least a week old is already built. Its packages are in `pkglist`.
 
 The build is upstream's own: `uv sync --frozen` from the release's `uv.lock` into
 a venv that also sees the system's Python packages. A locked package that

@@ -68,9 +68,10 @@ bash syntax or ksh93 features. Native C helper Makefiles use OpenBSD
   `# vertrice:summary=` line (required; also `args`, `hidden`,
   `requires-doas`) right after each shebang. No hand-kept command list.
 - `vertrice-update` (sh) updates everything: `vertrice-upgrade` as root, then the
-  home repository, Pi and Crush (`vertrice-pi-setup`, `vertrice-crush-setup`:
-  newest release a week old, checked, previous kept, run under `nice`) and
-  Neovim's plugins.
+  home repository, Pi, Crush, Hermes and OpenCode (`vertrice-pi-setup`,
+  `vertrice-crush-setup`, `vertrice-hermes-setup`, `vertrice-opencode-setup`:
+  newest release a week old, checked, previous kept, run under `nice`; the
+  first update installs them) and Neovim's plugins.
 - Pi packages (`.local/share/openbsd/pi/packages`: Board, Messenger) install
   into each Pi generation; only their listed native modules (node-pty) build.
   Board loads from settings.json; Messenger only under `pi-campaign`.

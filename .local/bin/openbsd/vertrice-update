@@ -4,9 +4,9 @@
 
 # vertrice-update: update the machine (doas vertrice-upgrade), then yours
 # (--user, which cron runs nightly): Vertrice's files, the newest releases of
-# Pi and Crush (and Hermes and OpenCode, if installed) through their setup
-# scripts, and Neovim's plugins. The setups run at low priority (nice), so they yield to
-# the owner's work. Git refuses to overwrite files you changed: commit or
+# Pi, Crush, Hermes and OpenCode through their setup scripts (the first
+# update installs them), and Neovim's plugins. The setups run at low priority
+# (nice), so they yield to the owner's work. Git refuses to overwrite files you changed: commit or
 # stash them (config stash) and run it again. Cron runs --user at 03:50 and
 # after every reboot (--user --boot; the user part is safe to run again).
 # After a reboot it first waits up to 15 minutes for root's update of the
@@ -77,22 +77,10 @@ fi
 # belong (~/.local/share/openbsd/migrations/run).
 echo '== Migrations'
 "$HOME/.local/share/openbsd/migrations/run" || finish 1
-if [ -e "$HOME/.local/share/vertrice-pi/current" ]; then
-	echo '== Pi'
-	nice vertrice-pi-setup || rc=1
-fi
-if [ -e "$HOME/.local/share/vertrice-crush/current" ]; then
-	echo '== Crush'
-	nice vertrice-crush-setup || rc=1
-fi
-if [ -e "$HOME/.local/share/vertrice-hermes/current" ]; then
-	echo '== Hermes'
-	nice vertrice-hermes-setup || rc=1
-fi
-if [ -e "$HOME/.local/share/vertrice-opencode/current" ]; then
-	echo '== OpenCode'
-	nice vertrice-opencode-setup || rc=1
-fi
+for tool in Pi Crush Hermes OpenCode; do
+	echo "== $tool"
+	nice "vertrice-$(echo "$tool" | tr A-Z a-z)-setup" || rc=1
+done
 echo '== Neovim plugins'
 nvim --headless +'PlugUpdate --sync' +qa || rc=1
 finish "$rc"

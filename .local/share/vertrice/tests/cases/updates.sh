@@ -205,7 +205,10 @@ home_repo() {
 	config() { git --git-dir="$HOME/.local/share/vertrice.git" --work-tree="$HOME" "$@"; }
 	config show HEAD:.local/share/openbsd/sparse-checkout | config sparse-checkout set --no-cone --stdin
 	config checkout -qf
-	mkdir -p "$HOME/.local/bin"
+	mkdir -p "$HOME/.local/bin/openbsd"
+	for s in pi crush hermes opencode; do
+		ln -s "$VT_MOCKS/_log" "$HOME/.local/bin/openbsd/vertrice-$s-setup"
+	done
 	printf '#!/bin/sh\necho "nvim $*" >>"$VT_STATE/log"\n' >"$HOME/.local/bin/nvim"
 	chmod +x "$HOME/.local/bin/nvim"
 	# vertrice-update sets its own PATH: the mocks it needs go in its way.
@@ -224,12 +227,33 @@ t_update_user_pulls() {
 	"$VT_SH" "$REPO/.local/bin/openbsd/vertrice-update" --user >"$T/out" 2>&1 || fail "update failed: $(cat "$T/out")"
 	eq "pulled" two "$(cat "$HOME/notes")"
 	logged '^nvim --headless \+PlugUpdate --sync \+qa$'
-	notlogged 'crush'
 	logged '^route -n get default$'
 	grep -Eq '^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{4}$' "$HOME/.local/state/vertrice/updated" ||
 		fail "no heartbeat: $(cat "$HOME/.local/state/vertrice/updated" 2>&1)"
 	[ ! -e "$HOME/.local/state/vertrice/notices/update" ] || fail "a notice after success"
 	[ ! -e "$HOME/.local/state/vertrice/update.pid" ] || fail "left its pid"
+}
+
+# A home with no harness installed yet: the update installs all four.
+t_update_user_installs_harnesses() {
+	command -v git >/dev/null 2>&1 || skip 'no git'
+	home_repo
+	"$VT_SH" "$REPO/.local/bin/openbsd/vertrice-update" --user >"$T/out" 2>&1 || fail "update failed: $(cat "$T/out")"
+	for s in pi crush hermes opencode; do
+		[ ! -e "$HOME/.local/share/vertrice-$s/current" ] || fail "fixture has $s installed"
+		logged "^vertrice-$s-setup \$"
+	done
+}
+
+# A failed setup fails the update; the others still run.
+t_update_user_setup_fails() {
+	command -v git >/dev/null 2>&1 || skip 'no git'
+	home_repo
+	echo 1 >"$VT_STATE/rc.vertrice-crush-setup"
+	"$VT_SH" "$REPO/.local/bin/openbsd/vertrice-update" --user >"$T/out" 2>&1 && fail "a failed setup passed"
+	logged '^vertrice-opencode-setup $'
+	logged '^nvim'
+	[ -s "$HOME/.local/state/vertrice/notices/update" ] || fail "no notice after a failure"
 }
 
 # After a reboot with no network for 5 minutes: nothing tried, nothing failed.

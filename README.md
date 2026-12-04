@@ -42,19 +42,17 @@ Read `~/.local/bin/vertrice-install`, then run it as root. With configured doas:
 
 Otherwise use `su` and the script's absolute path.
 
-Return to the ordinary user for assistant setup:
+Return to the ordinary user and install the assistants (the nightly update
+does it too):
 
-    vertrice pi setup
+    vertrice update --user
 
-It installs the newest stock Pi release at least a week old from npm (install
-scripts off, registry signatures checked) and checks it with Vertrice's
-extensions in `~/.config/pi`. Then install Crush:
-
-    vertrice crush setup
-
-It builds the newest Crush release at least a week old with Vertrice's patch,
-checks it and selects it; `vertrice update` does the same for each new release,
-keeping the previous build. `crush` runs it boxed with unveil(2): it sees the
+It installs Pi, Crush, Hermes and OpenCode, each at its newest release at least
+a week old, and does the same for each new release, keeping the previous one.
+Pi is stock Pi from npm (install scripts off, registry signatures checked),
+checked with Vertrice's extensions in `~/.config/pi`. Crush is built with
+Vertrice's patch, checked and selected. OpenCode's first build takes about 95
+minutes on 4 GB. `crush` runs Crush boxed with unveil(2): it sees the
 project you start it in, its own settings and the system, not the rest of your
 home. Sign in to the provider inside Crush. See
 [Crush on OpenBSD](.local/share/openbsd/crush/README.md).

@@ -2,8 +2,8 @@
 
 Pi and Crush are both required supported assistants. Choose the appropriate
 interface for the work; neither is a substitute for finishing the other's
-installation. Run `vertrice pi setup` and `vertrice crush setup` as the ordinary
-user; `vertrice update` keeps both at their newest releases. A clone alone is
+installation. `vertrice update` installs both, with Hermes and OpenCode, and
+keeps them at their newest releases. A clone alone is
 not an installed assistant: start each from the intended working directory,
 sign in to the chosen provider inside it, and try a harmless request.
 

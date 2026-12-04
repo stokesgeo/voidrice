@@ -14,7 +14,7 @@ from the package: py3-cryptography builds against LibreSSL, its sdist does not),
 run check.py (Hermes against a loopback provider), then point
 ~/.local/share/vertrice-hermes/current at it, keeping the one before. If a step
 fails, current stays as it was and ~/.local/state/vertrice/notices/hermes says why.
-vertrice-update runs this when Hermes is installed; `hermes update` too.
+vertrice-update runs this on every update; `hermes update` too.
 
 Each run also lets Hermes see what every harness sees (adopt): ~/.agents/skills
 as one of its skills.external_dirs, and ~/.agents/AGENTS.md through the
