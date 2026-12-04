@@ -1,6 +1,7 @@
 #!/bin/sh
-# vertrice:summary=Fetch and send mail for every account
+# vertrice:summary=Download new mail for every account (sending is off)
 # vertrice:args=[CHANNEL...]
 
-# vertrice-mail-sync: fetch and send mail for every account (mutt-wizard's mailsync).
+# vertrice-mail-sync: download new mail for every account, or the named ones
+# (mutt-wizard's mailsync). Sending is off.
 exec /bin/sh "$(dirname "$0")/../../share/openbsd/mail/mutt-wizard/runtime/mailsync" "$@"
