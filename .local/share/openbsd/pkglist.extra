@@ -1,8 +1,5 @@
-mutt-wizard
 newsboat
 urlscan
-password-store
-pinentry-dmenu
 pass-otp
 zbar
 transmission
@@ -25,11 +22,3 @@ gtkwave
 calcurse
 sox
 latexmk
-uv
-rust
-libheif
-py3-cryptography
-py3-cffi
-py3-Pillow
-zig
-libffi

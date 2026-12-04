@@ -36,6 +36,18 @@ t_dependencies_mac_mime_unchanged() {
 	notlogged 'unexpected mimetype'
 }
 
+# Hermes, OpenCode and mail install by default. Upstream mutt-wizard's
+# mw and mailsync would shadow Vertrice's fork on PATH.
+t_dependencies_openbsd_assistants_and_mail() {
+	for p in uv rust libheif py3-cryptography py3-cffi py3-Pillow zig libffi xz \
+	    neomutt isync msmtp password-store gnupg pinentry-dmenu curl; do
+		grep -Fxq "$p" "$REPO/.local/share/openbsd/pkglist" || fail "$p missing from core packages"
+	done
+	if grep -Fxq mutt-wizard "$REPO/.local/share/openbsd/pkglist" "$REPO/.local/share/openbsd/pkglist.extra"; then
+		fail 'upstream mutt-wizard listed'
+	fi
+}
+
 t_dependencies_openbsd_optional() {
 	for p in ImageMagick abook profanity djvulibre inkscape gnome-epub-thumbnailer odt2txt gimp gtkwave calcurse sox latexmk; do
 		grep -Fxq "$p" "$REPO/.local/share/openbsd/pkglist.extra" || fail "$p missing from optional packages"

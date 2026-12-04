@@ -4,9 +4,9 @@
 upstream release, checks it and selects it; `opencode` runs it, and
 `opencode update` runs the setup. `vertrice-update` runs it when OpenCode is
 installed; it does nothing when the newest release at least a week old is
-already built. OpenCode is optional: install `pkglist.extra` first (Zig for
-OpenTUI, libffi for Node's FFI) and run `vertrice-install` once more (it
-installs `vertrice-node-install` and makes `/usr/local/vertrice-build`).
+already built. Its packages are in `pkglist` (Zig for OpenTUI, libffi for
+Node's FFI, xz for Node's source), and `vertrice-install` installs
+`vertrice-node-install` and makes `/usr/local/vertrice-build`.
 
 OpenCode runs on Node 26.4 or newer with FFI (`node:ffi`, for OpenTUI's
 native renderer). OpenBSD's Node is older, so until it is new enough the

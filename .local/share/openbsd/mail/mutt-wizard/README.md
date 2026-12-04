@@ -1,7 +1,8 @@
 # OpenBSD mail runtime
 
-This optional OpenBSD mail workflow requires python3, mutt-wizard dependencies
-(neomutt, isync, msmtp), password-store, GPG, curl and git. Configure your own
+This OpenBSD mail workflow requires python3, mutt-wizard dependencies
+(neomutt, isync, msmtp), password-store, GPG, curl and git, all in `pkglist`.
+Configure your own
 accounts and initialize your existing encryption key/pass store explicitly.
 No account defaults or credentials are shipped.
 

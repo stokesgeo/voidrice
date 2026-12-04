@@ -3,10 +3,9 @@ mail_runtime_case() {
  command -v python3 >/dev/null 2>&1 || skip 'no python3'
  PYTHONDONTWRITEBYTECODE=1 python3 "$REPO/.local/share/vertrice/tests/mutt-wizard-runtime.py" -v "Runtime.$1" || fail 'mail runtime regression'
 }
-# The native cases run the real isync, which comes with the optional mail
-# stack (mutt-wizard in pkglist.extra).
+# The native cases run the real isync (in pkglist).
 mail_runtime_native_case() {
- [ -x /usr/local/bin/mbsync ] || skip 'no isync (optional: pkg_add -l pkglist.extra)'
+ [ -x /usr/local/bin/mbsync ] || skip 'no isync (pkg_add isync)'
  mail_runtime_case "$1"
 }
 t_mail_runtime_hashes_continuity_and_parsers() { mail_runtime_case test_hashes_continuity_and_parsers; }
