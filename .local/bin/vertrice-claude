@@ -16,6 +16,11 @@ case $name in '' | *[!A-Za-z0-9_-]*)
 	echo "vertrice claude: a session name is letters, digits, - and _" >&2
 	exit 2 ;;
 esac
+# Without the alias ssh would try a machine named claude-host.
+if [ -z "${VERTRICE_CLAUDE_HOST-}" ] && ssh -G claude-host 2>/dev/null | grep -qx 'hostname claude-host'; then
+	echo "vertrice claude: no ssh alias claude-host; add \"Host claude-host\" with your Claude host's HostName to ~/.ssh/config, or set VERTRICE_CLAUDE_HOST" >&2
+	exit 1
+fi
 # A login shell, so claude and what its hooks need are on PATH (a
 # non-login ssh shell may lack them).
 exec ssh -t "$host" "exec tmux new-session -A -s $name \"\$SHELL -lc 'claude --remote-control $name'\""

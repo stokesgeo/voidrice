@@ -5,4 +5,9 @@
 # vertrice-claude), one per line, or a line saying there are none.
 
 host=${VERTRICE_CLAUDE_HOST:-claude-host}
+# Without the alias ssh would try a machine named claude-host.
+if [ -z "${VERTRICE_CLAUDE_HOST-}" ] && ssh -G claude-host 2>/dev/null | grep -qx 'hostname claude-host'; then
+	echo "vertrice claude: no ssh alias claude-host; add \"Host claude-host\" with your Claude host's HostName to ~/.ssh/config, or set VERTRICE_CLAUDE_HOST" >&2
+	exit 1
+fi
 exec ssh "$host" 'tmux list-sessions 2>/dev/null || echo "no sessions"'
