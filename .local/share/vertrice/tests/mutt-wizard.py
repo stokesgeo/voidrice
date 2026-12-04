@@ -3,6 +3,7 @@
 Enrollment connections are mocked; no provider access or owner credentials.
 """
 import hashlib
+import re
 import json
 import os
 from pathlib import Path
@@ -381,6 +382,15 @@ class Overlay(unittest.TestCase):
         self.assertIn('print -rn -- "$first"',words[2])
         self.assertNotIn('printf',words[2])
 
+    def traced(self, dump, text, present=True):
+        # A trace runs to megabytes: report the matching lines or the programs
+        # run, never the whole dump (the runner passes failures as one argument).
+        lines=[x for x in dump.splitlines() if text in x]
+        if present:
+            self.assertTrue(lines,f'{text!r} not traced; programs: {sorted(set(re.findall(r"\[0\] = (\"[^\"]*\")",dump)))}')
+        else:
+            self.assertFalse(lines,f'{text!r} traced: {lines[:5]}')
+
     def keep_trace(self, trace, dump):
         # Optional private forensic receipts; caller chooses a fresh directory.
         # Only synthetic fixture environments/credentials ever enter these.
@@ -406,9 +416,9 @@ class Overlay(unittest.TestCase):
         dump=subprocess.run(['/usr/bin/kdump','-t','xX','-f',str(trace)],
                             env=self.env,text=True,capture_output=True,check=True).stdout
         self.keep_trace(trace,dump)
-        self.assertNotIn('Synthetic-MW-Canary',dump)
-        self.assertIn('ARGS',dump); self.assertIn('ENV',dump)
-        self.assertIn('openbsd/passage/passage',dump); self.assertIn('"age"',dump)
+        self.traced(dump,'Synthetic-MW-Canary',False)
+        self.traced(dump,'ARGS'); self.traced(dump,'ENV')
+        self.traced(dump,'openbsd/passage/passage'); self.traced(dump,'"age"')
         # Run the real generated nested PassCmd through native ksh/passage/age.
         line=next(l for l in (self.home/'.mbsyncrc').read_text().splitlines() if l.startswith('PassCmd '))
         import shlex
@@ -419,8 +429,8 @@ class Overlay(unittest.TestCase):
         nested=subprocess.run(['/usr/bin/kdump','-t','xX','-f',str(self.home/'passcmd.ktrace')],
                               env=self.env,text=True,capture_output=True,check=True).stdout
         self.keep_trace(self.home/'passcmd.ktrace',nested)
-        self.assertNotIn('Synthetic-MW-Canary',nested)
-        self.assertIn('"age"',nested)
+        self.traced(nested,'Synthetic-MW-Canary',False)
+        self.traced(nested,'"age"')
         # Old external producer positive control: same known synthetic bytes,
         # input via pipe, not command/env. Observer MUST catch printf argv.
         old=self.home/'old.ktrace'
@@ -431,7 +441,7 @@ class Overlay(unittest.TestCase):
         dump=subprocess.run(['/usr/bin/kdump','-t','xX','-f',str(old)],env=self.env,
                             text=True,capture_output=True,check=True).stdout
         self.keep_trace(old,dump)
-        self.assertIn('Synthetic-MW-Canary',dump); self.assertIn('/usr/bin/printf',dump)
+        self.traced(dump,'Synthetic-MW-Canary'); self.traced(dump,'/usr/bin/printf')
 
     def test_core_native_tls_exec_coverage(self):
         import base64, shlex, socket, ssl, threading
@@ -505,9 +515,9 @@ class Overlay(unittest.TestCase):
                 dump=subprocess.run(['/usr/bin/kdump','-t','xX','-f',str(path)],env=self.env,
                                     text=True,capture_output=True,check=True).stdout
                 self.keep_trace(path,dump)
-                self.assertNotIn('Synthetic-MW-Canary',dump)
-                self.assertNotIn('MW-Native-Canary',dump); self.assertNotIn('MW-Metadata-Canary',dump)
-                self.assertIn('ARGS',dump); self.assertIn('ENV',dump)
+                self.traced(dump,'Synthetic-MW-Canary',False)
+                self.traced(dump,'MW-Native-Canary',False); self.traced(dump,'MW-Metadata-Canary',False)
+                self.traced(dump,'ARGS'); self.traced(dump,'ENV')
             self.assertEqual(authenticated,['curl','isync']); self.assertEqual(errors,[])
             self.assertIn('CertificateFile "'+str(cert)+'"',(self.home/'.mbsyncrc').read_text())
         finally:
@@ -1023,11 +1033,11 @@ maildir=/synthetic/mail
         self.native(['/usr/bin/ktrace','-i','-t','xX','-f',str(trace),
                      '/usr/local/bin/mbsync','-c',str(config),'--list-stores',A+'-local'])
         dump=self.native(['/usr/bin/kdump','-t','xX','-f',str(trace)]).stdout
-        self.assertNotIn('Synthetic-MW-Canary',dump); self.assertNotIn('/usr/local/bin/pass',dump)
+        self.traced(dump,'Synthetic-MW-Canary',False); self.traced(dump,'/usr/local/bin/pass',False)
         p=self.runmw(extra=['-e',A,'-n','Upgraded Identity'],data='\n',trace=self.home/'legacy-edit.ktrace')
         self.ok(p)
         dump=self.native(['/usr/bin/kdump','-t','xX','-f',str(self.home/'legacy-edit.ktrace')]).stdout
-        self.assertNotIn('Synthetic-MW-Canary',dump)
+        self.traced(dump,'Synthetic-MW-Canary',False)
         line=next(x for x in config.read_text().splitlines() if x.startswith('PassCmd '))
         self.assertNotIn('printf',line); self.assertIn('print -rn --',line)
         self.assertEqual((self.store/(A+'.age')).read_bytes(),cipher)

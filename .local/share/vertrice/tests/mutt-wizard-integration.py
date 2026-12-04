@@ -608,7 +608,7 @@ class Profile(legacy.Overlay):
 
     def test_integration_postcommit_inbox_refusal_recovery(self):
         mail = self.home / '.local/share/mail'
-        mail.parent.mkdir(parents=True)
+        mail.parent.mkdir(parents=True, exist_ok=True)  # holds the mail passage store
         mail.mkdir()
         mail.chmod(0o777)
         result = self.runmw()
