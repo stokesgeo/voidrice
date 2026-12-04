@@ -44,6 +44,8 @@ def prerequisites(bin, home):
     for name in ('mbsync', 'neomutt', 'pass', 'gpg'):
         (bin / name).write_text('#!/bin/sh\nexit 1\n')
         (bin / name).chmod(0o755)
+    if not (bin / 'python3').exists():  # OpenBSD's is in /usr/local/bin
+        (bin / 'python3').symlink_to(sys.executable)
     (home / '.password-store').mkdir(parents=True)
     (home / '.password-store/.gpg-id').write_text('KEYID\n')
 

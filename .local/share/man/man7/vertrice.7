@@ -68,7 +68,9 @@ for the same map.
 .Ss Install
 The dotfiles are a bare git repository whose work tree is the home
 directory.
-On a fresh OpenBSD, fetch the bootstrap, read it, and run it as root:
+On a fresh
+.Ox
+system, fetch the bootstrap, read it, and run it as root:
 .Bd -literal -offset indent
 # ftp -o /tmp/bootstrap \e
     https://raw.githubusercontent.com/stokesgeo/voidrice/master/.local/share/openbsd/bootstrap
@@ -81,7 +83,9 @@ uid 1000 (or the user given as its argument) and runs
 Run again, it leaves a home that has the files as it is and reapplies the
 system half.
 With no network it says how to run it again.
-By hand, on OpenBSD first as root:
+By hand, on
+.Ox
+first as root:
 .Pp
 .Dl # pkg_add git
 .Pp
@@ -753,7 +757,9 @@ and not reboot
 packages wait for the snapshot.
 Without
 .Pa vertrice-sysupgrade ,
-a kernel the OpenBSD project did not build gets no snapshot, since the stock
+a kernel the
+.Ox
+project did not build gets no snapshot, since the stock
 .Pa bsd.rd
 may hang a machine that needs its own kernel, and the bar warns.
 At 03:30, if nobody has touched the keyboard, the mouse or a logged-in

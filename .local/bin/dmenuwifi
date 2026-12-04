@@ -40,6 +40,6 @@ join="join \"$name\"${key:+ wpakey \"$key\"}"
 if [ -e "$hn" ]; then
 	print -r -- "$join" | doas tee -a "$hn" >/dev/null
 else	# a new file: root's, not world-readable, and asking for an address
-	doas install -m 640 /dev/null "$hn" &&
+	doas install -m 640 /dev/null "$hn" </dev/null &&
 		printf '%s\ninet autoconf\n' "$join" | doas tee -a "$hn" >/dev/null
 fi
