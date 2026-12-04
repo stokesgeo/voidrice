@@ -1,5 +1,6 @@
 # The download queue: qndl on nq (mock/nq runs the job at once),
-# queueandnotify, newsboat's a macro, sb-tasks; newsup, the cron reload.
+# queueandnotify, newsboat's a macro, sb-tasks; newsup, the cron reload;
+# crontog.
 
 # newsup: stand-ins for newsboat (logs its arguments) and for pgrep, which
 # finds a running newsboat when $T/nb-open exists.
@@ -28,6 +29,21 @@ t_newsup_closed() {
 	logged '^notify-send .*RSS feed update complete\.$'
 	[ -e "$XDG_CACHE_HOME/newsupdate" ] && fail "left the newsupdate icon"
 	return 0
+}
+
+# crontog switches the owner's jobs off and on; Vertrice's tagged update
+# lines stay through both, once.
+t_crontog_keeps_tagged() {
+	printf '0\t9\t*\t*\t1\tlogger monday\n50\t3\t*\t*\t*\t-ns $HOME/.local/bin/openbsd/vertrice-update --user # vertrice\n' >"$VT_STATE/crontab.user"
+	cp "$VT_STATE/crontab.user" "$T/cron.before"
+	mkdir -p "$XDG_CONFIG_HOME"
+	"$VT_SH" "$REPO/.local/bin/cron/crontog" || fail "disable failed"
+	eq "off: only the tagged line" "$(grep ' # vertrice$' "$T/cron.before")" "$(cat "$VT_STATE/crontab.user")"
+	logged '^notify-send .*disabled\.$'
+	"$VT_SH" "$REPO/.local/bin/cron/crontog" || fail "enable failed"
+	eq "on: as before, the tagged line once" "$(cat "$T/cron.before")" "$(cat "$VT_STATE/crontab.user")"
+	[ ! -e "$XDG_CONFIG_HOME/cronsaved" ] || fail "left the saved table"
+	logged '^notify-send .*re-enabled\.$'
 }
 
 # yt-dlp stand-in: logs each argument in brackets, to show the word split.

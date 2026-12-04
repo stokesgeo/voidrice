@@ -2,5 +2,15 @@
 
 # Toggles all cronjobs off/on.
 # Stores disabled crontabs in ~/.config/cronsaved until restored.
+# Vertrice's own lines (tagged "# vertrice...") stay on.
 
-([ -f "${XDG_CONFIG_HOME:-$HOME/.config}"/cronsaved ] && crontab - < "${XDG_CONFIG_HOME:-$HOME/.config}"/cronsaved  && rm "${XDG_CONFIG_HOME:-$HOME/.config}"/cronsaved && notify-send "🕓 Cronjobs re-enabled.") || ( crontab -l > "${XDG_CONFIG_HOME:-$HOME/.config}"/cronsaved && crontab -r && notify-send "🕓 Cronjobs saved and disabled.")
+saved=${XDG_CONFIG_HOME:-$HOME/.config}/cronsaved
+tag=' # vertrice[a-z-]*$'
+
+if [ -f "$saved" ]; then
+	{ grep -v "$tag" "$saved"; crontab -l 2>/dev/null | grep "$tag"; } | crontab - &&
+		rm "$saved" && notify-send "🕓 Cronjobs re-enabled."
+else
+	crontab -l >"$saved" && grep "$tag" "$saved" | crontab - &&
+		notify-send "🕓 Cronjobs saved and disabled."
+fi

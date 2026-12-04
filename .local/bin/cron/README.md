@@ -9,4 +9,4 @@ Add a job with `crontab -e`, reading your profile and that file first:
 */30 * * * * . $HOME/.profile; . $HOME/.cache/session-env; newsup
 ```
 
-`crontog` switches all your cron jobs off and on.
+`crontog` switches all your cron jobs off and on; Vertrice's own (tagged `# vertrice`) stay on.
