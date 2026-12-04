@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+# vertrice:summary=Build, check and select the shell linter for OpenBSD ksh
+
+"""vertrice-shell-lsp-setup: build shell-lsp at its pin, with Vertrice's
+patch for OpenBSD ksh, and select it for shell-check and Pi's shell_check.
+
+Steps: clone the pinned tag (shallow) and refuse it unless it is the pinned
+commit, apply ~/.local/share/vertrice/shell-lsp-oksh/shell-lsp-oksh.patch,
+run the short dialect, lint and semantic tests, build, check the binary on a
+good and a bad ksh file, then point ~/.local/share/vertrice-shell-lsp/current
+at the new build, keeping the one before. Go and its modules come through
+Go's own verified channels (GOTOOLCHAIN=auto, proxy.golang.org,
+sum.golang.org). If any step fails, current stays as it was and
+~/.local/state/vertrice/notices/shell-lsp says why. vertrice-update runs this
+on every update; it does nothing when the pin and patch are unchanged."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+UPSTREAM = 'https://github.com/stubbedev/shell-lsp'
+# The pin: a new one is a reviewed change to this file (and the patch).
+TAG = 'v0.5.27'
+COMMIT = '5a417fc0c43b3769e5d876666e5fa2fe7595f9e3'
+PACKAGES = ['./internal/dialect', './internal/lint', './internal/semantic']
+# The exhaustive ShellCheck oracle is not run (-short); nor the timing test.
+SKIP = '^TestCheckTimeGrowsLinearlyWithInputSize$'
+GOOD = '#!/bin/ksh\nset -A names -- one two\nprint -r -- "${names[1]}"\n'
+BAD = '#!/bin/ksh\ntypeset -A values\n'
+
+home = Path(os.environ['HOME'])
+patch = home / '.local/share/vertrice/shell-lsp-oksh/shell-lsp-oksh.patch'
+app = home / '.local/share/vertrice-shell-lsp'
+notice = Path(os.environ.get('XDG_STATE_HOME', home / '.local/state')) / 'vertrice/notices/shell-lsp'
+
+
+def sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def remove(tree):
+    """rmtree that also removes Go's read-only module cache."""
+    for root, dirs, files in os.walk(tree):
+        os.chmod(root, 0o700)
+    shutil.rmtree(tree, ignore_errors=True)
+
+
+def installed():
+    try:
+        return json.loads((app / 'current/installation.json').read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def check(binary, work):
+    """The ksh88 the patch accepts is clean; ksh93's associative array is SL2101."""
+    for name, text, status in (('good.ksh', GOOD, 0), ('bad.ksh', BAD, 1)):
+        (work / name).write_text(text)
+        r = subprocess.run([str(binary), 'check', '-f', 'gcc', str(work / name)], stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=60)
+        if r.returncode != status or (status and 'SL2101' not in r.stdout + r.stderr):
+            raise RuntimeError(f'{TAG}: the built shell-lsp-oksh fails its check')
+
+
+def build(work):
+    """Build the pin in work; return the source tree. Raises on any failure."""
+    src = work / 'src'
+    run = lambda *a, **k: subprocess.run(a, check=True, stdin=subprocess.DEVNULL, **k)
+    env = {'PATH': os.environ.get('PATH', '/bin:/usr/bin:/usr/local/bin'), 'HOME': str(work), 'LANG': 'C', 'TMPDIR': str(work),
+           'GOCACHE': str(work / 'cache'), 'GOMODCACHE': str(work / 'modules'), 'GOTOOLCHAIN': 'auto',
+           'GOPROXY': 'https://proxy.golang.org', 'GOSUMDB': 'sum.golang.org', 'GOFLAGS': '-mod=readonly',
+           'CGO_ENABLED': '0', 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null'}
+    run('git', '-c', 'advice.detachedHead=false', 'clone', '-q', '--depth', '1', '--branch', TAG, UPSTREAM, str(src),
+        env=env)
+    commit = subprocess.run(['git', '-C', str(src), 'rev-parse', 'HEAD'], check=True, env=env,
+                            capture_output=True, text=True).stdout.strip()
+    if commit != COMMIT:
+        raise RuntimeError(f'{TAG} is {commit}, not the pinned {COMMIT}')
+    try:
+        run('git', '-C', str(src), 'apply', str(patch), env=env)
+    except subprocess.CalledProcessError:
+        raise RuntimeError(f'{TAG}: the patch does not apply')
+    try:
+        run('go', 'test', '-short', '-count=1', '-timeout=600s', '-skip', SKIP, *PACKAGES, cwd=src, env=env)
+    except subprocess.CalledProcessError:
+        raise RuntimeError(f'{TAG}: the patched tests fail')
+    flags = f'-X main.version={TAG.lstrip("v")}+vertrice'
+    run('go', 'build', '-trimpath', '-buildvcs=false', '-ldflags', flags, '-o', str(work / 'shell-lsp-oksh'), '.',
+        cwd=src, env=env)
+    check(work / 'shell-lsp-oksh', work)
+    return src
+
+
+def install(work, src):
+    """Make a generation from work and select it; keep the previous one."""
+    before = os.readlink(app / 'current') if (app / 'current').is_symlink() else None
+    gen = Path(tempfile.mkdtemp(prefix='gen-', dir=app / 'generations'))
+    shutil.copy2(work / 'shell-lsp-oksh', gen / 'shell-lsp-oksh')
+    for name, path in (('LICENSE', 'LICENSE'), ('mvdan-sh-LICENSE', 'third_party/mvdan-sh/LICENSE')):
+        shutil.copy2(src / path, gen / name)
+    receipt = {'tag': TAG, 'upstream': UPSTREAM, 'commit': COMMIT, 'patch_sha256': sha(patch),
+               'binary_sha256': sha(gen / 'shell-lsp-oksh')}
+    (gen / 'installation.json').write_text(json.dumps(receipt, indent=2) + '\n')
+    staged = app / ('current.' + gen.name)
+    os.symlink('generations/' + gen.name, staged)
+    os.rename(staged, app / 'current')
+    for old in (app / 'generations').glob('gen-*'):
+        if 'generations/' + old.name not in ('generations/' + gen.name, before):
+            shutil.rmtree(old, ignore_errors=True)
+    return gen
+
+
+def main(argv):
+    if os.getuid() == 0:
+        sys.exit('vertrice-shell-lsp-setup: run it as yourself, not root')
+    if argv:
+        sys.exit('usage: vertrice-shell-lsp-setup')
+    now = installed()
+    if now.get('commit') == COMMIT and now.get('patch_sha256') == sha(patch):
+        print(f'vertrice-shell-lsp-setup: shell-lsp {TAG} is up to date')
+        notice.unlink(missing_ok=True)
+        return 0
+    (app / 'generations').mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix='setup-', dir=app))
+    try:
+        print(f'vertrice-shell-lsp-setup: building shell-lsp {TAG}', flush=True)
+        gen = install(work, build(work))
+        print(f'vertrice-shell-lsp-setup: shell-lsp {TAG} installed ({gen.name})')
+        notice.unlink(missing_ok=True)
+        return 0
+    except (RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as error:
+        failure = str(error) if isinstance(error, RuntimeError) else f'{TAG}: {error}'
+    finally:
+        remove(work)
+    staying = f'staying on {now["tag"]}' if now.get('tag') else 'not installed'
+    message = f'shell-lsp {failure} ({staying})'
+    notice.parent.mkdir(parents=True, exist_ok=True)
+    notice.write_text(message + '\n')
+    print('vertrice-shell-lsp-setup: ' + message, file=sys.stderr)
+    return 1
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    sys.exit(main(sys.argv[1:]))

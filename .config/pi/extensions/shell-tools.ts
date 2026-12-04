@@ -22,7 +22,7 @@ export default function (pi: ExtensionAPI) {
 			if (!process.env.HOME || !path.isAbsolute(process.env.HOME)) {
 				return result("error", "shell_check requires an absolute HOME to locate the installed shell-lsp-oksh.");
 			}
-			const binary = path.join(process.env.HOME, ".local/bin/shell-lsp-oksh");
+			const binary = path.join(process.env.HOME, ".local/share/vertrice-shell-lsp/current/shell-lsp-oksh");
 			const file = path.resolve(ctx.cwd, params.path);
 			return new Promise<ReturnType<typeof result>>((resolve) => {
 				let closed = false;
@@ -39,7 +39,7 @@ export default function (pi: ExtensionAPI) {
 						if (signal?.aborted || error?.name === "AbortError") {
 							finish(result("cancelled", "shell_check cancelled."));
 						} else if (error?.code === "ENOENT") {
-							finish(result("error", `shell_check could not find ${binary}. Build and review a candidate, then request explicit installation; this tool does not build or install it.`));
+							finish(result("error", `shell_check could not find ${binary}. Run vertrice shell lsp setup (vertrice update runs it).`));
 						} else if (error?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
 							finish(result("error", "shell_check exceeded the 1 MiB output limit."));
 						} else if (error?.killed) {

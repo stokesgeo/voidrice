@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { stripTypeScriptTypes } from "node:module";
 import { compileFunction } from "node:vm";
 import { execFile as nativeExecFile } from "node:child_process";
-import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { EventEmitter } from "node:events";
 
@@ -17,7 +16,7 @@ const source = stripTypeScriptTypes(fs.readFileSync(sourcePath, "utf8"))
 const home = fs.mkdtempSync(path.join(tmpdir(), "pi-shell-tools-"));
 const cwd = path.join(home, "scripts with spaces");
 fs.mkdirSync(cwd);
-const binary = path.join(home, ".local/bin/shell-lsp-oksh");
+const binary = path.join(home, ".local/share/vertrice-shell-lsp/current/shell-lsp-oksh");
 fs.mkdirSync(path.dirname(binary), { recursive: true });
 const Type = { Object: value => value, String: value => value };
 function load(execFile = nativeExecFile, env = { HOME: home }) {
@@ -43,9 +42,8 @@ try {
 	assert.equal(childClosed, true, "spawn-failure close precedes resolution");
 	assert.equal(missing.details.status, "error");
 	assert.equal(missing.isError, true);
-	assert.match(missing.content[0].text, /explicit installation/);
+	assert.match(missing.content[0].text, /vertrice shell lsp setup/);
 	assert.match(missing.content[0].text, /could not find .*shell-lsp-oksh/);
-	assert(!missing.content[0].text.includes("vertrice-shell-lsp-oksh"));
 	const already = new AbortController(); already.abort();
 	assert.equal((await run(actual, undefined, already.signal)).details.status, "cancelled");
 	assert.equal((await run(load(nativeExecFile, {}))).details.status, "error");
@@ -113,7 +111,6 @@ try {
 	fs.unlinkSync(binary);
 	if (candidate) {
 		assert(path.isAbsolute(candidate));
-		assert.equal(createHash("sha256").update(fs.readFileSync(candidate)).digest("hex"), "b8f65779b8b1eeb8e91e4d4b444de4f07cc396274fcf1a2235540b54484685f1");
 		fs.symlinkSync(candidate, binary);
 		fs.writeFileSync(path.join(cwd, "-odd file.ksh"), "#!/bin/ksh\nprintf '%s\\n' ok\n");
 		for (const file of ["-odd file.ksh", path.join(cwd, "-odd file.ksh")]) {

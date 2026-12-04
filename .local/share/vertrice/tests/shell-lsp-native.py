@@ -19,8 +19,9 @@ def check(result, expected, label):
 with tempfile.TemporaryDirectory(prefix="shell-lsp-native.") as scratch:
     root = pathlib.Path(scratch)
     home = root / "home"
-    (home / ".local/bin").mkdir(parents=True)
-    (home / ".local/bin/shell-lsp-oksh").symlink_to(binary)
+    current = home / ".local/share/vertrice-shell-lsp/current"
+    current.mkdir(parents=True)
+    (current / "shell-lsp-oksh").symlink_to(binary)
     good = root / "good.ksh"
     good.write_text('#!/bin/ksh\nset -A names -- one two\nprint -r -- "${names[1]}"\n')
     bad = root / "bad.ksh"

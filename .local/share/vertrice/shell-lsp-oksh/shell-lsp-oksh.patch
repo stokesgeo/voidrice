@@ -789,10 +789,10 @@ index 0e1d8d6..6c73386 100644
  		}
 diff --git a/OKSH.md b/OKSH.md
 new file mode 100644
-index 0000000..1561d7a
+index 0000000..3268e3b
 --- /dev/null
 +++ b/OKSH.md
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,25 @@
 +# OpenBSD ksh fork
 +
 +This checkout patches shell-lsp for OpenBSD ksh (oksh/pdksh) rather than ksh93.
@@ -808,30 +808,16 @@ index 0000000..1561d7a
 +  - SL2104 `printf %(…)T`
 +  - SL2105 `name=(…)` array literals
 +
-+Build a candidate with an explicitly selected local Go executable. Go 1.27.3
-+or newer and cached modules are required. Disable automatic acquisition:
++Vertrice builds and selects this fork with `vertrice shell lsp setup`
++(Go 1.27.3 or newer; modules through the Go proxy and checksum database).
++Before it builds, it runs the short tests:
 +
 +```sh
-+export GOENV=off GOWORK=off GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off
-+export GOPRIVATE= GONOPROXY=none GONOSUMDB=none GOVCS='*:off'
-+export GOFLAGS=-mod=readonly CGO_ENABLED=0
-+/path/to/go build -trimpath -buildvcs=false -o /new/candidate/shell-lsp-oksh .
-+```
-+
-+This command does not install or select the candidate. For preservation and
-+no-replace output guarantees use the packaged `vertrice-shell-lsp-oksh` builder,
-+which archives the upstream pin and applies this fork patch in private staging.
-+
-+Relevant bounded tests:
-+
-+```sh
-+/path/to/go test -short -count=1 -timeout=180s \
-+    -skip '^TestCheckTimeGrowsLinearlyWithInputSize$' \
++go test -short -count=1 -skip '^TestCheckTimeGrowsLinearlyWithInputSize$' \
 +    ./internal/dialect ./internal/lint ./internal/semantic
 +```
 +
-+The bounded gate excludes the exhaustive ShellCheck oracle and adaptive scaling
-+check. It does not establish a full upstream-suite pass or live harness adoption.
++They leave out the exhaustive ShellCheck oracle and the scaling check.
 diff --git a/internal/lint/rules_ksh88.go b/internal/lint/rules_ksh88.go
 new file mode 100644
 index 0000000..91b2f35

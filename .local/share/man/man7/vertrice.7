@@ -403,6 +403,13 @@ the previous one;
 .Ic vertrice update
 runs both setups, and Hermes's and OpenCode's, at low priority, for each new
 release.
+It also runs
+.Ic vertrice shell lsp setup ,
+which builds the pinned shell linter with Vertrice's patch for
+.Xr ksh 1
+and selects it for
+.Ic shell-check
+and Pi's shell_check tool.
 Pi keeps its settings, sign-in and sessions in
 .Pa ~/.config/pi ,
 where the home repository also puts Vertrice's extensions, skills and

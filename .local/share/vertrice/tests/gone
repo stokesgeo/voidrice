@@ -65,3 +65,4 @@ opencode-openbsd/SUPPORT.md
 .local/libexec/cwm-autotile
 vertrice commands
 dsml-guard
+vertrice-shell-lsp-oksh

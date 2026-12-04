@@ -33,7 +33,6 @@
 # not give without root: the temperature, the clock and per-core ticks.
 /.local/bin/
 !/.local/bin/openbsd/
-!/.local/bin/vertrice-shell-lsp-oksh
 !/.local/bin/shell-check
 !/.local/bin/bk
 !/.local/bin/cron/README.md
