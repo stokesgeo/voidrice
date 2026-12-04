@@ -5,7 +5,7 @@ mutt_wizard_integration_case() {
 	[ -x /usr/local/bin/mbsync ] || skip 'native isync not installed'
 	(
 		unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
-		unset PASSWORD_STORE_DIR PASSWORD_STORE_KEY PASSWORD_STORE_SIGNING_KEY GNUPGHOME
+		unset PASSAGE_DIR PASSAGE_IDENTITIES_FILE PASSAGE_RECIPIENTS PASSAGE_RECIPIENTS_FILE PASSAGE_AGE VERTRICE_MAIL_PASSAGE
 		# Like the core runner, permit a private short HOME-filesystem root:
 		# deeply nested runner TMPDIR exceeds native gpg-agent socket limits.
 		TMPDIR="${MW_FIXTURE_TMPDIR:-${TMPDIR:-/tmp}}" PYTHONDONTWRITEBYTECODE=1 \

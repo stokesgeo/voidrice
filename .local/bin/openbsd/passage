@@ -1,0 +1,8 @@
+#!/bin/sh
+
+# passage: pass on age, Filippo Valsorda's fork of password-store, which is
+# not in ports. ~/.local/share/openbsd/passage holds release 1.7.4a2 (commit
+# 4e4c5ae1) unchanged, GPLv2+, hashes in its SHA256 (sha256 -C SHA256 there).
+# It needs bash and gnugetopt. Its store is ~/.passage/store unless
+# PASSAGE_DIR says otherwise; mail keeps its own (vertrice mail add makes it).
+exec bash "$(dirname "$0")/../../share/openbsd/passage/passage" "$@"

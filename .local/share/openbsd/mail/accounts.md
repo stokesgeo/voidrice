@@ -21,6 +21,19 @@ read from the clipboard (which is cleared afterwards), or type `t` to type it
 instead. A wrong secret is reported before anything is written. If anything
 stops it, run the same command again: it picks up where it stopped.
 
+The secret is kept in mail's own passage store (pass on age),
+`~/.local/share/vertrice-mail-passage`: `store/` and its key, `identities`.
+The first run makes the key, post-quantum when age can (`age-keygen -pq`,
+age 1.3+), and says which it made. By the owner's choice the key has no
+passphrase, so cron can download mail unattended; it guards mail only and
+is never your main passage store. An existing store is used as it is.
+
+An account set up before passage kept its secret in `~/.password-store`,
+which mail no longer reads. Nothing moves it for you: run
+`vertrice mail -D you@example.com` (messages stay), then
+`vertrice mail add you@example.com`, then delete the old entry with
+`pass rm you@example.com` when downloads work.
+
 `vertrice mail check` lists each account, how much mail it has and when it
 last downloaded. Sending is not switched on yet.
 

@@ -37,17 +37,36 @@ case "$*" in *autoconfig*) cat "$STATE/autoconfig" 2>/dev/null || exit 22; exit 
 cat >"$STATE/curl-config"
 exit $(cat "$STATE/smtp-exit" 2>/dev/null || echo 0)
 '''
+# age-keygen: -pq only when $STATE/pq exists (age 1.3+), as older age
+# refuses the flag; -o never overwrites; -y prints the file's recipient.
+AGE_KEYGEN = r'''#!/bin/sh
+[ -e "$STATE/keygen-fails" ] && exit 1
+pq=
+if [ "$1" = -pq ]; then
+	[ -e "$STATE/pq" ] || { echo 'flag provided but not defined: -pq' >&2; exit 2; }
+	pq=pq1 && shift
+fi
+case $1 in
+-o) [ ! -e "$2" ] && printf '# public key: age1%sfixture\nAGE-SECRET-KEY-%sFIXTURE\n' "$pq" "$pq" >"$2" ;;
+-y) sed -n 's/^# public key: //p' "$2" ;;
+*) exit 1 ;;
+esac
+'''
+STORE = '.local/share/vertrice-mail-passage'
 
 
 def prerequisites(bin, home):
-    """The commands vertrice mail add checks for, as stand-ins, and a pass store."""
-    for name in ('mbsync', 'neomutt', 'pass', 'gpg'):
+    """The commands vertrice mail add checks for, as stand-ins, and mail's passage store."""
+    for name in ('mbsync', 'neomutt', 'passage', 'age'):
         (bin / name).write_text('#!/bin/sh\nexit 1\n')
         (bin / name).chmod(0o755)
+    (bin / 'age-keygen').write_text(AGE_KEYGEN)
+    (bin / 'age-keygen').chmod(0o755)
     if not (bin / 'python3').exists():  # OpenBSD's is in /usr/local/bin
         (bin / 'python3').symlink_to(sys.executable)
-    (home / '.password-store').mkdir(parents=True)
-    (home / '.password-store/.gpg-id').write_text('KEYID\n')
+    (home / STORE / 'store').mkdir(parents=True)
+    (home / STORE / 'identities').write_text('AGE-SECRET-KEY-EXISTING\n')
+    (home / STORE / 'store/.age-recipients').write_text('age1existing\n')
 
 
 def install(home):
@@ -127,22 +146,87 @@ class MailAdd(unittest.TestCase):
         self.assertNotIn('Copy it', p.stdout)
         self.assertIsNone(self.read('fork-args'))
 
-    def test_no_pass_store_stops_before_asking(self):
-        (self.home / '.password-store/.gpg-id').unlink()
+    def test_existing_store_untouched(self):
+        p = self.add('someone@gmail.com')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual((self.home / STORE / 'identities').read_text(), 'AGE-SECRET-KEY-EXISTING\n')
+        self.assertEqual((self.home / STORE / 'store/.age-recipients').read_text(), 'age1existing\n')
+        self.assertNotIn('Made', p.stdout)
+
+    def made(self, env=None):
+        shutil.rmtree(self.home / STORE)
+        p = self.add('someone@gmail.com', env=env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIsNotNone(self.read('fork-args'), 'setup went on')
+        self.assertIn('https://myaccount.google.com/apppasswords', p.stdout)
+        return p
+
+    def test_no_store_makes_post_quantum_key(self):
+        (self.state / 'pq').touch()
+        p = self.made()
+        store = self.home / STORE
+        self.assertIn(f'Made a key and a passage store for mail at {store} '
+                      '(post-quantum ML-KEM-768 with X25519, no passphrase).', p.stdout)
+        self.assertEqual((store / 'identities').stat().st_mode & 0o777, 0o600)
+        self.assertEqual((store / 'store/.age-recipients').read_text(), 'age1pq1fixture\n')
+        # A second address reuses the store and makes no other key.
+        p = self.add('other@gmail.com')
+        self.assertNotIn('Made', p.stdout)
+        self.assertIn('AGE-SECRET-KEY-pq1FIXTURE', (store / 'identities').read_text())
+
+    def test_no_store_older_age_makes_x25519_key(self):
+        p = self.made()
+        self.assertIn('(X25519, no passphrase)', p.stdout)
+        self.assertEqual((self.home / STORE / 'store/.age-recipients').read_text(), 'age1fixture\n')
+
+    def test_key_from_a_stopped_run_is_reused(self):
+        (self.home / STORE / 'store/.age-recipients').unlink()
+        p = self.add('someone@gmail.com')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn('Made a passage store for mail', p.stdout)
+        self.assertEqual((self.home / STORE / 'identities').read_text(), 'AGE-SECRET-KEY-EXISTING\n')
+
+    def test_no_key_made_stops_before_asking(self):
+        shutil.rmtree(self.home / STORE)
+        (self.state / 'keygen-fails').touch()
         p = self.add('someone@gmail.com')
         self.assertEqual(p.returncode, 1)
-        self.assertIn('needs a pass store', p.stderr)
-        self.assertIn('pass init KEYID', p.stderr)
+        self.assertIn('could not make a key for mail', p.stderr)
         self.assertNotIn('Copy it', p.stdout)
         self.assertIsNone(self.read('fork-args'))
 
-    def test_pass_store_from_environment(self):
-        (self.home / '.password-store/.gpg-id').unlink()
-        store = self.state / 'store'
-        store.mkdir()
-        (store / '.gpg-id').write_text('KEYID\n')
-        p = self.add('someone@gmail.com', env={'PASSWORD_STORE_DIR': str(store)})
-        self.assertEqual(p.returncode, 0, p.stderr)
+    def test_store_from_environment(self):
+        store = self.state / 'mail-passage'
+        self.made(env={'VERTRICE_MAIL_PASSAGE': str(store)})
+        self.assertTrue((store / 'store/.age-recipients').is_file())
+        self.assertFalse((self.home / STORE).exists())
+
+    @unittest.skipUnless(shutil.which('age') and shutil.which('age-keygen'), 'needs age')
+    def test_real_age_key_needs_no_passphrase(self):
+        # Real age-keygen; the kind it makes depends on the age installed.
+        for name in ('age', 'age-keygen'):
+            (self.bin / name).unlink()
+            (self.bin / name).symlink_to(shutil.which(name))
+        p = self.made()
+        self.assertRegex(p.stdout, r'\((post-quantum ML-KEM-768 with X25519|X25519), no passphrase\)')
+        store = self.home / STORE
+        self.assertEqual((store / 'identities').stat().st_mode & 0o777, 0o600)
+        # No passphrase: it decrypts with no terminal to ask on.
+        enc = subprocess.run(['age', '-e', '-R', str(store / 'store/.age-recipients')],
+                             input=b'x', capture_output=True, check=True).stdout
+        dec = subprocess.run(['age', '-d', '-i', str(store / 'identities')], input=enc,
+                             capture_output=True, start_new_session=True)
+        self.assertEqual(dec.stdout, b'x', dec.stderr)
+        if shutil.which('bash'):
+            # Vertrice's passage keeps and reads a secret in that store, as cron's PassCmd does.
+            passage = [str(REPO / '.local/bin/openbsd/passage')]
+            env = {'PATH': os.environ['PATH'], 'HOME': str(self.home), 'PASSAGE_DIR': str(store / 'store'),
+                   'PASSAGE_IDENTITIES_FILE': str(store / 'identities')}
+            subprocess.run(['sh', *passage, 'insert', '-m', '-f', 'a@b.invalid'], input='secret\n',
+                           text=True, capture_output=True, env=env, check=True)
+            shown = subprocess.run(['sh', *passage, 'show', 'a@b.invalid'], text=True, capture_output=True,
+                                   env=env, stdin=subprocess.DEVNULL)
+            self.assertEqual(shown.stdout, 'secret\n', shown.stderr)
 
     def test_tuta_refused(self):
         p = self.add('me@tuta.com')
@@ -238,6 +322,16 @@ class MailAdd(unittest.TestCase):
         self.assertRegex(out, r'a@gmail.com\s+google\s+5 messages \(2 new\)')
         self.assertIn('b@icloud.com', out)
         self.assertIn('not downloaded yet', out)
+
+
+class Passage(unittest.TestCase):
+    def test_vendored_passage_matches_its_pins(self):
+        import hashlib, re
+        root = REPO / '.local/share/openbsd/passage'
+        pins = re.findall(r'^SHA256 \((.+)\) = ([0-9a-f]{64})$', (root / 'SHA256').read_text(), re.M)
+        self.assertEqual(sorted(name for name, _ in pins), ['COPYING', 'passage', 'platform/openbsd.sh'])
+        for name, digest in pins:
+            self.assertEqual(hashlib.sha256((root / name).read_bytes()).hexdigest(), digest, name)
 
 
 @unittest.skipUnless(shutil.which('curl') and shutil.which('openssl'), 'needs curl and openssl')

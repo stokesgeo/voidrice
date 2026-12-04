@@ -108,7 +108,7 @@ class Plumbing(runtime.Runtime):
         text = p.stdout.decode()
         for token in ('mutt-wizard for OpenBSD', '-a email', '-e email',
                       '-R email', '-d ', '-D email', '-l ', '-y email', '-Y ',
-                      'Removal preserves all pass entries, messages, Maildirs and caches',
+                      'Removal preserves all passage entries, messages, Maildirs and caches',
                       '-X purge unsupported', 'Sending disabled', 'PullNew only',
                       'POP, automatic sync/cron (-t/-T)', 'exits 1'):
             self.assertIn(token, text)
@@ -123,7 +123,8 @@ class Plumbing(runtime.Runtime):
         source = self.mw.read_text()
         function = source[source.index('prepmbsync()'):source.index('prepmpop()')]
         serializer = source[source.index('mw_passcmd()'):source.index('mw_owned()')]
-        script = f'''PASSWORD_STORE_DIR={self.home}/synthetic-store
+        script = f'''PASSAGE_DIR={self.home}/synthetic-store
+PASSAGE_IDENTITIES_FILE={self.home}/synthetic-identities
 mw_ref=fixture@example.invalid
 maildir={self.home}/mail
 mbsyncrc={self.cfg}
@@ -166,7 +167,7 @@ prepmutt
         return self.run_cmd(['/bin/sh', '-c', self.manual_command()])
 
     def script(self, name, text):
-        if name == 'pass' and 'PASS_ENV_CAPTURE' in self.env:
+        if name == 'passage' and 'PASS_ENV_CAPTURE' in self.env:
             text = '/usr/bin/env > "$PASS_ENV_CAPTURE"\n' + text
         return super().script(name, text)
 
@@ -284,14 +285,14 @@ prepmutt
         config = self.generate()
         command = re.search(r'^PassCmd "(.*)"$', config, re.M).group(1)
         self.assertIn('/bin/ksh -c', command)  # builtin printf, no secret argv
-        # Reference/store are literal positional arguments to native ksh,
-        # not unquoted shell words appended to pass show.
+        # Store/identity/reference are literal positional arguments to native
+        # ksh, not unquoted shell words appended to passage show.
         import shlex
         actual=shlex.split(config.split('PassCmd ',1)[1].splitlines()[0])[0]
         words=shlex.split(actual)
-        self.assertEqual(words[-2:],[str(self.home/'synthetic-store'),'fixture@example.invalid'])
-        self.assertIn('pass show "$2"',words[2])
-        self.assertIn('PASSWORD_STORE_DIR="$1"',words[2])
+        self.assertEqual(words[-3:],[str(self.home/'synthetic-store'),str(self.home/'synthetic-identities'),
+                                     'fixture@example.invalid'])
+        self.assertIn('PASSAGE_DIR="$1" PASSAGE_IDENTITIES_FILE="$2" passage show "$3"',words[2])
         capture = self.secret_canaries()
         for mode in ('metadata', 'fail-output', 'fail-empty', 'empty',
                      'empty-firstline', 'native-fail-output'):
@@ -492,13 +493,13 @@ class Profile(legacy.Overlay):
         import shlex
         actual=shlex.split(next(x[8:] for x in config.splitlines() if x.startswith('PassCmd ')))[0]
         words=shlex.split(actual)
-        self.assertEqual(words[-2:],[str(self.store),'mail/'+legacy.A])
-        self.assertIn('PASSWORD_STORE_DIR="$1" pass show "$2"',words[2])
+        self.assertEqual(words[-3:],[str(self.store),str(self.identities),'mail/'+legacy.A])
+        self.assertIn('PASSAGE_DIR="$1" PASSAGE_IDENTITIES_FILE="$2" passage show "$3"',words[2])
         capture=self.home/'native-pass-env'
-        # Observe argv/environment, then execute native pass and native GPG.
+        # Observe argv/environment, then execute Vertrice's passage and native age.
         observer=self.home/'observe-bin'; observer.mkdir()
-        front=observer/'pass'
-        front.write_text('#!/bin/sh\n/usr/bin/env > "$CAPTURE"\nexec /usr/local/bin/pass "$@"\n')
+        front=observer/'passage'
+        front.write_text('#!/bin/sh\n/usr/bin/env > "$CAPTURE"\nexec /bin/sh '+str(legacy.PASSAGE)+' "$@"\n')
         front.chmod(0o700)
         wrong=self.home/'wrong-store'; wrong.mkdir()
         for context in ('wrong','unset'):
@@ -538,8 +539,8 @@ class Profile(legacy.Overlay):
                            'Channel fixture\nFar :remote:\nNear :local:\nSync Pull New\nCreate Near\nRemove None\nExpunge None\nSyncState *\n')
             env=dict(self.env,PATH=str(observer)+':/bin:/usr/bin:/usr/local/bin',CAPTURE=str(capture),
                      value='preexported-synthetic-value',first='preexported-synthetic-first')
-            if context=='wrong': env['PASSWORD_STORE_DIR']=str(wrong)
-            else: env.pop('PASSWORD_STORE_DIR',None)
+            if context=='wrong': env.update(PASSAGE_DIR=str(wrong),PASSAGE_IDENTITIES_FILE=str(wrong/'identities'))
+            else: env.pop('PASSAGE_DIR',None); env.pop('PASSAGE_IDENTITIES_FILE',None)
             p=subprocess.run(['/usr/local/bin/mbsync','-c',str(cfg),'fixture'],
                              env=env,capture_output=True,timeout=8)
             thread.join(5)
@@ -548,7 +549,8 @@ class Profile(legacy.Overlay):
             self.assertNotEqual(p.returncode,0)
             self.assertEqual(auth,[b'fixture\0fixture\0'+legacy.SECRET.encode()])
             child=dict(line.split('=',1) for line in capture.read_text().splitlines())
-            self.assertEqual(child['PASSWORD_STORE_DIR'],str(self.store))
+            self.assertEqual(child['PASSAGE_DIR'],str(self.store))
+            self.assertEqual(child['PASSAGE_IDENTITIES_FILE'],str(self.identities))
             self.assertNotIn('value',child); self.assertNotIn('first',child)
             self.assertNotIn(legacy.SECRET.encode(),p.stdout+p.stderr)
         self.assertFalse(list(wrong.iterdir()))

@@ -65,6 +65,9 @@ xz
 neomutt
 isync
 msmtp
+age
+bash
+gnugetopt
 password-store
 gnupg
 pinentry-dmenu

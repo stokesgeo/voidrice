@@ -539,9 +539,14 @@ copied it
 .Pq or lets you type it, unseen .
 It checks the sending login, then
 .Nm vertrice-mail
-checks the reading login over TLS, keeps the secret in
-.Xr pass 1 ,
+checks the reading login over TLS, keeps the secret in mail's own passage
+store,
+.Pa ~/.local/share/vertrice-mail-passage ,
 writes the account and downloads the inbox.
+With no key there yet, it makes one, post-quantum when
+.Xr age 1
+can, with no passphrase so that cron can download mail unattended; it
+guards mail only, never your main store.
 Run it again to finish a setup that stopped.
 .Ic vertrice mail check
 shows each account, its mail and its last download.

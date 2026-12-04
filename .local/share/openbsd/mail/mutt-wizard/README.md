@@ -1,10 +1,11 @@
 # OpenBSD mail runtime
 
 This OpenBSD mail workflow requires python3, mutt-wizard dependencies
-(neomutt, isync, msmtp), password-store, GPG, curl and git, all in `pkglist`.
-Configure your own
-accounts and initialize your existing encryption key/pass store explicitly.
-No account defaults or credentials are shipped.
+(neomutt, isync, msmtp), age, curl and git, all in `pkglist`, and passage
+(`../../passage`, with bash and gnugetopt). Configure your own accounts.
+Secrets go in mail's own passage store, `$XDG_DATA_HOME/vertrice-mail-passage`
+(`VERTRICE_MAIL_PASSAGE` moves it), never the main one `PASSAGE_DIR` names;
+`vertrice mail add` makes it. No account defaults or credentials are shipped.
 
 This source-owned bundle provides explicit commands:
 
@@ -44,12 +45,13 @@ explicitly configured credential command; viewing needs xdg-open and a viewer.
 Upstream: Luke Smith's mutt-wizard, v3.3.1. Package version and exact source
 hashes are in runtime-provenance.json. GPLv3 applies; see LICENSE. Vertrice
 modified these helpers on 2026-11-25 for bounded manual sync diagnostics and
-private attachment retention. No warranty is provided.
+private attachment retention, and on 2026-12-03 to keep credentials in passage
+(age) instead of pass (GnuPG). No warranty is provided.
 
 Path checks assume a cooperating same-user environment, not race isolation.
 Native configuration and MIME viewers are trusted code, not sandboxes.
 Successful xdg-open return means handoff, not viewer readiness. Retained copies
-are not automatically deleted. Enrollment uses app passwords through native pass/GPG; OAuth, SMTP sending,
+are not automatically deleted. Enrollment uses app passwords through passage/age; OAuth, SMTP sending,
 automatic scheduling and POP remain unsupported. Cancelled or interrupted setup
 may retain encrypted staging and recovery journals. Read the reported checkpoint
 and resume through the same command; do not delete working credentials to retry.

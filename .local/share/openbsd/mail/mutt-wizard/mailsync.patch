@@ -155,7 +155,7 @@
 +        /^MW_NATIVE_EXIT=[0-9]+$/ { split($0, a, "="); result=a[2]; next }
 +        {
 +            line=tolower($0)
-+            if (line ~ /operation cancel|cancelled|canceled|no password|passcmd|pass command|gpg:.*(failed|decryption)/) unlock=1
++            if (line ~ /operation cancel|cancelled|canceled|no password|passcmd|pass command|age: error/) unlock=1
 +            if (line ~ /login.*(failed|error|rejected)|auth.*(failed|error|rejected)|authentication failed/) auth=1
 +            if (line ~ /certificate|ssl error|tls.*(failed|error)/) tls=1
 +            if (line ~ /cannot resolve|cannot connect|connection refused|timed out|network is unreachable|socket error/) network=1
@@ -164,7 +164,7 @@
 +        }
 +        END {
 +            if (result == 0) { print "download completed"; exit 0 }
-+            if (unlock) print "credential unlock failed/cancelled; unlock pass/GPG and retry mw -Y"
++            if (unlock) print "credential unlock failed/cancelled; check the mail passage identity and retry mw -Y"
 +            else if (auth) print "authentication rejected; check account login/credential with mw"
 +            else if (tls) print "TLS verification/handshake failed; check hostname, trust and clock (do not disable verification)"
 +            else if (network) print "connection failed; check server/network and retry mw -Y"

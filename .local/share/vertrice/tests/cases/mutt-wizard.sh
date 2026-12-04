@@ -1,17 +1,16 @@
-# Synthetic HOME/keyring/store only; native curl parser/bad-CA loopback proof,
-# mocked enrollment connections, native parsers/pass/GPG. No provider access.
+# Synthetic HOME/identity/store only; native curl parser/bad-CA loopback proof,
+# mocked enrollment connections, native parsers/passage/age. No provider access.
 mutt_wizard_case() {
 	[ -x /usr/local/bin/python3 ] || skip 'python3 not installed'
 	[ -x /usr/local/bin/mbsync ] || skip 'native isync parser not installed'
 	[ -x /usr/local/bin/msmtp ] || skip 'native msmtp parser not installed'
 	[ -x /usr/local/bin/neomutt ] || skip 'native neomutt parser not installed'
-	[ -x /usr/local/bin/pass ] || skip 'real pass fixture requires password-store'
-	[ -x /usr/local/bin/gpg ] || skip 'real pass fixture requires gpg'
+	[ -x /usr/local/bin/age ] && [ -x /usr/local/bin/bash ] || skip 'real passage fixture requires age and bash'
 	# Drop harness Git/worktree and credential-store variables before fixtures.
 	# Individual tests deliberately add selected variables back where relevant.
 	(
 		unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
-		unset PASSWORD_STORE_DIR PASSWORD_STORE_KEY PASSWORD_STORE_SIGNING_KEY
+		unset PASSAGE_DIR PASSAGE_IDENTITIES_FILE PASSAGE_RECIPIENTS PASSAGE_RECIPIENTS_FILE PASSAGE_AGE VERTRICE_MAIL_PASSAGE
 		# Optional private short root avoids native agent socket path limits
 		# under the runner's deeply nested TMPDIR, including HOME-filesystem runs.
 		TMPDIR="${MW_FIXTURE_TMPDIR:-${TMPDIR:-/tmp}}" PYTHONDONTWRITEBYTECODE=1 \
@@ -39,7 +38,6 @@ t_mutt_wizard_retry() { mutt_wizard_case Overlay.test_parser_and_write_retry_imm
 t_mutt_wizard_auth_retry() { mutt_wizard_case Overlay.test_invalid_only_staged_and_correct_retry; }
 t_mutt_wizard_git() { mutt_wizard_case Overlay.test_inherited_git_variables_cleared; }
 t_mutt_wizard_stage() { mutt_wizard_case Overlay.test_stage_outside_git_required; }
-t_mutt_wizard_signed_metadata() { mutt_wizard_case Overlay.test_signed_recipient_metadata_and_key_override; }
 t_mutt_wizard_marker() { mutt_wizard_case Overlay.test_marker_failure_restores_A_before_resume_B; }
 t_mutt_wizard_collision() { mutt_wizard_case Overlay.test_credential_collision; }
 t_mutt_wizard_binding_collision() { mutt_wizard_case Overlay.test_binding_collision_more_than_nine; }
@@ -78,14 +76,10 @@ t_mutt_wizard_writer_lock() { mutt_wizard_case Overlay.test_lifecycle_writer_loc
 t_mutt_wizard_remove_committed_ctrl_c() { mutt_wizard_case Overlay.test_lifecycle_remove_committed_ctrl_c; }
 # Native subtree opt-in; each uses only a disposable two-recipient keyring.
 t_mutt_wizard_namespace() { mutt_wizard_case Overlay.test_namespace_native_recipients_and_next_invocation; }
-t_mutt_wizard_namespace_signed() { mutt_wizard_case Overlay.test_namespace_signed_and_conflicting_overrides; }
-t_mutt_wizard_namespace_native_signed() { mutt_wizard_case Overlay.test_namespace_signed_native_verification_without_key_override; }
-t_mutt_wizard_namespace_native_tampered() { mutt_wizard_case Overlay.test_namespace_signed_native_tampered_refusal; }
-t_mutt_wizard_namespace_native_wrong_pin() { mutt_wizard_case Overlay.test_namespace_signed_native_wrong_pin_refusal; }
+t_mutt_wizard_namespace_overrides() { mutt_wizard_case Overlay.test_namespace_conflicting_overrides; }
 t_mutt_wizard_namespace_paths() { mutt_wizard_case Overlay.test_namespace_unsafe_policy; }
 t_mutt_wizard_namespace_changed() { mutt_wizard_case Overlay.test_namespace_policy_change_and_resume_refused; }
 t_mutt_wizard_namespace_resume() { mutt_wizard_case Overlay.test_namespace_resume_collision_and_retry; }
-t_mutt_wizard_namespace_legacy() { mutt_wizard_case Overlay.test_namespace_legacy_root_recognized_without_reinterpretation; }
 t_mutt_wizard_namespace_unknown() { mutt_wizard_case Overlay.test_namespace_unrecognized_legacy_refused; }
 t_mutt_wizard_namespace_store() { mutt_wizard_case Overlay.test_namespace_nondefault_active_store; }
 t_mutt_wizard_namespace_fallback() { mutt_wizard_case Overlay.test_namespace_without_policy_keeps_root; }

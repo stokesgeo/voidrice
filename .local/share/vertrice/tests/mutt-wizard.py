@@ -1,5 +1,5 @@
 #!/usr/local/bin/python3
-"""Synthetic HOME/keyring/pass; native curl parser/bad-CA loopback and parsers.
+"""Synthetic HOME/age identity/passage; native curl parser/bad-CA loopback and parsers.
 Enrollment connections are mocked; no provider access or owner credentials.
 """
 import hashlib
@@ -17,6 +17,8 @@ import unittest
 
 REPO = Path(__file__).resolve().parents[4]
 ASSETS = REPO / '.local/share/openbsd/mail/mutt-wizard'
+PASSAGE = REPO / '.local/bin/openbsd/passage'
+STORE = '.local/share/vertrice-mail-passage'
 A = 'alice@example.invalid'
 B = 'bob@example.invalid'
 SECRET = '  Synthetic-MW-Canary-\\"+$!  '
@@ -24,8 +26,8 @@ MOCK = r'''#!/usr/local/bin/python3
 import json, os, sys, time
 from pathlib import Path
 name=Path(sys.argv[0]).name; h=Path(os.environ['HOME'])
-fault=os.environ.get('FAULT',''); store=Path(os.environ.get('PASSWORD_STORE_DIR',str(h/'.password-store')))
-rootstore=Path(os.environ.get('FIXTURE_STORE',str(h/'.password-store')))
+fault=os.environ.get('FAULT',''); store=Path(os.environ.get('PASSAGE_DIR',str(h/'.local/share/vertrice-mail-passage/store')))
+rootstore=Path(os.environ.get('FIXTURE_STORE',str(h/'.local/share/vertrice-mail-passage/store')))
 secret=(h/'expected-secret').read_text() if (h/'expected-secret').exists() else '  Synthetic-MW-Canary-\\"+$!  '
 assert all(secret not in v for v in sys.argv+list(os.environ.values()))
 with (h/'calls').open('a') as f: f.write(json.dumps([name,sys.argv[1:],str(store)])+'\n')
@@ -50,11 +52,11 @@ if name=='curl':
     with (h/'auth-released').open('a') as f: f.write('synthetic authentication\n')
     if fault=='auth' or fault=='auth-once' and once('auth'): sys.exit(67)
     if fault=='external-edit': (h/'.mbsyncrc').write_text('# external edit\n')
-    if fault=='mail-policy-change': (rootstore/'mail/.gpg-id').write_bytes((rootstore/'.gpg-id').read_bytes())
+    if fault=='mail-policy-change': (rootstore/'mail/.age-recipients').write_bytes((rootstore/'.age-recipients').read_bytes())
     if fault=='late-symlink': (h/'.mbsyncrc').symlink_to(h/'foreign')
     print('* LIST (\\HasNoChildren) "/" "INBOX"\r')
     sys.exit(0)
-if name=='pass':
+if name=='passage':
     assert sys.argv[1] in ['insert','show']
     record=Path(os.environ.get('XDG_CONFIG_HOME',str(h/'.config')))/'mutt/.mw-pending/record'
     assert record.is_file() and record.stat().st_mode & 0o777 == 0o600
@@ -62,13 +64,12 @@ if name=='pass':
     if sys.argv[1]=='insert':
         assert store!=rootstore
         policy=rootstore
-        if (policy/'mail/.gpg-id').is_file() and sys.argv[-1] not in os.environ.get('ROOT_PROFILE','').split():
+        if (policy/'mail/.age-recipients').is_file() and sys.argv[-1] not in os.environ.get('ROOT_PROFILE','').split():
             policy=policy/'mail'
-        assert (store/'.gpg-id').read_bytes()==(policy/'.gpg-id').read_bytes()
+        assert (store/'.age-recipients').read_bytes()==(policy/'.age-recipients').read_bytes()
         if fault=='insert-block': block()
     if sys.argv[1]=='show' and fault=='readback-block': block()
-    if os.environ.get('MW_TRACE_NATIVE_VERIFY'): os.environ['MW_NATIVE_PASS']='1'
-    os.execv('/usr/local/bin/pass',['pass']+sys.argv[1:])
+    os.execv('/bin/sh',['sh',os.environ['MW_PASSAGE']]+sys.argv[1:])
 if name=='neomutt':
     if fault=='parser' or fault=='parser-once' and once('parser'): sys.exit(1)
     assert '-Q' in sys.argv
@@ -79,13 +80,13 @@ if name in ['mbsync','msmtp']:
 if name=='ln':
     src=Path(sys.argv[-2]); dst=Path(sys.argv[-1])
     assert src.stat().st_mode & 0o777 == 0o600
-    if fault=='link-gap' and dst.suffix=='.gpg' or fault=='lock-link-block' and dst.name=='.mw-active':
+    if fault=='link-gap' and dst.suffix=='.age' or fault=='lock-link-block' and dst.name=='.mw-active':
         os.link(src,dst); block()
-    if fault=='credential-collision' and dst.suffix=='.gpg': dst.write_text('foreign ciphertext'); sys.exit(1)
+    if fault=='credential-collision' and dst.suffix=='.age': dst.write_text('foreign ciphertext'); sys.exit(1)
     os.execv('/bin/ln',['ln']+sys.argv[1:])
 if name=='cp':
     dst=Path(sys.argv[-1])
-    if dst.name=='.gpg-id' and fault=='init-before-record-block': block()
+    if dst.name=='.age-recipients' and fault=='init-before-record-block': block()
     if dst.name=='original-muttrc':
         if fault=='init-snapshot-block': block()
         if fault=='init-snapshot-error': sys.exit(1)
@@ -205,9 +206,9 @@ main(int argc, char **argv)
 		errx(1, "fixture HOME missing");
 	if (asprintf(&fallback, "%s/bin/%s", home, name) == -1 ||
 	    asprintf(&calls, "%s/calls", home) == -1 ||
-	    asprintf(&default_store, "%s/.password-store", home) == -1)
+	    asprintf(&default_store, "%s/.local/share/vertrice-mail-passage/store", home) == -1)
 		err(1, "fixture allocation");
-	store = getenv("PASSWORD_STORE_DIR");
+	store = getenv("PASSAGE_DIR");
 	if (store == NULL)
 		store = default_store;
 	fault = getenv("FAULT");
@@ -274,29 +275,19 @@ class Overlay(unittest.TestCase):
         self.home = Path(self.temp.name)
         self.bin = self.home/'bin'; self.bin.mkdir()
         mock = self.bin/'mock'; mock.write_text(MOCK); mock.chmod(0o700)
-        for name in ['curl','pass','neomutt','mbsync','msmtp','ln','mv','cp']:
+        for name in ['curl','passage','neomutt','mbsync','msmtp','ln','mv','cp']:
             (self.bin/name).symlink_to(mock)
         fast = self.home/'fast-bin'; fast.mkdir()
         for name in ['cp', 'mv']:
             (fast/name).symlink_to(self.cp_mv_front)
-        # gpg-agent's socket lives in GNUPGHOME; under the runner's per-case
-        # TMPDIR its path passes the 104-byte Unix socket limit on OpenBSD.
-        self.gpg = Path(tempfile.mkdtemp(prefix='mwg', dir='/tmp'))
-        self.addCleanup(shutil.rmtree, self.gpg, True)
-        self.store = self.home/'.password-store'
-        self.env = {'HOME': str(self.home), 'GNUPGHOME': str(self.gpg), 'LC_ALL':'C', 'TERM':'xterm',
+        self.passage_root=self.home/STORE
+        self.store=self.passage_root/'store'; self.identities=self.passage_root/'identities'
+        self.env = {'HOME': str(self.home), 'LC_ALL':'C', 'TERM':'xterm', 'MW_PASSAGE': str(PASSAGE),
                     'PATH': f'{fast}:{self.bin}:/bin:/usr/bin:/usr/local/bin',
                     'GIT_CONFIG_NOSYSTEM':'1', 'GIT_CONFIG_GLOBAL':'/dev/null'}
-        self.addCleanup(lambda: subprocess.run(['gpgconf','--homedir',str(self.gpg),'--kill','gpg-agent'],
-                                               env=self.env,capture_output=True))
-        self.native(['gpg','--batch','--pinentry-mode','loopback','--passphrase','',
-                     '--quick-generate-key','MW Synthetic <fixture@example.invalid>','ed25519','cert','0'])
-        keys=self.native(['gpg','--with-colons','--list-secret-keys']).stdout
-        fpr=next(x.split(':')[9] for x in keys.splitlines() if x.startswith('fpr:'))
-        self.fpr=fpr
-        self.native(['gpg','--batch','--pinentry-mode','loopback','--passphrase','',
-                     '--quick-add-key',fpr,'cv25519','encr','0'])
-        self.native(['pass','init',fpr])
+        self.store.mkdir(mode=0o700,parents=True)
+        self.native(['age-keygen','-o',str(self.identities)])
+        (self.store/'.age-recipients').write_text(self.native(['age-keygen','-y',str(self.identities)]).stdout)
         self.git('init','-q')
         for key,value in [('user.name','Synthetic'),('user.email','fixture@example.invalid'),
                           ('commit.gpgsign','false'),('gc.auto','0'),
@@ -310,9 +301,9 @@ class Overlay(unittest.TestCase):
         hook.write_text('#!/bin/sh\nprintf hook > "$HOME/hook-ran"\nexit 1\n'); hook.chmod(0o700)
         self.before=self.git_snapshot()
 
-    def native(self, args, data=None):
+    def native(self, args, data=None, env=None):
         p=subprocess.run(args,input=data,text=True,capture_output=True,timeout=40,
-                         env=dict(self.env,PATH='/bin:/usr/bin:/usr/local/bin'))
+                         env=dict(self.env,PATH='/bin:/usr/bin:/usr/local/bin',**(env or {})))
         self.assertEqual(p.returncode,0,repr(args)+p.stderr)
         return p
 
@@ -340,7 +331,7 @@ class Overlay(unittest.TestCase):
         if trace:
             args=['/usr/bin/ktrace','-i','-t','xX','-f',str(trace),*args]
         # Own the whole fixture process group: killing only the shell on timeout
-        # leaves parser/pass children racing TemporaryDirectory cleanup.
+        # leaves parser/passage children racing TemporaryDirectory cleanup.
         with subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
                               text=True,start_new_session=True,env=dict(self.env,FAULT=fault)) as child:
             try:
@@ -364,23 +355,29 @@ class Overlay(unittest.TestCase):
         self.assertEqual(self.before,self.git_snapshot())
         self.assertFalse((self.home/'hook-ran').exists())
         for f in self.home.rglob('*'):
-            if f.is_file() and not f.is_symlink() and f.name!='mock' and self.gpg not in f.parents:
+            if f.is_file() and not f.is_symlink() and f.name!='mock':
                 self.assertNotIn(SECRET.encode(),f.read_bytes(),str(f))
         return p
 
     def ok(self,p): self.assertEqual(p.returncode,0,p.stdout+p.stderr)
     def failed(self,p): self.assertNotEqual(p.returncode,0,p.stdout+p.stderr)
     def read(self,rel): return (self.home/rel).read_bytes()
-    def show(self,email): return self.native(['pass','show',email]).stdout
+    def passage(self,*args,data=None):
+        return self.native(['/bin/sh',str(PASSAGE),*args],data,
+                           env=dict(PASSAGE_DIR=str(self.store),PASSAGE_IDENTITIES_FILE=str(self.identities)))
+    def show(self,email): return self.passage('show',email).stdout
+    def encrypt(self,path,data):
+        path.unlink(missing_ok=True)
+        self.native(['age','-e','-R',str(path.parent/'.age-recipients'),'-o',str(path)],data)
 
-    def assert_bound_passcmd(self, config, store, ref):
+    def assert_bound_passcmd(self, config, store, ref, identities=None):
         import shlex
         lines=[x for x in config.splitlines() if x.startswith('PassCmd ')]
         decoded=[shlex.split(shlex.split(x[8:])[0]) for x in lines]
-        words=next((x for x in decoded if x[-2:]==[str(store),ref]),None)
+        words=next((x for x in decoded if x[-3:]==[str(store),str(identities or self.identities),ref]),None)
         self.assertIsNotNone(words,decoded)
         self.assertEqual(words[:2],['/bin/ksh','-c'])
-        self.assertIn('PASSWORD_STORE_DIR="$1" pass show "$2"',words[2])
+        self.assertIn('PASSAGE_DIR="$1" PASSAGE_IDENTITIES_FILE="$2" passage show "$3"',words[2])
         self.assertIn('print -rn -- "$first"',words[2])
         self.assertNotIn('printf',words[2])
 
@@ -411,19 +408,19 @@ class Overlay(unittest.TestCase):
         self.keep_trace(trace,dump)
         self.assertNotIn('Synthetic-MW-Canary',dump)
         self.assertIn('ARGS',dump); self.assertIn('ENV',dump)
-        self.assertIn('/usr/local/bin/pass',dump); self.assertIn('gpg',dump)
-        # Run the real generated nested PassCmd through native ksh/pass/GPG.
+        self.assertIn('openbsd/passage/passage',dump); self.assertIn('"age"',dump)
+        # Run the real generated nested PassCmd through native ksh/passage/age.
         line=next(l for l in (self.home/'.mbsyncrc').read_text().splitlines() if l.startswith('PassCmd '))
         import shlex
         command=shlex.split(line)[1]
         p=subprocess.run(['/usr/bin/ktrace','-i','-t','xX','-f',str(self.home/'passcmd.ktrace'),
-                          '/bin/ksh','-c',command],env=dict(self.env,PATH='/bin:/usr/bin:/usr/local/bin'),text=True,capture_output=True,timeout=60)
+                          '/bin/ksh','-c',command],env=dict(self.env,PATH=f'{PASSAGE.parent}:/bin:/usr/bin:/usr/local/bin'),text=True,capture_output=True,timeout=60)
         self.assertEqual(p.returncode,0,p.stderr); self.assertEqual(p.stdout,SECRET)
         nested=subprocess.run(['/usr/bin/kdump','-t','xX','-f',str(self.home/'passcmd.ktrace')],
                               env=self.env,text=True,capture_output=True,check=True).stdout
         self.keep_trace(self.home/'passcmd.ktrace',nested)
         self.assertNotIn('Synthetic-MW-Canary',nested)
-        self.assertIn('gpg',nested)
+        self.assertIn('"age"',nested)
         # Old external producer positive control: same known synthetic bytes,
         # input via pipe, not command/env. Observer MUST catch printf argv.
         old=self.home/'old.ktrace'
@@ -439,15 +436,15 @@ class Overlay(unittest.TestCase):
     def test_core_native_tls_exec_coverage(self):
         import base64, shlex, socket, ssl, threading
         root=self.home/"private space café O'Neil"; root.mkdir(mode=0o700)
-        store=root/'pass store'; store.mkdir(mode=0o700)
-        (store/'.gpg-id').write_bytes((self.store/'.gpg-id').read_bytes())
-        (store/'.gpg-id').chmod(0o600)
+        mailroot=root/'mail passage'; store=mailroot/'store'; store.mkdir(mode=0o700,parents=True)
+        (mailroot/'identities').write_bytes(self.identities.read_bytes())
+        (store/'.age-recipients').write_bytes((self.store/'.age-recipients').read_bytes())
+        (store/'.age-recipients').chmod(0o600)
         wire_secret='-MW-Native-Canary-\\" with spaces'
-        self.env.update(PASSWORD_STORE_DIR=str(store),FIXTURE_STORE=str(store),
+        self.env.update(VERTRICE_MAIL_PASSAGE=str(mailroot),FIXTURE_STORE=str(store),
                         XDG_CONFIG_HOME=str(root/'config'),XDG_DATA_HOME=str(root/'data'),
                         XDG_CACHE_HOME=str(root/'cache'))
-        self.native(['gpg','--batch','--yes','--encrypt','-r',self.fpr,'-o',str(store/(A+'.gpg'))],
-                    data=wire_secret+'\nMW-Metadata-Canary with quotes \\\"\n')
+        self.encrypt(store/(A+'.age'),wire_secret+'\nMW-Metadata-Canary with quotes \\\"\n')
         cert=root/'localhost.pem'; key=root/'localhost.key'
         cnf=self.home/'openssl.cnf'
         cnf.write_text('[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=localhost\n[ext]\nsubjectAltName=DNS:localhost\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,digitalSignature,keyEncipherment,keyCertSign\n')
@@ -500,7 +497,7 @@ class Overlay(unittest.TestCase):
             native_trace=self.home/'isync.ktrace'
             p=subprocess.run(['/usr/bin/ktrace','-i','-t','xX','-f',str(native_trace),
                               '/usr/local/bin/mbsync','-c',str(self.home/'.mbsyncrc'),
-                              '--list-stores',A+'-remote'],env=dict(self.env,PATH='/bin:/usr/bin:/usr/local/bin'),
+                              '--list-stores',A+'-remote'],env=dict(self.env,PATH=f'{PASSAGE.parent}:/bin:/usr/bin:/usr/local/bin'),
                              text=True,capture_output=True,timeout=60)
             self.assertEqual(p.returncode,0,p.stderr+' commands='+repr(commands)+' errors='+repr(errors))
             self.assertIn('INBOX',p.stdout)
@@ -527,7 +524,7 @@ class Overlay(unittest.TestCase):
     def test_core_empty_password_archive(self):
         self.failed(self.runmw(data='yes\n\ncancel\n'))
         self.assertFalse(self.pending.exists())
-        self.assertFalse((self.store/(A+'.gpg')).exists())
+        self.assertFalse((self.store/(A+'.age')).exists())
         self.ok(self.runmw(B))
 
     def test_core_sigkill_after_atomic_lock_link(self):
@@ -567,7 +564,7 @@ class Overlay(unittest.TestCase):
         p=self.runmw(B,data='leaveaside\nyes\n',extra=['-R',B]); self.ok(p)
         self.assertIn('Incomplete setup for '+A,p.stdout)
         self.assertTrue(list(self.pending.parent.glob('.mw-pending.aside.'+A+'.*')))
-        self.assertTrue((self.store/(A+'.gpg')).exists())
+        self.assertTrue((self.store/(A+'.age')).exists())
         failure=self.runmw(data='yes\nquit\n',fault='parser'); self.failed(failure)
         self.assertTrue((self.pending/'record').is_file(),failure.stdout+failure.stderr)
         p=self.runmw(B,data='resume\nresume\nyes\n',extra=['-R',B]); self.ok(p)
@@ -577,19 +574,18 @@ class Overlay(unittest.TestCase):
 
     def test_core_policy_changed_restart_in_flow(self):
         self.failed(self.runmw(data='yes\n'+SECRET+'\nquit\n',fault='parser'))
-        policy=self.store/'.gpg-id'; policy.write_text(policy.read_text()+'# revised recipients policy\n')
+        policy=self.store/'.age-recipients'; policy.write_text(policy.read_text()+'# revised recipients policy\n')
         p=self.runmw(data='restart\nyes\n',resume=False); self.ok(p)
         self.assertIn('Recipient policy changed',p.stdout)
         self.assertTrue(list(self.pending.parent.glob('.mw-pending.policy.'+A+'.*')))
         self.assertEqual(self.show(A),SECRET+'\n')
 
     def test_core_wrong_existing_password_replaced_after_verify(self):
-        # Populate ordinary ciphertext directly with native GPG, no pass Git.
-        self.native(['gpg','--batch','--yes','--encrypt','-r',self.fpr,'-o',str(self.store/(A+'.gpg'))],
-                    data=SECRET+'\nprivate metadata old\n')
-        old=(self.store/(A+'.gpg')).read_bytes()
+        # Populate ordinary ciphertext directly with native age, no passage Git.
+        self.encrypt(self.store/(A+'.age'),SECRET+'\nprivate metadata old\n')
+        old=(self.store/(A+'.age')).read_bytes()
         self.ok(self.runmw(data='yes\nreenter\nyes\n'+SECRET+'\n',fault='auth-once'))
-        self.assertNotEqual(old,(self.store/(A+'.gpg')).read_bytes())
+        self.assertNotEqual(old,(self.store/(A+'.age')).read_bytes())
         archived=list(self.pending.parent.glob('.mw-pending.complete.'+A+'.*'))[-1]
         stage=Path((archived/'record').read_text().splitlines()[7])
         self.assertFalse(stage.exists())
@@ -604,11 +600,13 @@ class Overlay(unittest.TestCase):
         (self.home/'expected-secret').unlink()
         root=self.home/'private space café'; root.mkdir(mode=0o700)
         self.env.update(XDG_CONFIG_HOME=str(root/'config'),XDG_DATA_HOME=str(root/'data'),
-                        XDG_CACHE_HOME=str(root/'cache'),MBSYNCRC=str(root/'mbsyncrc'))
-        # Mock pass's journal assertion is rooted at its original HOME; use
+                        XDG_CACHE_HOME=str(root/'cache'),MBSYNCRC=str(root/'mbsyncrc'),
+                        VERTRICE_MAIL_PASSAGE=str(self.passage_root))
+        # Mock passage's journal assertion is rooted at its original HOME; use
         # the already native stored credential so no fixture insert needed.
-        (self.bin/'pass').unlink(); (self.bin/'pass').symlink_to('/usr/local/bin/pass')
-        self.native(['gpg','--batch','--yes','--encrypt','-r',self.fpr,'-o',str(self.store/(A+'.gpg'))],data=SECRET+'\n')
+        (self.bin/'passage').unlink()
+        (self.bin/'passage').write_text('#!/bin/sh\nexec /bin/sh "$MW_PASSAGE" "$@"\n'); (self.bin/'passage').chmod(0o700)
+        self.encrypt(self.store/(A+'.age'),SECRET+'\n')
         self.ok(self.runmw())
         self.assertEqual(self.show(A),SECRET+'\n')
         self.ok(self.runmw(B))
@@ -678,7 +676,7 @@ maildir=/synthetic/mail
     def test_core_staged_network_retry_does_not_reinsert(self):
         self.ok(self.runmw(data='yes\n'+SECRET+'\nretry\nyes\n',fault='auth-once'))
         calls=[json.loads(x) for x in (self.home/'calls').read_text().splitlines()]
-        self.assertEqual(sum(c[0]=='pass' and c[1][0]=='insert' for c in calls),1)
+        self.assertEqual(sum(c[0]=='passage' and c[1][0]=='insert' for c in calls),1)
         self.assertEqual(sum(c[0]=='curl' for c in calls),2)
 
     def test_core_static_failure_categories(self):
@@ -687,7 +685,7 @@ maildir=/synthetic/mail
                               (67,'Authentication rejected')]:
             p=self.runmw(data='yes\n'+SECRET+'\nquit\n',fault='curl-status-'+str(status))
             self.failed(p); self.assertIn(reason,p.stderr); self.assertFalse(self.pending.exists())
-            self.assertFalse((self.store/(A+'.gpg')).exists())
+            self.assertFalse((self.store/(A+'.age')).exists())
         p=self.runmw(data='yes\n'+SECRET+'\nquit\n',fault='malformed-list')
         self.failed(p); self.assertIn('Malformed IMAP LIST',p.stderr)
 
@@ -766,28 +764,28 @@ maildir=/synthetic/mail
         answers=[os.environ['MW_ENDPOINT_ANSWER']] if 'MW_ENDPOINT_ANSWER' in os.environ else ['', 'y', 'Y', 'yes', 'YeS']
         for answer in answers:
             self.failed(self.runmw(data=answer+'\n'+SECRET+'\nquit\n',fault='tls'))
-            self.assertFalse((self.store/(A+'.gpg')).exists())
+            self.assertFalse((self.store/(A+'.age')).exists())
             self.assertFalse((self.home/'auth-released').exists())
             self.assertFalse((self.home/'.mbsyncrc').exists())
             self.assertFalse(self.pending.exists())
             self.assertTrue(list(self.pending.parent.glob('.mw-pending.cancelled.'+A+'.*')))
         calls=[line for line in (self.home/'calls').read_text().splitlines()
-               if json.loads(line)[0] in ['pass','curl']]
+               if json.loads(line)[0] in ['passage','curl']]
         for answer in ['n','NO']:
             p=self.runmw(data=answer+'\n'); self.failed(p)
             self.assertIn('cancelled',p.stderr+p.stdout)
             self.assertEqual([line for line in (self.home/'calls').read_text().splitlines()
-                              if json.loads(line)[0] in ['pass','curl']],calls)
+                              if json.loads(line)[0] in ['passage','curl']],calls)
         p=self.runmw(data='what\nedit\ncorrect.example.invalid\ncorrect@example.invalid\ny\n'+SECRET+'\nquit\n',fault='tls')
         self.failed(p)
         self.assertIn('Choose Enter, yes, no or edit.',p.stderr+p.stdout)
         self.assertIn('Server: imaps://correct.example.invalid:993; login: correct@example.invalid',p.stdout)
         self.assertFalse((self.home/'auth-released').exists())
         self.ok(self.runmw(data='\n'+SECRET+'\n'))
-        cipher=(self.store/(A+'.gpg')).read_bytes(); configs=self.configs()
+        cipher=(self.store/(A+'.age')).read_bytes(); configs=self.configs()
         released=(self.home/'auth-released').read_bytes()
         self.failed(self.lifecycle(['-e',A],data='\nquit\n',fault='tls'))
-        self.assertEqual(cipher,(self.store/(A+'.gpg')).read_bytes())
+        self.assertEqual(cipher,(self.store/(A+'.age')).read_bytes())
         self.assertEqual(configs,self.configs())
         self.assertEqual(released,(self.home/'auth-released').read_bytes())
         self.assertFalse(self.pending.exists())
@@ -803,7 +801,7 @@ maildir=/synthetic/mail
         # boundary before supplying any action or synthetic credential.
         def credential_calls():
             path=self.home/'calls'
-            return [line for line in path.read_text().splitlines() if json.loads(line)[0] in ['pass','curl']] if path.exists() else []
+            return [line for line in path.read_text().splitlines() if json.loads(line)[0] in ['passage','curl']] if path.exists() else []
         calls=credential_calls()
         pid,fd=pty.fork()
         if pid==0:
@@ -828,7 +826,7 @@ maildir=/synthetic/mail
                     marker,response=script[sent]; found=transcript.find(marker,cursor)
                     if found>=0:
                         if marker==b'Use this server?':
-                            self.assertEqual(credential_calls(),calls,'pass/curl ran before endpoint consent')
+                            self.assertEqual(credential_calls(),calls,'passage/curl ran before endpoint consent')
                         os.write(fd,response); cursor=found+len(marker); sent+=1
                 got,st=os.waitpid(pid,os.WNOHANG)
                 if got: status=st; break
@@ -899,7 +897,7 @@ maildir=/synthetic/mail
         for answer in ['n','','y','Y','yes']:
             self.tty_endpoint(A,answer)
         self.tty_endpoint(A,'edit',edit=True)
-        self.assertFalse((self.store/(A+'.gpg')).exists())
+        self.assertFalse((self.store/(A+'.age')).exists())
 
     def test_namespace_endpoint_real_tty(self):
         mail=self.mail_policy()
@@ -908,13 +906,13 @@ maildir=/synthetic/mail
             self.assertNotIn(b'Resuming unfinished setup',transcript)
             self.assertFalse(self.pending.exists())
         self.tty_endpoint(A,'edit',edit=True)
-        self.assertFalse((mail/(A+'.gpg')).exists())
+        self.assertFalse((mail/(A+'.age')).exists())
         self.ok(self.runmw(data='\n'+SECRET+'\n'))
-        self.assertTrue((mail/(A+'.gpg')).is_file())
+        self.assertTrue((mail/(A+'.age')).is_file())
 
     def test_resume_real_tty_enter(self):
         self.failed(self.runmw(fault='parser',data='\n'+SECRET+'\nquit\n'))
-        cipher=(self.store/(A+'.gpg')).read_bytes()
+        cipher=(self.store/(A+'.age')).read_bytes()
         pid,fd=pty.fork()
         if pid==0:
             os.execve(str(self.candidate),[str(self.candidate),'-a',A,'-i','imap.example.invalid'],self.env)
@@ -943,7 +941,7 @@ maildir=/synthetic/mail
         finally:
             if status is None: os.killpg(pid,signal.SIGKILL); os.waitpid(pid,0)
             os.close(fd)
-        self.assertEqual(cipher,(self.store/(A+'.gpg')).read_bytes())
+        self.assertEqual(cipher,(self.store/(A+'.age')).read_bytes())
         self.assertFalse(self.pending.exists())
 
     def legacy_core(self):
@@ -979,13 +977,13 @@ maildir=/synthetic/mail
             os.close(fd)
         record=(self.pending/'record').read_text().splitlines()
         self.assertEqual(record[0],'mw-pending-v4'); self.assertEqual(record[10],'collecting')
-        self.assertFalse((self.store/(A+'.gpg')).exists())
+        self.assertFalse((self.store/(A+'.age')).exists())
         self.assertFalse((self.pending.parent/'.mw-active').exists())
         peer=(self.pending/'peers').read_text()
         self.assertIn(B,peer)
-        before=(self.store/(B+'.gpg')).read_bytes()
+        before=(self.store/(B+'.age')).read_bytes()
         self.ok(self.runmw())
-        self.assertEqual((self.store/(B+'.gpg')).read_bytes(),before)
+        self.assertEqual((self.store/(B+'.age')).read_bytes(),before)
         self.assertFalse(self.pending.exists())
         self.assertIn(b'auto_view text/html',self.read('.config/mutt/accounts/'+A+'.muttrc'))
 
@@ -1004,9 +1002,9 @@ maildir=/synthetic/mail
         record=(self.pending/'record').read_text().splitlines()
         self.assertEqual(record[0],'mw-pending-v4')
         self.assertIn(record[10],['credential-saved','config-pending'])
-        cipher=(self.store/(A+'.gpg')).read_bytes()
+        cipher=(self.store/(A+'.age')).read_bytes()
         p=self.runmw(data='\n'); self.ok(p); self.assertNotIn('Password:',p.stdout)
-        self.assertEqual((self.store/(A+'.gpg')).read_bytes(),cipher)
+        self.assertEqual((self.store/(A+'.age')).read_bytes(),cipher)
         self.assertIn('print -rn --',self.read('.mbsyncrc').decode())
         self.assertNotIn('printf',next(x for x in self.read('.mbsyncrc').decode().splitlines() if x.startswith('PassCmd ')))
 
@@ -1018,7 +1016,7 @@ maildir=/synthetic/mail
         config=self.home/'.mbsyncrc'
         command=next(x for x in config.read_text().splitlines() if x.startswith('PassCmd '))
         self.assertIn('printf',command)
-        cipher=(self.store/(A+'.gpg')).read_bytes()
+        cipher=(self.store/(A+'.age')).read_bytes()
         # Native config parse must not evaluate the old producer. Upgrade in
         # ordinary edit before selecting any channel for an actual sync.
         trace=self.home/'legacy-parse.ktrace'
@@ -1032,7 +1030,7 @@ maildir=/synthetic/mail
         self.assertNotIn('Synthetic-MW-Canary',dump)
         line=next(x for x in config.read_text().splitlines() if x.startswith('PassCmd '))
         self.assertNotIn('printf',line); self.assertIn('print -rn --',line)
-        self.assertEqual((self.store/(A+'.gpg')).read_bytes(),cipher)
+        self.assertEqual((self.store/(A+'.age')).read_bytes(),cipher)
 
     def test_afterrepair_html_whitelist_exact(self):
         source=self.candidate.read_text()
@@ -1120,16 +1118,16 @@ maildir=/synthetic/mail
 
     def test_checkpoint_next_invocation_resume(self):
         self.failed(self.runmw(fault='parser',data='yes\n'+SECRET+'\nquit\n'))
-        cipher=(self.store/(A+'.gpg')).read_bytes()
+        cipher=(self.store/(A+'.age')).read_bytes()
         self.assertIn('credential-saved', (self.pending/'record').read_text())
         self.assertFalse((self.home/'.mbsyncrc').exists())
         self.ok(self.runmw(data='\n'))
-        self.assertEqual((self.store/(A+'.gpg')).read_bytes(),cipher)
+        self.assertEqual((self.store/(A+'.age')).read_bytes(),cipher)
         self.ok(self.runmw(B))
 
     def test_invalid_only_staged_and_correct_retry(self):
         self.failed(self.runmw(fault='auth',data='yes\n'+SECRET+'\nquit\n'))
-        self.assertFalse((self.store/(A+'.gpg')).exists())
+        self.assertFalse((self.store/(A+'.age')).exists())
         self.ok(self.runmw(data='yes\n'+SECRET+'\nunknown-choice\nretry\nyes\n'+SECRET+'\n',fault='auth-once'))
 
     def test_marker_failure_restores_A_before_resume_B(self):
@@ -1158,19 +1156,19 @@ maildir=/synthetic/mail
 
     def test_credential_collision(self):
         self.failed(self.runmw(fault='credential-collision'))
-        self.assertEqual((self.store/(A+'.gpg')).read_text(),'foreign ciphertext')
+        self.assertEqual((self.store/(A+'.age')).read_text(),'foreign ciphertext')
 
     def test_legacy_refused(self):
         (self.home/'.mbsyncrc').write_text('IMAPStore legacy\nHost nowhere.invalid\n')
         self.failed(self.runmw())
-        self.assertFalse((self.store/(A+'.gpg')).exists())
+        self.assertFalse((self.store/(A+'.age')).exists())
         (self.home/'.mbsyncrc').write_text('# static foreign bytes\n')
         reader=self.home/'.config/mutt/muttrc'
         for text in ['source "foreign.muttrc"\n', 'ifdef imap "macro index i1 x"\n']:
             reader.write_text(text)
             self.failed(self.runmw())
             self.assertEqual(reader.read_text(),text)
-            self.assertFalse((self.store/(A+'.gpg')).exists())
+            self.assertFalse((self.store/(A+'.age')).exists())
 
     def test_binding_collision_more_than_nine(self):
         reader=self.home/'.config/mutt/muttrc'; reader.parent.mkdir(parents=True)
@@ -1241,222 +1239,94 @@ maildir=/synthetic/mail
         self.assertIn(b'macro index,pager i10<Enter> ',reader)
         self.assertIn(b'macro index,pager i1<Enter> ',reader)
 
-    def mail_policy(self, signed=False):
-        """Second synthetic recipient; never initialize in the Git-backed store."""
-        self.native(['gpg','--batch','--pinentry-mode','loopback','--passphrase','',
-                     '--quick-generate-key','Mail Synthetic <mail@example.invalid>','ed25519','cert','0'])
-        keys=self.native(['gpg','--with-colons','--list-secret-keys']).stdout
-        self.mail_fpr=[x.split(':')[9] for x in keys.splitlines() if x.startswith('fpr:')][-1]
-        self.native(['gpg','--batch','--pinentry-mode','loopback','--passphrase','',
-                     '--quick-add-key',self.mail_fpr,'cv25519','encr','0'])
-        stage=self.home/'policy-stage'
-        if signed:
-            self.native(['gpg','--batch','--pinentry-mode','loopback','--passphrase','',
-                         '--quick-add-key',self.mail_fpr,'ed25519','sign','0'])
-        self.native(['env','-u','PASSWORD_STORE_KEY',
-                     'PASSWORD_STORE_DIR='+str(stage),
-                     'PASSWORD_STORE_SIGNING_KEY='+(self.mail_fpr if signed else ''),
-                     'pass','init',self.mail_fpr])
-        if signed:
-            self.assertTrue((stage/'.gpg-id.sig').is_file())
+    def mail_policy(self):
+        """Second synthetic recipient in mail/; its identity joins the store's."""
+        self.root_identity=self.home/'root-identity'
+        self.root_identity.write_bytes(self.identities.read_bytes())
+        self.mail_identity=self.home/'mail-identity'
+        self.native(['age-keygen','-o',str(self.mail_identity)])
+        recipient=self.native(['age-keygen','-y',str(self.mail_identity)]).stdout
+        with self.identities.open('a') as out: out.write(self.mail_identity.read_text())
         mail=self.store/'mail'; mail.mkdir(mode=0o700)
-        for meta in stage.iterdir():
-            os.link(meta,mail/meta.name)  # absent-only native metadata publication
+        (mail/'.age-recipients').write_text(recipient); (mail/'.age-recipients').chmod(0o600)
         (mail/'foreign').write_text('mail namespace foreign\n')
         self.mail_before={p:p.read_bytes() for p in mail.iterdir()}
         return mail
 
+    def decrypts(self, identity, path):
+        return subprocess.run(['/usr/local/bin/age','-d','-i',str(identity),str(path)],
+                              capture_output=True,timeout=20).returncode==0
+
     def test_namespace_native_recipients_and_next_invocation(self):
-        root=(self.store/'.gpg-id').read_bytes()
+        root=(self.store/'.age-recipients').read_bytes()
         mail=self.mail_policy()
         self.ok(self.runmw())
         self.ok(self.runmw(B))  # no new command or inherited namespace option
         for email in (A,B):
-            self.assertFalse((self.store/(email+'.gpg')).exists())
+            self.assertFalse((self.store/(email+'.age')).exists())
             self.assertEqual(self.show('mail/'+email),SECRET+'\n')
-            packets=self.native(['gpg','--batch','--list-packets',str(mail/(email+'.gpg'))]).stdout
-            keys=self.native(['gpg','--with-colons','--list-keys',self.mail_fpr]).stdout
-            encryption_id=next(x.split(':')[4] for x in keys.splitlines() if x.startswith('sub:') and 'e' in x.split(':')[11])
-            self.assertIn('keyid '+encryption_id,packets)
-        self.assertEqual((self.store/'.gpg-id').read_bytes(),root)
+            # Encrypted to the mail recipient only: its identity alone decrypts.
+            self.assertTrue(self.decrypts(self.mail_identity,mail/(email+'.age')))
+            self.assertFalse(self.decrypts(self.root_identity,mail/(email+'.age')))
+        self.assertEqual((self.store/'.age-recipients').read_bytes(),root)
         for p,data in self.mail_before.items(): self.assertEqual(p.read_bytes(),data)
         archive=next((self.home/'.config/mutt').glob('.mw-pending.complete.*'))
         record=(archive/'record').read_text().splitlines()
-        self.assertEqual(record[14:18],['mail/'+A,str(mail),hashlib.sha256((mail/'.gpg-id').read_bytes()).hexdigest(),'absent'])
+        self.assertEqual(record[0],'mw-pending-v5')
+        self.assertEqual(record[14:],['mail/'+A,str(mail),hashlib.sha256((mail/'.age-recipients').read_bytes()).hexdigest()])
         self.assertFalse(Path(record[7]).exists())
         config=self.read('.mbsyncrc').decode()
         self.assert_bound_passcmd(config,self.store,'mail/'+A)
 
-    def test_namespace_signed_and_conflicting_overrides(self):
-        mail=self.mail_policy(signed=True)
-        self.env['PASSWORD_STORE_KEY']=self.fpr
-        self.failed(self.runmw())
-        self.assertFalse(self.pending.exists())
-        self.env['PASSWORD_STORE_KEY']=self.mail_fpr
-        self.env['PASSWORD_STORE_SIGNING_KEY']=self.fpr
-        self.failed(self.runmw())
-        self.env['PASSWORD_STORE_SIGNING_KEY']=self.mail_fpr
-        self.env['PASSWORD_STORE_GPG_OPTS']='--recipient '+self.fpr
-        self.failed(self.runmw())
-        del self.env['PASSWORD_STORE_GPG_OPTS']
+    def test_namespace_conflicting_overrides(self):
+        mail=self.mail_policy()
+        for name,value in (('PASSAGE_RECIPIENTS','age1synthetic'),
+                           ('PASSAGE_RECIPIENTS_FILE',str(self.store/'.age-recipients')),
+                           ('PASSAGE_AGE','/usr/local/bin/age')):
+            with self.subTest(name=name):
+                self.env[name]=value
+                self.failed(self.runmw())
+                self.assertFalse(self.pending.exists())
+                self.assertFalse((mail/(A+'.age')).exists())
+                del self.env[name]
+        # A main store named by PASSAGE_DIR is never mail's.
+        main=self.home/'main-store'; main.mkdir(mode=0o700)
+        self.env.update(PASSAGE_DIR=str(main),PASSAGE_IDENTITIES_FILE=str(self.home/'main-identities'))
         self.ok(self.runmw())
+        self.assertEqual(list(main.iterdir()),[])
         self.assertEqual(self.show('mail/'+A),SECRET+'\n')
-        (mail/'.gpg-id.sig').write_bytes(b'invalid synthetic signature')
-        self.failed(self.runmw(B))
-
-    def trace_native_verification(self):
-        """Trace the installed pass -> installed gpg boundary, never plaintext/IDs."""
-        self.env.pop('PASSWORD_STORE_KEY', None)
-        self.env['PASSWORD_STORE_SIGNING_KEY']=self.mail_fpr
-        self.env['MW_TRACE_NATIVE_VERIFY']='1'
-        shim=self.bin/'gpg'
-        shim.write_text('''#!/usr/local/bin/python3
-import json, os, subprocess, sys
-from pathlib import Path
-p=subprocess.run(['/usr/local/bin/gpg',*sys.argv[1:]])
-if '--verify' in sys.argv:
-    with (Path(os.environ['HOME'])/'native-verify').open('a') as f:
-        f.write(json.dumps(dict(native=os.environ.get('MW_NATIVE_PASS',''),
-            store=os.environ.get('PASSWORD_STORE_DIR',''),
-            override=bool(os.environ.get('PASSWORD_STORE_KEY')),
-            pinned=bool(os.environ.get('PASSWORD_STORE_SIGNING_KEY')),
-            policy=str(Path(sys.argv[-1])), status=p.returncode))+'\\n')
-sys.exit(p.returncode)
-''')
-        shim.chmod(0o700)
-
-    def verification_trace(self):
-        trace=self.home/'native-verify'
-        return [json.loads(line) for line in trace.read_text().splitlines()] if trace.exists() else []
-
-    def assert_namespace_refusal_artifacts(self, mail):
-        self.assertFalse((mail/(A+'.gpg')).exists())
-        self.assertFalse((self.store/(A+'.gpg')).exists())
-        self.assertFalse(self.pending.exists())
-        self.assertEqual(list(self.home.glob('.mw-credential.*')),[])
-        self.assertEqual(list((self.home/'.config/mutt').glob('.mw-pending.complete.*')),[])
-        calls=self.home/'calls'
-        if calls.exists():
-            self.assertFalse(any(json.loads(line)[0] in ('curl','pass')
-                                 for line in calls.read_text().splitlines()))
-
-    def test_namespace_signed_native_verification_without_key_override(self):
-        root=(self.store/'.gpg-id').read_bytes()
-        mail=self.mail_policy(signed=True)
-        self.trace_native_verification()
-        self.ok(self.runmw())
-        self.assertNotIn('PASSWORD_STORE_KEY',self.env)
-        self.assertEqual(self.show('mail/'+A),SECRET+'\n')
-        archive=next((self.home/'.config/mutt').glob('.mw-pending.complete.*'))
-        record=(archive/'record').read_text().splitlines()
-        stage=Path(record[7])
-        self.assertNotEqual(stage,self.store)
-        self.assertNotEqual(stage,mail)
-        self.assertFalse(stage.exists())
-        self.assertEqual(record[16],hashlib.sha256((mail/'.gpg-id').read_bytes()).hexdigest())
-        self.assertEqual(record[17],hashlib.sha256((mail/'.gpg-id.sig').read_bytes()).hexdigest())
-        self.assertNotEqual(subprocess.run(['git','-C',str(stage),'rev-parse',
-                            '--is-inside-work-tree'],env=self.env,
-                            capture_output=True,timeout=20).returncode,0)
-        verified=[v for v in self.verification_trace() if v['native']=='1']
-        self.assertTrue(verified)
-        self.assertEqual(verified,[dict(native='1',store=str(stage),override=False,
-                                        pinned=True,policy=str(stage/'.gpg-id'),status=0)])
-        # Inspect recipient metadata, not successful decryption alone: both
-        # synthetic private keys are present, so decryption cannot distinguish A/B.
-        packets=self.native(['gpg','--batch','--list-packets',str(mail/(A+'.gpg'))]).stdout
-        keys=self.native(['gpg','--with-colons','--list-keys',self.mail_fpr]).stdout
-        recipient=next(x.split(':')[4] for x in keys.splitlines()
-                       if x.startswith('sub:') and 'e' in x.split(':')[11])
-        self.assertIn('keyid '+recipient,packets)
-        self.assertEqual((self.store/'.gpg-id').read_bytes(),root)
-        for p,data in self.mail_before.items(): self.assertEqual(p.read_bytes(),data)
-
-    def native_signed_refusal(self, wrong_pin=False):
-        mail=self.mail_policy(signed=True)
-        self.trace_native_verification()
-        if wrong_pin: self.env['PASSWORD_STORE_SIGNING_KEY']=self.fpr
-        else: (mail/'.gpg-id.sig').write_bytes(b'invalid synthetic signature')
-        self.failed(self.runmw())
-        self.assert_namespace_refusal_artifacts(mail)
-        self.assertFalse(any(v['native'] for v in self.verification_trace()))
-        # MW refuses before insert; independently exercise native nearest-policy
-        # verification. Native pass may return zero after a late failure, so the
-        # diagnostic and absent ciphertext, not exit status, establish refusal.
-        direct=self.home/'direct-native'; direct.mkdir(mode=0o700)
-        nested=direct/'mail'; nested.mkdir(mode=0o700)
-        (direct/'.gpg-id').write_bytes((self.store/'.gpg-id').read_bytes())
-        for meta in ('.gpg-id','.gpg-id.sig'):
-            (nested/meta).write_bytes((mail/meta).read_bytes())
-        p=subprocess.run(['/usr/local/bin/pass','insert','-m','-f','mail/probe'],
-                         input=SECRET+'\n',text=True,capture_output=True,timeout=20,
-                         env=dict(self.env,PASSWORD_STORE_DIR=str(direct),MW_NATIVE_PASS='direct'))
-        self.assertNotIn(SECRET,p.stdout+p.stderr)
-        self.assertIn('is invalid',p.stderr)
-        self.assertEqual(list(direct.rglob('*.gpg')),[])
-        verified=[v for v in self.verification_trace() if v['native']=='direct']
-        self.assertEqual(len(verified),1)
-        self.assertEqual(verified[0],dict(native='direct',store=str(direct),override=False,
-                         pinned=True,policy=str(nested/'.gpg-id'),status=0 if wrong_pin else 2))
-        self.assert_namespace_refusal_artifacts(mail)
-
-    def test_namespace_signed_native_tampered_refusal(self):
-        self.native_signed_refusal()
-
-    def test_namespace_signed_native_wrong_pin_refusal(self):
-        self.native_signed_refusal(wrong_pin=True)
+        self.assert_bound_passcmd(self.read('.mbsyncrc').decode(),self.store,'mail/'+A)
 
     def test_namespace_unsafe_policy(self):
         mail=self.mail_policy()
-        policy=mail/'.gpg-id'; data=policy.read_bytes()
-        policy.unlink(); policy.symlink_to(self.store/'.gpg-id')
+        policy=mail/'.age-recipients'; data=policy.read_bytes()
+        policy.unlink(); policy.symlink_to(self.store/'.age-recipients')
         self.failed(self.runmw())
         policy.unlink(); policy.write_bytes(data); policy.chmod(0o666)
         self.failed(self.runmw())
         policy.chmod(0o600); mail.chmod(0o777)
         self.failed(self.runmw())
         mail.chmod(0o700)
-        (mail/(A+'.gpg')).symlink_to(self.store/'foreign')
+        (mail/(A+'.age')).symlink_to(self.store/'foreign')
         self.failed(self.runmw())
         self.assertFalse(self.pending.exists())
 
     def test_namespace_policy_change_and_resume_refused(self):
         mail=self.mail_policy()
         self.failed(self.runmw(fault='mail-policy-change',data='yes\n'+SECRET+'\nquit\n'))
-        self.assertFalse((mail/(A+'.gpg')).exists())
+        self.assertFalse((mail/(A+'.age')).exists())
         self.assertTrue(self.pending.exists())
         self.failed(self.runmw(data='\n'+SECRET+'\n'))
-        self.assertFalse((mail/(A+'.gpg')).exists())
+        self.assertFalse((mail/(A+'.age')).exists())
 
     def test_namespace_resume_collision_and_retry(self):
         mail=self.mail_policy()
         self.failed(self.runmw(fault='parser',data='yes\n'+SECRET+'\nquit\n'))
-        cipher=(mail/(A+'.gpg')).read_bytes()
+        cipher=(mail/(A+'.age')).read_bytes()
         self.ok(self.runmw(data='\n'))
-        self.assertEqual((mail/(A+'.gpg')).read_bytes(),cipher)
+        self.assertEqual((mail/(A+'.age')).read_bytes(),cipher)
         self.failed(self.runmw(B,fault='credential-collision'))
-        self.assertEqual((mail/(B+'.gpg')).read_text(),'foreign ciphertext')
-
-    def test_namespace_legacy_root_recognized_without_reinterpretation(self):
-        self.ok(self.runmw())
-        config=self.home/'.mbsyncrc'
-        # Exact installed pre-namespace format, not an arbitrary executable ref.
-        source=self.candidate.read_text()
-        generator=source[source.index('mw_passcmd()'):source.index('mw_shquote()')]
-        legacy=self.native(['/bin/ksh','-c',generator+'\nmw_ref=$1; mw_passcmd legacy','fixture',A]).stdout.strip()
-        text=config.read_text()
-        line=next(x for x in text.splitlines() if x.startswith('PassCmd '))
-        self.assertIn('printf',legacy)
-        config.write_text(text.replace(line,legacy))
-        root=(self.store/(A+'.gpg')).read_bytes()
-        self.mail_policy()
-        self.ok(self.lifecycle(['-e',A,'-n','Still Root']))
-        self.assertEqual((self.store/(A+'.gpg')).read_bytes(),root)
-        self.assertFalse((self.store/'mail'/(A+'.gpg')).exists())
-        self.assert_bound_passcmd(config.read_text(),self.store,A)
-        self.ok(self.lifecycle(['-R',A]))
-        self.ok(self.lifecycle(['-D',A]))
-        self.assertEqual((self.store/(A+'.gpg')).read_bytes(),root)
+        self.assertEqual((mail/(B+'.age')).read_text(),'foreign ciphertext')
 
     def test_namespace_unrecognized_legacy_refused(self):
         self.ok(self.runmw())
@@ -1473,9 +1343,9 @@ sys.exit(p.returncode)
         foreign=mail/'foreign'; foreign.write_text('unrelated namespace file\n')
         self.ok(self.runmw())
         self.assertEqual(self.show(A),SECRET+'\n')
-        self.assertFalse((mail/(A+'.gpg')).exists())
+        self.assertFalse((mail/(A+'.age')).exists())
         self.assertEqual(foreign.read_text(),'unrelated namespace file\n')
-        self.assertFalse((mail/'.gpg-id').exists())
+        self.assertFalse((mail/'.age-recipients').exists())
 
     def test_namespace_absent_store_not_initialized(self):
         self.store.rename(self.home/'preserved-store')
@@ -1487,14 +1357,15 @@ sys.exit(p.returncode)
         self.assertFalse((self.home/'calls').exists())
 
     def test_namespace_nondefault_active_store(self):
-        active=self.home/'active-store'
-        self.store.rename(active); self.store=active
-        self.env.update(PASSWORD_STORE_DIR=str(active),FIXTURE_STORE=str(active))
+        active=self.home/'active passage'
+        self.passage_root.rename(active); self.passage_root=active
+        self.store=active/'store'; self.identities=active/'identities'
+        self.env.update(VERTRICE_MAIL_PASSAGE=str(active),FIXTURE_STORE=str(self.store))
         self.mail_policy()
         self.ok(self.runmw())
-        self.assertFalse((self.home/'.password-store').exists())
+        self.assertFalse((self.home/STORE).exists())
         self.assertEqual(self.show('mail/'+A),SECRET+'\n')
-        self.assert_bound_passcmd(self.read('.mbsyncrc').decode(),active,'mail/'+A)
+        self.assert_bound_passcmd(self.read('.mbsyncrc').decode(),self.store,'mail/'+A)
 
     def test_namespace_lifecycle_ABC(self):
         self.mail_policy()
@@ -1502,25 +1373,10 @@ sys.exit(p.returncode)
         for email in (A,B,'carol@example.invalid'):
             self.assertEqual(self.show('mail/'+email),SECRET+'\n')
 
-    def test_signed_recipient_metadata_and_key_override(self):
-        self.native(['gpg','--batch','--pinentry-mode','loopback','--passphrase','',
-                     '--quick-add-key',self.fpr,'ed25519','sign','0'])
-        signature=self.store/'.gpg-id.sig'
-        self.native(['gpg','--batch','--pinentry-mode','loopback','--passphrase','',
-                     '--local-user',self.fpr,'--detach-sign','--output',str(signature),str(self.store/'.gpg-id')])
-        before=signature.read_bytes()
-        self.env.update(PASSWORD_STORE_KEY=self.fpr,PASSWORD_STORE_SIGNING_KEY=self.fpr)
-        self.ok(self.runmw())
-        self.assertEqual(signature.read_bytes(),before)
-        archive=next((self.home/'.config/mutt').glob('.mw-pending.complete.*'))
-        stage=Path((archive/'record').read_text().splitlines()[7])
-        self.assertFalse(stage.exists())
-        self.assertEqual(self.show(A),SECRET+'\n')
-
     def test_stage_outside_git_required(self):
         self.native(['git','-C',str(self.home),'init','-q'])
         self.failed(self.runmw())
-        self.assertFalse((self.store/(A+'.gpg')).exists())
+        self.assertFalse((self.store/(A+'.age')).exists())
 
     def test_inherited_git_variables_cleared(self):
         self.env.update(GIT_DIR=str(self.store/'.git'),GIT_WORK_TREE=str(self.store),
@@ -1556,7 +1412,7 @@ sys.exit(p.returncode)
         for email in [A,B,c]:
             p=self.home/'.local/share/mail'/email/'INBOX/new/synthetic'
             p.parent.mkdir(parents=True,exist_ok=True); p.write_bytes(b'fixture mail\x00unchanged'); messages.append(p)
-        cipher={p:p.read_bytes() for p in self.store.rglob('*.gpg')}
+        cipher={p:p.read_bytes() for p in self.store.rglob('*.age')}
         reader=self.home/'.config/mutt/muttrc'
         foreign='\n# foreign suffix\nbind pager zz noop\n'
         with reader.open('a') as out: out.write(foreign)
@@ -1592,18 +1448,18 @@ sys.exit(p.returncode)
         self.ok(self.lifecycle(['-R',B])); self.ok(self.lifecycle(['-D',email],data=''))
         self.assertEqual(self.read('.config/mutt/accounts/'+B+'.muttrc'),before)
         self.assertNotIn(email.encode(),self.read('.mbsyncrc'))
-        self.assertTrue((self.store/(email+'.gpg')).exists())
+        self.assertTrue((self.store/(email+'.age')).exists())
 
     def test_lifecycle_edit_native_metadata_preserved(self):
-        self.native(['pass','insert','-m',A],SECRET+'\nmetadata: unchanged\n')
+        self.passage('insert','-m',A,data=SECRET+'\nmetadata: unchanged\n')
         self.before=self.git_snapshot(); (self.home/'hook-ran').unlink(missing_ok=True)
         self.ok(self.runmw(data='yes\n'))
         account=self.home/'.config/mutt/accounts'/(A+'.muttrc')
         with account.open('a') as out: out.write('# foreign account suffix\nset sort = date\n')
-        before=(self.store/(A+'.gpg')).read_bytes()
+        before=(self.store/(A+'.age')).read_bytes()
         self.ok(self.lifecycle(['-e',A,'-n','Alice New']))
         self.assertIn('# foreign account suffix\nset sort = date\n',account.read_text())
-        self.assertEqual((self.store/(A+'.gpg')).read_bytes(),before)
+        self.assertEqual((self.store/(A+'.age')).read_bytes(),before)
         self.assertEqual(self.show(A),SECRET+'\nmetadata: unchanged\n')
         self.assertIn(b'Host imap.example.invalid',self.read('.mbsyncrc'))
         self.failed(self.lifecycle(['-e',A,'-a',B]))
@@ -1624,7 +1480,7 @@ sys.exit(p.returncode)
                 self.assertEqual(self.configs(),before)
                 self.assertFalse(self.pending.exists())
                 self.assertFalse(calls.exists())
-                self.assertFalse((self.store/'carol@example.invalid.gpg').exists())
+                self.assertFalse((self.store/'carol@example.invalid.age').exists())
 
     def invalid_peer(self,args,data):
         self.ok(self.runmw()); self.ok(self.runmw(B))
@@ -1671,10 +1527,10 @@ sys.exit(p.returncode)
 
     def test_lifecycle_edit_failed_auth_unchanged(self):
         self.ok(self.runmw()); before=self.configs()
-        cipher=(self.store/(A+'.gpg')).read_bytes()
+        cipher=(self.store/(A+'.age')).read_bytes()
         self.failed(self.lifecycle(['-e',A,'-i','changed.example.invalid'],data='yes\nquit\n',fault='auth'))
         self.assertEqual(self.configs(),before)
-        self.assertEqual((self.store/(A+'.gpg')).read_bytes(),cipher)
+        self.assertEqual((self.store/(A+'.age')).read_bytes(),cipher)
         self.ok(self.lifecycle(['-e',A],data='\n'))
         # Unverified endpoint edits are abandoned on explicit quit, not resumed.
         self.assertIn(b'Host imap.example.invalid',self.read('.mbsyncrc'))
@@ -1712,7 +1568,7 @@ sys.exit(p.returncode)
         self.assertFalse(self.pending.exists()); self.assertEqual(self.configs(),before)
         self.ok(self.lifecycle(['-R',B])); self.ok(self.lifecycle(['-D',A],data=''))
         for name,args,store in map(json.loads,calls.read_text().splitlines()):
-            self.assertNotIn(name,['curl','pass'])
+            self.assertNotIn(name,['curl','passage'])
 
     def test_lifecycle_unknown_unsafe_and_foreign_blocks(self):
         self.ok(self.runmw()); before=self.configs()
@@ -1763,7 +1619,7 @@ sys.exit(p.returncode)
     def test_lifecycle_remove_postcommit_archive_failure(self): self.lifecycle_committed_failure('archive-after-commit')
 
     def test_lifecycle_remove_foreign_account_conflict(self):
-        self.ok(self.runmw()); cipher=(self.store/(A+'.gpg')).read_bytes()
+        self.ok(self.runmw()); cipher=(self.store/(A+'.age')).read_bytes()
         self.failed(self.lifecycle(['-D',A],data='',fault='removed-account-conflict'))
         account=self.home/'.config/mutt/accounts'/(A+'.muttrc')
         self.assertEqual(account.read_text(),'# foreign account edit after removal\n')
@@ -1771,7 +1627,7 @@ sys.exit(p.returncode)
         tomb=Path((self.pending/'removed-account').read_text().strip()); self.assertTrue(tomb.is_file())
         self.failed(self.lifecycle(['-D',A],data='yes\n'))
         self.assertEqual(account.read_text(),'# foreign account edit after removal\n')
-        self.assertEqual((self.store/(A+'.gpg')).read_bytes(),cipher)
+        self.assertEqual((self.store/(A+'.age')).read_bytes(),cipher)
 
     def test_lifecycle_remove_symlink_refusal(self):
         self.ok(self.runmw()); account=self.home/'.config/mutt/accounts'/(A+'.muttrc')
@@ -1781,11 +1637,11 @@ sys.exit(p.returncode)
         self.assertFalse(self.pending.exists())
 
     def test_lifecycle_edit_missing_pass_no_repair(self):
-        self.ok(self.runmw()); cipher=self.store/(A+'.gpg'); cipher.rename(self.store/'preserved.gpg')
+        self.ok(self.runmw()); cipher=self.store/(A+'.age'); cipher.rename(self.store/'preserved.age')
         before=self.configs(); (self.home/'calls').unlink()
         self.failed(self.lifecycle(['-e',A,'-n','No Repair']))
         self.assertFalse(cipher.exists()); self.assertEqual(self.configs(),before)
-        calls=(self.home/'calls').read_text(); self.assertNotIn('"pass"',calls)
+        calls=(self.home/'calls').read_text(); self.assertNotIn('"passage"',calls)
 
     def test_lifecycle_remove_unsafe_reader_no_evaluation(self):
         self.ok(self.runmw()); reader=self.home/'.config/mutt/muttrc'
@@ -1814,7 +1670,7 @@ sys.exit(p.returncode)
 
     def lifecycle_failure(self,op,phase,timing):
         self.ok(self.runmw()); self.ok(self.runmw(B))
-        before=self.configs(); cipher=(self.store/(A+'.gpg')).read_bytes()
+        before=self.configs(); cipher=(self.store/(A+'.age')).read_bytes()
         args=['-D',A] if op=='remove' else ['-e',A,'-n','Alice Updated']
         data='' if op=='remove' else 'yes\nquit\n'
         self.failed(self.lifecycle(args,data=data,fault='lifecycle-'+phase+'-'+timing))
@@ -1822,7 +1678,7 @@ sys.exit(p.returncode)
         self.assertFalse((self.pending/'committed').exists())
         if op=='remove': self.ok(self.lifecycle(args,data='yes\n'))
         else: self.ok(self.lifecycle(['-e',A],data='\n'))
-        self.assertEqual((self.store/(A+'.gpg')).read_bytes(),cipher)
+        self.assertEqual((self.store/(A+'.age')).read_bytes(),cipher)
         self.assertFalse(self.pending.exists())
 
     def test_lifecycle_remove_committed_ctrl_c(self): self.lifecycle_interrupt('remove','committed')
@@ -1861,14 +1717,14 @@ sys.exit(p.returncode)
         self.assertFalse(self.pending.exists())
 
     def test_reuse_never_overwritten(self):
-        self.native(['pass','insert','-m',A],SECRET+'\nmetadata: preserved\n')
-        # Native pass can return success despite the deliberately failing hook;
+        self.passage('insert','-m',A,data=SECRET+'\nmetadata: preserved\n')
+        # Native passage can return success despite the deliberately failing hook;
         # recapture changed index: the wizard, not this setup, must preserve it.
         self.before=self.git_snapshot()
-        ciphertext=(self.store/(A+'.gpg')).read_bytes()
+        ciphertext=(self.store/(A+'.age')).read_bytes()
         (self.home/'hook-ran').unlink(missing_ok=True)
         self.ok(self.runmw(data='yes\n'))
-        self.assertEqual((self.store/(A+'.gpg')).read_bytes(),ciphertext)
+        self.assertEqual((self.store/(A+'.age')).read_bytes(),ciphertext)
 
     def interrupt(self,fault):
         pid,fd=pty.fork()
@@ -1919,7 +1775,7 @@ sys.exit(p.returncode)
             self.assertFalse(self.pending.exists())
             self.assertEqual(self.show(A),SECRET+'\n')
             return
-        data='yes\n'+('' if (self.store/(A+'.gpg')).exists() else SECRET+'\n')
+        data='yes\n'+('' if (self.store/(A+'.age')).exists() else SECRET+'\n')
         self.ok(self.runmw(data=data))
         self.assertEqual(self.show(A),SECRET+'\n')
 

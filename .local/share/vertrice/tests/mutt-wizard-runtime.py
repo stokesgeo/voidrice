@@ -2,7 +2,7 @@
 """Source-only runtime qualification; disposable HOME, no owner state/network.
 
 The only socket fixture binds IPv4 loopback; it never accepts authentication.
-No real pass, GPG, credentials, message content, or desktop opener is used.
+No real passage, age, credentials, message content, or desktop opener is used.
 """
 import base64
 import hashlib
@@ -321,8 +321,8 @@ SyncState *
                 self.native_pass_case(mode)
 
     def native_pass_case(self, mode, generated_passcmd=None):
-        # Fixed synthetic pass stub; no keyring or owner config is accessed.
-        self.script('pass', {
+        # Fixed synthetic passage stub; no keyring or owner config is accessed.
+        self.script('passage', {
             'fail-output': "printf 'synthetic-password\\n'; exit 19\n",
             'native-fail-output': "printf 'synthetic-password\\n'; exit 19\n",
             'fail-empty': 'exit 19\n',
@@ -331,10 +331,10 @@ SyncState *
             'metadata': "printf 'synthetic-password\\nfixture-metadata\\n'\n",
         }[mode])
         # Candidate generator idiom, NOT an edit to the concurrently-owned mw
-        # patch. Check pass status before selecting a first line. OpenBSD sh uses
+        # patch. Check passage status before selecting a first line. OpenBSD sh uses
         # external printf; synthetic-only fixture, not an argv-isolation claim.
         password_command = self.script('fixture-passcmd', '''set +x
-value=$(pass show fixture@example.invalid) || exit 1
+value=$(passage show fixture@example.invalid) || exit 1
 first=${value%%'
 '*}
 [ -n "$first" ] || exit 1
@@ -346,7 +346,7 @@ unset value first
             password_command = generated_passcmd
         if mode == 'native-fail-output':
             # Bypass the checked idiom to establish native pclose failure too.
-            password_command = self.bin / 'pass'
+            password_command = self.bin / 'passage'
         listener = socket.socket()
         listener.bind(('127.0.0.1', 0))
         listener.listen(1)

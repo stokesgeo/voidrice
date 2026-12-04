@@ -6,14 +6,14 @@
   "package": "mutt-wizard-3.3.1p0v0",
   "package_url": "https://cdn.openbsd.org/pub/OpenBSD/8.0/packages/amd64/mutt-wizard-3.3.1p0v0.tgz",
   "input_provenance": "Public package scripts copied from root-owned files; hashes match installed package packing-list entries. Archive signature not independently reverified. Builds use only vendored originals by default.",
-  "modifications": "Vertrice adaptation, 2026-11-25: guarded local IMAP account enrollment/lifecycle, manual PullNew sync, disabled sending, source-owned assets and portable launcher routing. GPL-3.0, without warranty.",
+  "modifications": "Vertrice adaptation, 2026-11-25: guarded local IMAP account enrollment/lifecycle, manual PullNew sync, disabled sending, source-owned assets and portable launcher routing; 2026-12-03: credentials in passage (age) instead of pass (GnuPG). GPL-3.0, without warranty.",
   "components": {
     "mailsync": {
       "original": "originals/mailsync",
       "package_path": "bin/mailsync",
       "original_sha256": "197872ab89532771595a2cfc0e7b569ed777ee522063493ed36b405b2b24ccaf",
-      "patch_sha256": "fbdfeaaa7272ad4ae87381d8dcd381fe386f6e29129588efb68872b8aa6c9b29",
-      "output_sha256": "98ab9700e3875cbf6b1a17adfe47f156b48b1836fa57a64a8057f25cef62d508"
+      "patch_sha256": "9b867a724b95f8c29035438292befd077a3a76526588214a06b8c6a278417de2",
+      "output_sha256": "3e605b9cfaf4becb1c04767367a984cca4abd45cfa998214efba8bfd307621ff"
     },
     "openfile": {
       "original": "originals/openfile",
@@ -26,8 +26,8 @@
       "original": "originals/mw",
       "package_path": "bin/mw",
       "original_sha256": "9603e131b9ef798d930bb03c86dd9b0101f6fbbd8d47d9ce51aac13893cd907a",
-      "patch_sha256": "5c9be54ae4806f9e65cb3764fc7ae4ef44deca0cee810c3a4260360082d58ccd",
-      "output_sha256": "a5335a3772992523f8c752dbb156ad9b518f678abaad697174483908e0e3a36e"
+      "patch_sha256": "4977c5c69075ea7eb5e612c073e353c83d318788380a8018ed1af4e2cbe42242",
+      "output_sha256": "9af454a2567f1ea821d4cb2cb9529987d0a6d485990a8966ee495d0d00e4330d"
     }
   },
   "domains_sha256": "6f56a232f2f86686faee471d23ee561e98bda28f6366ef799d3d62c8b3647a71"
