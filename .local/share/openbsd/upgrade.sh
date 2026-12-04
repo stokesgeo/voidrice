@@ -18,6 +18,10 @@
 # snapshot in /bsd.upgrade and not reboot. If nobody has used the machine
 # for 30 minutes, it then reboots, and the boot installs the snapshot; if
 # somebody has, the snapshot waits for the next night and the bar says so.
+# The boot loader takes x off /bsd.upgrade when it loads it, so one left
+# without x did not install: it is removed, the bar says so, and no snapshot
+# is staged again until vertrice-upgrade is run by hand (in a terminal), or
+# a machine whose installer hangs would hang every night.
 # Packages wait for the snapshot, since they are built for the newest base.
 # A run that leaves nothing failed and nothing waiting writes the time to
 # /var/db/vertrice/updated; a failed one writes /var/db/vertrice/failed,
@@ -31,6 +35,8 @@ db=/var/db/vertrice
 mode=${1-}
 failed=
 mkdir -p "$db"
+
+staged() { [ -x /bsd.upgrade ]; }
 
 # idle: nobody has touched the keyboard, the mouse or a logged-in terminal
 # for 30 minutes. Reading a device sets its access time, which is how w(1)
@@ -62,33 +68,40 @@ if [ "$mode" != --check ]; then
 			[ "$s" -eq 0 ] || { [ "$s" -eq 2 ] || failed="$failed syspatch"; break; }
 		done
 	elif [ "$mode" != --boot ]; then
-		[ -e /bsd.upgrade ] || $stager || failed="$failed sysupgrade"
-		if [ -e /bsd.upgrade ]; then
-			if idle; then
-				rm -f "$db/busy"
-				reboot
-				exit
+		if [ -e /bsd.upgrade ] && ! staged; then
+			rm -f /bsd.upgrade
+			echo "update failed at $(date +%Y-%m-%dT%H:%M): the staged snapshot did not install; run vertrice upgrade to try again" >"$db/hold"
+		fi
+		[ ! -t 0 ] || rm -f "$db/hold"
+		if [ ! -e "$db/hold" ]; then
+			staged || $stager || failed="$failed sysupgrade"
+			if staged; then
+				if idle; then
+					rm -f "$db/busy"
+					reboot
+					exit
+				fi
+				echo "snapshot waiting: the machine was in use at $(date +%H:%M); it installs the next night it is not, or reboot" >"$db/busy"
 			fi
-			echo "snapshot waiting: the machine was in use at $(date +%H:%M); it installs the next night it is not, or reboot" >"$db/busy"
 		fi
 	fi
-	[ -e /bsd.upgrade ] || pkg_add -u -I || failed="$failed pkg_add"
+	staged || pkg_add -u -I || failed="$failed pkg_add"
 	fw_update || failed="$failed fw_update"
 	if [ -n "$failed" ]; then
 		echo "update failed at $(date +%Y-%m-%dT%H:%M):$failed (root's mail says why)" >"$db/failed"
 	else
 		rm -f "$db/failed"
-		[ -e /bsd.upgrade ] || date +%Y-%m-%dT%H:%M:%S%z >"$db/updated"
+		staged || date +%Y-%m-%dT%H:%M:%S%z >"$db/updated"
 	fi
 fi
 
 rc=0
 [ -z "$failed" ] || rc=1
-{ cat "$db/failed" 2>/dev/null
+{ cat "$db/failed" "$db/hold" 2>/dev/null
   if [ -n "$release" ]; then syspatch -c || rc=1
-  elif [ -e /bsd.upgrade ]; then
+  elif staged; then
 	cat "$db/busy" 2>/dev/null || echo 'snapshot staged: reboot to install it'
   fi
-  [ -e /bsd.upgrade ] || pkg_add -u -I -n -v | awk '/^Adding.*->/' | sort -u
+  staged || pkg_add -u -I -n -v | awk '/^Adding.*->/' | sort -u
 } >/var/db/updates.new && mv /var/db/updates.new /var/db/updates
 exit "$rc"

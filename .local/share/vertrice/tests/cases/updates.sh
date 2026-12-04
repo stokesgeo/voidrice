@@ -13,8 +13,8 @@ up_setup() {
 	touch "$T/dev/wskbd" "$T/dev/wsmouse" "$T/dev/ttyp0"
 	touch -a -t 202601010000 "$T/dev/wskbd" "$T/dev/wsmouse" "$T/dev/ttyp0"
 	echo 'puffy    ttyp0    Nov 30 01:02' >"$VT_STATE/who"
-	# sysupgrade stages a snapshot (makes /bsd.upgrade) unless told it is the latest.
-	printf '#!/bin/sh\necho sysupgrade "$@" >>"$VT_STATE/log"\n[ -e "$VT_STATE/latest" ] || : >%s/bsd.upgrade\n' "$T" >"$T/bin/sysupgrade"
+	# sysupgrade stages a snapshot (makes /bsd.upgrade, 0700) unless told it is the latest.
+	printf '#!/bin/sh\necho sysupgrade "$@" >>"$VT_STATE/log"\n[ -e "$VT_STATE/latest" ] || { : >%s/bsd.upgrade; chmod 700 %s/bsd.upgrade; }\n' "$T" "$T" >"$T/bin/sysupgrade"
 	chmod +x "$T/bin/sysupgrade"
 	bar=$(derived .local/bin/statusbar/sb-updates sb-updates "s|/var/db/updates|$T/db/updates|g; s|/var/db/vertrice|$T/db/vertrice|g")
 	printf '#!/bin/sh\n[ "$*" = "-n kern.version" ] && echo "OpenBSD %s (GENERIC.MP) #0" || exec "$VT_MOCKS/sysctl" "$@"\n' "$1" >"$T/bin/sysctl"
@@ -116,11 +116,43 @@ t_upgrade_current_own_stager() {
 	up_setup 8.0-current
 	printf '#!/bin/sh
 echo stager "$@" >>"$VT_STATE/log"
-: >%s/bsd.upgrade
-' "$T" >"$T/stager"; chmod +x "$T/stager"
+: >%s/bsd.upgrade; chmod 700 %s/bsd.upgrade
+' "$T" "$T" >"$T/stager"; chmod +x "$T/stager"
 	"$VT_SH" "$up" || fail "upgrade failed"
 	eq "stager, then reboot" "stager
 reboot " "$(cat "$VT_STATE/log")"
+}
+
+# A snapshot the boot did not install: the boot loader took x off
+# /bsd.upgrade and the installer never removed it. No reboot and no new
+# snapshot until a run by hand; packages go ahead and the bar says why.
+t_upgrade_current_not_installed() {
+	up_setup 8.0-current
+	: >"$T/bsd.upgrade"; chmod 600 "$T/bsd.upgrade"
+	"$VT_SH" "$up" || fail "upgrade failed"
+	notlogged '^reboot'
+	notlogged '^sysupgrade'
+	logged '^pkg_add -u -I$'
+	[ ! -e "$T/bsd.upgrade" ] || fail "the failed snapshot is still there"
+	has "count: it did not install" 'the staged snapshot did not install' "$(cat "$T/db/updates")"
+	eq "bar: a warning and the packages" "📦2 ⚠1" "$("$VT_SH" "$bar")"
+	: >"$VT_STATE/log"
+	"$VT_SH" "$up" || fail "upgrade failed"
+	notlogged '^sysupgrade'
+	notlogged '^reboot'
+	# By hand, in a terminal: the hold goes and the snapshot is staged again.
+	: >"$VT_STATE/log"
+	pty "$VT_SH $up" >"$T/tty.out" 2>&1 || fail "upgrade by hand failed"
+	logged '^sysupgrade -s -n$'
+	[ ! -e "$T/db/vertrice/hold" ] || fail "the hold is still there"
+}
+
+# Staged and still executable: as before, reboot into it.
+t_upgrade_current_staged_reboots() {
+	up_setup 8.0-current
+	: >"$T/bsd.upgrade"; chmod 700 "$T/bsd.upgrade"
+	"$VT_SH" "$up" || fail "upgrade failed"
+	eq "only the reboot" "reboot " "$(cat "$VT_STATE/log")"
 }
 
 # After the reboot (root's @reboot): packages and firmware once the network
