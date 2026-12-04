@@ -30,6 +30,20 @@ t_wifi_join_remember() {
 	logged '^doas ifconfig iwn0 join cafe net wpakey  s3cret pass$'
 	hasnt "key not echoed" "s3cret" "$(cat "$T/tty.out")"
 	eq "join line" 'join "cafe net" wpakey " s3cret pass"' "$(cat "$VT_STATE/doas.in")"
+	notlogged '^doas install'	# the file exists: append only
+}
+
+# A fresh install has no hostname.if: after a yes it is made root's (640)
+# with the join line and an address request, so the network joins at boot.
+t_wifi_remember_new_file() {
+	wifi_setup
+	"$VT_REAL_RM" "$T/etc/hostname.iwn0"
+	answers "🔒 cafe net" Yes
+	wifi_run 'longenough'
+	logged "^doas install -m 640 /dev/null $T/etc/hostname\\.iwn0\$"
+	logged "^doas tee -a $T/etc/hostname\\.iwn0\$"
+	eq "new file" 'join "cafe net" wpakey "longenough"
+inet autoconf' "$(cat "$VT_STATE/doas.in")"
 }
 
 t_wifi_open_and_unsafe() {
