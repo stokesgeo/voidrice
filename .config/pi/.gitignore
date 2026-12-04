@@ -13,7 +13,6 @@
 !extensions/
 !extensions/conversation-ui.ts
 !extensions/desktop-theme.js
-!extensions/dsml-guard.ts
 !extensions/general-tools.ts
 !extensions/ipe.ts
 !extensions/session-focus.ts
