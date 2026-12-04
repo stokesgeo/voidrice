@@ -385,6 +385,7 @@ class Overlay(unittest.TestCase):
     def traced(self, dump, text, present=True):
         # A trace runs to megabytes: report the matching lines or the programs
         # run, never the whole dump (the runner passes failures as one argument).
+        dump=dump.replace('\\\n\t','')  # kdump wraps long strings
         lines=[x for x in dump.splitlines() if text in x]
         if present:
             self.assertTrue(lines,f'{text!r} not traced; programs: {sorted(set(re.findall(r"\[0\] = (\"[^\"]*\")",dump)))}')
