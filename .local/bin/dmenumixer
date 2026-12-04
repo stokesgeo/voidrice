@@ -1,6 +1,6 @@
 #!/bin/ksh
 
-# sndio-mixer: pick an sndio control in dmenu and set its value.
+# dmenumixer: pick an sndio control in dmenu and set its value.
 # sndioctl prints its controls as commands; keep the left side and ask for
 # the value. A signed value or ! (switch toggle) works as sndioctl(1) says.
 

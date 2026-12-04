@@ -19,7 +19,7 @@ Browser) exec "$BROWSER" ;;
 'Pi assistant') exec "$TERMINAL" -e pi ;;
 'Join Wi-Fi') exec dmenuwifi ;;
 'Display settings') exec displayselect ;;
-'Audio mixer') exec sndio-mixer ;;
+'Audio mixer') exec dmenumixer ;;
 'Battery status') exec batt ;;
 'System status') exec sb-show ;;
 'Switch day/night theme') exec theme toggle ;;

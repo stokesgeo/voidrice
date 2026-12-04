@@ -164,7 +164,7 @@ bind-key 4S-F2		tutorialvids		# dwm reference
 bind-key 4C-F2		writemode		# full-screen writing, nvim in Goyo
 bind-key 4-F3		batt			# battery/power icon
 bind-key 4-F4		nightlight		# moon icon; warm screen on/off (sct)
-bind-key 4-F5		sndio-mixer		# audio mixer
+bind-key 4-F5		dmenumixer		# audio mixer
 bind-key 4S-F5		"sh -c 'xrdb -merge \"$XDG_CONFIG_HOME/x11/xresources\"'"	# dwm's xrdb
 bind-key 4C-F5		restart			# reread this file
 bind-key 4-F6		video			# camera icon; webcam view, base video(1)
