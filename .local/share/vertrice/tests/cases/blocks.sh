@@ -20,7 +20,7 @@ t_sb_battery_clicks() {
 	BLOCK_BUTTON=5 sb-battery >/dev/null
 	logged '^xbacklight -set 70 -time 0$'
 	BLOCK_BUTTON=3 sb-battery >/dev/null
-	logged '^- Scroll changes it only in a click-capable bar, not terminal sbar\.$'
+	logged '^- Scroll on the bar changes it\.$'
 }
 
 t_sb_brightness() {

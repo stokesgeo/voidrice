@@ -3,7 +3,6 @@
 # sb-brightness [up|down]: X RandR backlight, no privileged device access.
 # Request 25-100%; hardware quantization may read back below 25%.
 # Down leaves levels at/below the requested floor unchanged.
-# BLOCK_BUTTON is for click-capable callers, not the terminal sbar.
 
 [ "$#" -le 1 ] || { echo 'usage: sb-brightness [up|down]' >&2; exit 2; }
 action=${1-}
@@ -13,7 +12,7 @@ case $action in
 esac
 if [ -z "$action" ]; then
 	case ${BLOCK_BUTTON-} in
-		3) notify-send "💡 Brightness module" "X backlight. Super+End/Home decreases/increases it in cwm; terminal bar clicks are unsupported." ;;
+		3) notify-send "💡 Brightness module" "X backlight. Super+End/Home decreases/increases it in cwm; so does scroll on the bar." ;;
 		4) action=up ;;
 		5) action=down ;;
 		6) detach "$TERMINAL" -e "$EDITOR" "$0" ;;

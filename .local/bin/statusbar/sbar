@@ -7,15 +7,17 @@
 # Usage: sbar [-1|-t]
 # 	-1	print the line once and exit (sb-show does this)
 # 	-t	draw in this terminal instead: the one-line terminal that is
-# 		the bar under cwm (xinitrc starts it; cwmrc keeps windows off it)
+# 		the bar under cwm (xinitrc starts it; cwmrc keeps windows off it).
+# 		Clicks work here: the terminal reports them (xterm mouse mode)
 #
 # Edit $blocks to choose and order the blocks.
 #
 # Every block is a script sb-NAME that prints one item, or nothing to hide
 # it. Its header names it; then a case on $BLOCK_BUTTON handles clicks:
 # 1 left, 2 middle, 3 right (shows help), 4 and 5 scroll, 6 shift click
-# (edits the block). Only a bar that sets $BLOCK_BUTTON, such as dwmblocks,
-# sends clicks; sbar sets none.
+# (edits the block). sbar -t sets $BLOCK_BUTTON for clicks on its terminal,
+# but Shift+click is the terminal's own (select), so 6 never comes; the
+# root name under dwm takes no clicks.
 #
 # sb-forecast, sb-iplocate and sb-moonphase share one pattern; sb-price does
 # too with a nonempty fourth argument (unless middle-clicked to update now).
@@ -27,6 +29,60 @@ trap : USR1
 self=$0
 blocks="sb-group sb-music sb-news sb-mailbox sb-updates sb-cpu sb-memory sb-volume sb-battery sb-internet sb-words sb-clock"
 line() { for b in $blocks; do $b; done 2>/dev/null | grep . | paste -sd '|' - | sed 's/|/ | /g'; }
+
+# draw: the line for sbar -t. Asks the terminal where each block ends
+# (\033[6n after it; \033[5n first, to mark a new draw) for clicks below.
+nl='
+'
+draw() {
+	printf '\r\033[K\033[5n'
+	sep=
+	for b in $blocks; do
+		o=$($b 2>/dev/null)
+		o=${o%%"$nl"*}
+		[ -n "$o" ] && printf '%s%s' "$sep" "$o" && sep=' | '
+		printf '\033[6n'
+	done
+}
+
+# clicks: reads the terminal's answers to draw and its mouse reports, and
+# runs the clicked block with $BLOCK_BUTTON, then redraws.
+clicks() {
+	stty -icanon -echo min 1 2>/dev/null
+	# sb-refresh signals every sbar; this one must not die of it.
+	trap '' USR1
+	esc=$(printf '\033') buf= n=0
+	set -A end
+	while c=$(dd bs=64 count=1 2>/dev/null; echo .); c=${c%.}; [ -n "$c" ]; do
+		buf=$buf$c
+		while :; do
+			case $buf in *"$esc["*[MmRn]*) ;; *) break ;; esac
+			buf=${buf#*"$esc["}
+			s=${buf%%[MmRn]*}
+			buf=${buf#"$s"}
+			t=${buf%"${buf#?}"}
+			buf=${buf#?}
+			case $t in
+			n) n=0 ;;	# \033[0n: a draw begins
+			R) n=$((n + 1)); end[n]=${s#*;} ;;	# \033[ROW;COLR: block n ends before COL
+			M)	# \033[<BUTTON;COL;ROWM: a press
+				b=${s#<} x=${s#*;}; b=${b%%;*} x=${x%;*}
+				case $b in
+				0|1|2) b=$((b + 1)) ;;	# left, middle, right
+				64|65) b=$((b - 60)) ;;	# wheel up, down
+				*) continue ;;
+				esac
+				i=0
+				for blk in $blocks; do
+					i=$((i + 1))
+					[ "$i" -le "$n" ] && [ "$x" -lt "${end[i]}" ] || continue
+					(trap - USR1; BLOCK_BUTTON=$b "$blk" </dev/null >/dev/null 2>&1; sb-refresh) &
+					break
+				done ;;
+			esac
+		done
+	done
+}
 [ "$1" = -1 ] && { line; exit; }
 if [ "$1" = -t ]; then
 	if [ -z "${SBAR_SUPERVISED-}" ]; then
@@ -44,8 +100,12 @@ if [ "$1" = -t ]; then
 			tail -n 100 "$log" >"$log.tmp" && mv "$log.tmp" "$log"
 		}
 		trim_log
+		# A job in the background reads /dev/null unless given stdin.
+		exec 3<&0
+		clicks <&3 3<&- 2>/dev/null & reader=$!
+		exec 3<&-
 		child=
-		trap 'if [ -n "$child" ]; then kill "$child" 2>/dev/null; wait "$child" 2>/dev/null; fi; exit' HUP INT TERM
+		trap 'kill "$reader" 2>/dev/null; if [ -n "$child" ]; then kill "$child" 2>/dev/null; wait "$child" 2>/dev/null; fi; exit' HUP INT TERM
 		backoff=1
 		while :; do
 			start=$(date +%s)
@@ -70,9 +130,10 @@ if [ "$1" = -t ]; then
 			[ "$backoff" -gt 30 ] && backoff=30
 		done
 	fi
-	# No line wrap, no cursor; theme recolours this terminal with the others.
-	printf '\033[?7l\033[?25l'
-	while printf '\r\033[K%s' "$(line)"; do sleep 5 & wait $!; done
+	# No line wrap, no cursor, report mouse presses (SGR form); theme
+	# recolours this terminal with the others.
+	printf '\033[?7l\033[?25l\033[?1000h\033[?1006h'
+	while draw; do sleep 5 & wait $!; done
 	exit
 fi
 while xsetroot -name "$(line)"; do sleep 5 & wait $!; done

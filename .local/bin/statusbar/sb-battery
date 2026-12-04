@@ -11,11 +11,10 @@ if [ "$(uname)" = Darwin ]; then
 	case $b in *"'AC Power'"*) ac=1 ;; *) ac=0 ;; esac
 	case $b in *"; charging;"*) state=3 ;; *%*) state=0 ;; *) state=4 ;; esac
 else
-	# Only click-capable callers send BLOCK_BUTTON; terminal sbar does not.
 	scroll='
 - Super+End/Home requests X brightness in cwm (25-100%; panel may quantize).
 - Down leaves levels at/below 25% unchanged; up recovers toward the floor.
-- Scroll changes it only in a click-capable bar, not terminal sbar.'
+- Scroll on the bar changes it.'
 	case $BLOCK_BUTTON in
 		4) sb-brightness up >/dev/null || exit 1 ;;
 		5) sb-brightness down >/dev/null || exit 1 ;;

@@ -61,12 +61,42 @@ t_sbar_term() {
 	"$VT_KSH" "$T/statusbar/sbar" -t >"$T/bar.out" &
 	pid=$!; track "$pid"
 	waitfor 3 grep -q mem1 "$T/bar.out" || fail "no first draw"
-	eq "first draw" "$(printf '\033[?7l\033[?25l\r\033[K%s' "$(line 1)")" "$(cat "$T/bar.out")"
+	# Each block is followed by a cursor position query, for clicks.
+	q=$(printf '\033[6n')
+	eq "first draw" "$(printf '\033[?7l\033[?25l\033[?1000h\033[?1006h\r\033[K\033[5n%s' \
+	    "$q♫ song${q}${q}${q}${q} | cpu$q | mem1$q | vol$q | bat$q | net$q$q | clock$q")" "$(cat "$T/bar.out")"
 	sb-refresh
 	waitfor 2 grep -q mem2 "$T/bar.out" || fail "sb-refresh did not redraw the bar"
 	notlogged '^xsetroot'
 	kill "$pid"
 	waitfor 3 gone "$pid" || fail "supervisor did not stop"
+}
+
+# A click on the bar runs the block under it with $BLOCK_BUTTON, then
+# redraws. The terminal's answers come on stdin: \033[0n starts a draw,
+# then where each block ends (sb-group, sb-music ... sb-cpu ends before 13),
+# then a wheel-up press at column 10, split across reads, and its release.
+t_sbar_term_click() {
+	fakeblocks
+	cat >"$T/bin/sb-cpu" <<'EOF2'
+#!/bin/sh
+[ -n "$BLOCK_BUTTON" ] && echo "$BLOCK_BUTTON" >>"$T/clicked"
+echo cpu
+EOF2
+	mkdir -p "$T/statusbar" && cp "$REPO/.local/bin/statusbar/sbar" "$T/statusbar/sbar"
+	{
+		"$VT_REAL_SLEEP" 1
+		printf '\033[0n\033[1;1R\033[1;7R\033[1;7R\033[1;7R\033[1;7R\033[1;13R\033[1;20R'
+		printf '\033[<0;3;1m\033[<64;1'
+		"$VT_REAL_SLEEP" 1
+		printf '0;1M\033[<64;10;1m'
+		"$VT_REAL_SLEEP" 3
+	} | "$VT_KSH" "$T/statusbar/sbar" -t >"$T/bar.out" &
+	pid=$!; track "$pid"
+	waitfor 5 test -s "$T/clicked" || fail "the click did not reach sb-cpu"
+	eq "wheel up is button 4" 4 "$(cat "$T/clicked")"
+	waitfor 2 grep -q '^pkill -USR1' "$VT_STATE/log" || fail "no redraw after the click"
+	kill "$pid"
 }
 
 # A crash in the drawing child is logged and the bar is restarted.
