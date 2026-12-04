@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""vertrice-shell-lsp-setup with stub git and go: what it selects, keeps and
+"""vertrice-lsp-setup with stub git and go: what it selects, keeps and
 reports. Nothing is fetched or built."""
 import json
 import os
@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 REPO = Path(__file__).resolve().parents[4]
-SETUP = REPO / '.local/bin/openbsd/vertrice-shell-lsp-setup'
+SETUP = REPO / '.local/bin/openbsd/vertrice-lsp-setup'
 CHECK = REPO / '.local/bin/shell-check'
 PIN = '5a417fc0c43b3769e5d876666e5fa2fe7595f9e3'
 

@@ -808,7 +808,7 @@ index 0000000..3268e3b
 +  - SL2104 `printf %(…)T`
 +  - SL2105 `name=(…)` array literals
 +
-+Vertrice builds and selects this fork with `vertrice shell lsp setup`
++Vertrice builds and selects this fork with `vertrice lsp setup`
 +(Go 1.27.3 or newer; modules through the Go proxy and checksum database).
 +Before it builds, it runs the short tests:
 +

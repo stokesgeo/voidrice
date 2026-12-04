@@ -39,7 +39,7 @@ export default function (pi: ExtensionAPI) {
 						if (signal?.aborted || error?.name === "AbortError") {
 							finish(result("cancelled", "shell_check cancelled."));
 						} else if (error?.code === "ENOENT") {
-							finish(result("error", `shell_check could not find ${binary}. Run vertrice shell lsp setup (vertrice update runs it).`));
+							finish(result("error", `shell_check could not find ${binary}. Run vertrice lsp setup (vertrice update runs it).`));
 						} else if (error?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
 							finish(result("error", "shell_check exceeded the 1 MiB output limit."));
 						} else if (error?.killed) {

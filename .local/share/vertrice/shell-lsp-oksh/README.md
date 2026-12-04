@@ -5,8 +5,8 @@ shell-lsp (https://github.com/stubbedev/shell-lsp) with a patch that makes
 understood, and SL2101-SL2105 report ksh93's associative arrays, name
 references, compound types, printf time formats and array literals.
 
-`vertrice shell lsp setup` (run by `vertrice update`) builds the pin in
-`.local/bin/openbsd/vertrice-shell-lsp-setup` with `shell-lsp-oksh.patch`,
+`vertrice lsp setup` (run by `vertrice update`) builds the pin in
+`.local/bin/openbsd/vertrice-lsp-setup` with `shell-lsp-oksh.patch`,
 runs the short tests, checks the binary and selects it as
 `~/.local/share/vertrice-shell-lsp/current/shell-lsp-oksh`, keeping the one
 before. `shell-check FILE` and Pi's `shell_check` run that binary. To move

@@ -272,7 +272,7 @@ home_repo() {
 	config show HEAD:.local/share/openbsd/sparse-checkout | config sparse-checkout set --no-cone --stdin
 	config checkout -qf
 	mkdir -p "$HOME/.local/bin/openbsd"
-	for s in pi crush hermes opencode shell-lsp; do
+	for s in pi crush hermes opencode lsp; do
 		ln -s "$VT_MOCKS/_log" "$HOME/.local/bin/openbsd/vertrice-$s-setup"
 	done
 	printf '#!/bin/sh\necho "nvim $*" >>"$VT_STATE/log"\n' >"$HOME/.local/bin/nvim"
@@ -305,7 +305,7 @@ t_update_user_installs_harnesses() {
 	command -v git >/dev/null 2>&1 || skip 'no git'
 	home_repo
 	"$VT_SH" "$REPO/.local/bin/openbsd/vertrice-update" --user >"$T/out" 2>&1 || fail "update failed: $(cat "$T/out")"
-	for s in pi crush hermes opencode shell-lsp; do
+	for s in pi crush hermes opencode lsp; do
 		[ ! -e "$HOME/.local/share/vertrice-$s/current" ] || fail "fixture has $s installed"
 		logged "^vertrice-$s-setup \$"
 	done

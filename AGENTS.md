@@ -72,7 +72,7 @@ bash syntax or ksh93 features. Native C helper Makefiles use OpenBSD
   `vertrice-crush-setup`, `vertrice-hermes-setup`, `vertrice-opencode-setup`:
   newest release a week old, checked, previous kept, run under `nice`; the
   first update installs them), the pinned shell linter
-  (`vertrice-shell-lsp-setup`, same generations) and Neovim's plugins.
+  (`vertrice-lsp-setup`, same generations) and Neovim's plugins.
 - Pi packages (`.local/share/openbsd/pi/packages`: Board, Messenger) install
   into each Pi generation; only their listed native modules (node-pty) build.
   Board loads from settings.json; Messenger only under `pi-campaign`.

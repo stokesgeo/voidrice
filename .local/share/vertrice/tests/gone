@@ -71,3 +71,5 @@ extensions/dependencies.ts
 crush/privacy-hook
 crush/dependency-hook
 crush-privacy-hook
+vertrice-shell-lsp-setup
+shell lsp setup

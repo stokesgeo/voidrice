@@ -1,8 +1,8 @@
-# vertrice-shell-lsp-setup with stub git and go: install, up to date, failed
+# vertrice-lsp-setup with stub git and go: install, up to date, failed
 # builds, the generations it keeps. Builds nothing real.
 t_shell_lsp_setup() {
 	command -v python3 >/dev/null 2>&1 || skip 'python3 required'
-	python3 "$REPO/.local/share/vertrice/tests/shell-lsp-setup.py" 2>&1 || fail 'vertrice-shell-lsp-setup checks'
+	python3 "$REPO/.local/share/vertrice/tests/shell-lsp-setup.py" 2>&1 || fail 'vertrice-lsp-setup checks'
 }
 
 t_shell_lsp_shell_check_wrapper() {
@@ -22,12 +22,12 @@ EOF
 	rm "$bin"
 	"$VT_SH" "$REPO/.local/bin/shell-check" "$T/file.ksh" >"$T/out" 2>&1
 	eq 'missing binary' 1 "$?"
-	has 'setup advice' 'run vertrice shell lsp setup' "$(cat "$T/out")"
+	has 'setup advice' 'run vertrice lsp setup' "$(cat "$T/out")"
 }
 
 t_shell_lsp_packaging() {
 	sel
-	for p in .local/bin/openbsd/vertrice-shell-lsp-setup .local/bin/shell-check \
+	for p in .local/bin/openbsd/vertrice-lsp-setup .local/bin/shell-check \
 	    .config/ksh/.shellcheckrc .config/shell/.shellcheckrc \
 	    .local/share/vertrice/shell-lsp-oksh/README.md \
 	    .local/share/vertrice/shell-lsp-oksh/shell-lsp-oksh.patch \
@@ -41,11 +41,11 @@ t_shell_lsp_packaging() {
 	takes .local/share/openbsd/sparse-checkout >"$T/x220"
 	takes .local/share/darwin/sparse-checkout >"$T/mac"
 	takes .local/share/vertrice/repo-only >"$T/repo"
-	takes_all 'OpenBSD shell tooling' "$T/x220" .local/bin/openbsd/vertrice-shell-lsp-setup \
+	takes_all 'OpenBSD shell tooling' "$T/x220" .local/bin/openbsd/vertrice-lsp-setup \
 	    .local/bin/shell-check .config/ksh/.shellcheckrc .config/shell/.shellcheckrc \
 	    .local/share/vertrice/shell-lsp-oksh/README.md \
 	    .local/share/vertrice/shell-lsp-oksh/shell-lsp-oksh.patch
 	takes_all 'shell tooling tests' "$T/repo" .local/share/vertrice/tests/cases/shell-lsp.sh \
 	    .local/share/vertrice/tests/shell-lsp-setup.py .local/share/vertrice/tests/shell-lsp-native.py
-	none 'Mac excludes OpenBSD shell tools' '^\.local/bin/(openbsd/vertrice-shell-lsp-setup|shell-check)$|^\.local/share/vertrice/shell-lsp-oksh/' "$T/mac"
+	none 'Mac excludes OpenBSD shell tools' '^\.local/bin/(openbsd/vertrice-lsp-setup|shell-check)$|^\.local/share/vertrice/shell-lsp-oksh/' "$T/mac"
 }

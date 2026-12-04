@@ -99,7 +99,7 @@ fi
 # belong (~/.local/share/openbsd/migrations/run).
 echo '== Migrations'
 "$HOME/.local/share/openbsd/migrations/run" || finish 1
-for tool in pi crush hermes opencode shell-lsp; do
+for tool in pi crush hermes opencode lsp; do
 	echo "== $tool"
 	nice "vertrice-$tool-setup" || rc=1
 done

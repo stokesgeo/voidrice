@@ -42,7 +42,7 @@ try {
 	assert.equal(childClosed, true, "spawn-failure close precedes resolution");
 	assert.equal(missing.details.status, "error");
 	assert.equal(missing.isError, true);
-	assert.match(missing.content[0].text, /vertrice shell lsp setup/);
+	assert.match(missing.content[0].text, /vertrice lsp setup/);
 	assert.match(missing.content[0].text, /could not find .*shell-lsp-oksh/);
 	const already = new AbortController(); already.abort();
 	assert.equal((await run(actual, undefined, already.signal)).details.status, "cancelled");

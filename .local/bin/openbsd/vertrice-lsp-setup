@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # vertrice:summary=Build, check and select the shell linter for OpenBSD ksh
 
-"""vertrice-shell-lsp-setup: build shell-lsp at its pin, with Vertrice's
+"""vertrice-lsp-setup: build shell-lsp at its pin, with Vertrice's
 patch for OpenBSD ksh, and select it for shell-check and Pi's shell_check.
 
 Steps: clone the pinned tag (shallow) and refuse it unless it is the pinned
@@ -116,20 +116,20 @@ def install(work, src):
 
 def main(argv):
     if os.getuid() == 0:
-        sys.exit('vertrice-shell-lsp-setup: run it as yourself, not root')
+        sys.exit('vertrice-lsp-setup: run it as yourself, not root')
     if argv:
-        sys.exit('usage: vertrice-shell-lsp-setup')
+        sys.exit('usage: vertrice-lsp-setup')
     now = installed()
     if now.get('commit') == COMMIT and now.get('patch_sha256') == sha(patch):
-        print(f'vertrice-shell-lsp-setup: shell-lsp {TAG} is up to date')
+        print(f'vertrice-lsp-setup: shell-lsp {TAG} is up to date')
         notice.unlink(missing_ok=True)
         return 0
     (app / 'generations').mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix='setup-', dir=app))
     try:
-        print(f'vertrice-shell-lsp-setup: building shell-lsp {TAG}', flush=True)
+        print(f'vertrice-lsp-setup: building shell-lsp {TAG}', flush=True)
         gen = install(work, build(work))
-        print(f'vertrice-shell-lsp-setup: shell-lsp {TAG} installed ({gen.name})')
+        print(f'vertrice-lsp-setup: shell-lsp {TAG} installed ({gen.name})')
         notice.unlink(missing_ok=True)
         return 0
     except (RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as error:
@@ -140,7 +140,7 @@ def main(argv):
     message = f'shell-lsp {failure} ({staying})'
     notice.parent.mkdir(parents=True, exist_ok=True)
     notice.write_text(message + '\n')
-    print('vertrice-shell-lsp-setup: ' + message, file=sys.stderr)
+    print('vertrice-lsp-setup: ' + message, file=sys.stderr)
     return 1
 
 
