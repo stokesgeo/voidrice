@@ -39,6 +39,15 @@ exit $(cat "$STATE/smtp-exit" 2>/dev/null || echo 0)
 '''
 
 
+def prerequisites(bin, home):
+    """The commands vertrice mail add checks for, as stand-ins, and a pass store."""
+    for name in ('mbsync', 'neomutt', 'pass', 'gpg'):
+        (bin / name).write_text('#!/bin/sh\nexit 1\n')
+        (bin / name).chmod(0o755)
+    (home / '.password-store').mkdir(parents=True)
+    (home / '.password-store/.gpg-id').write_text('KEYID\n')
+
+
 def install(home):
     """The scripts as a checkout holds them: they find the provider table
     beside themselves (../../share), whatever XDG_DATA_HOME says."""
@@ -58,6 +67,7 @@ class MailAdd(unittest.TestCase):
         for name, body in (('vertrice-mail', FORK), ('xclip', XCLIP), ('dig', DIG), ('curl', CURL)):
             (self.bin / name).write_text(body)
             (self.bin / name).chmod(0o755)
+        prerequisites(self.bin, self.home)
         (self.state / 'clipboard').write_text(SECRET + '\n')
         self.env = {'HOME': str(self.home), 'PATH': f'{self.bin}:/usr/bin:/bin', 'STATE': str(self.state),
                     'DISPLAY': ':0', 'LC_ALL': 'C'}
@@ -104,6 +114,33 @@ class MailAdd(unittest.TestCase):
         p = self.add('someone@yahoo.com')
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn('Could not reach', p.stdout)
+
+    def test_missing_command_stops_before_asking(self):
+        if shutil.which('mbsync', path='/usr/bin:/bin'):
+            self.skipTest('mbsync installed on this machine')
+        (self.bin / 'mbsync').unlink()
+        p = self.add('someone@gmail.com')
+        self.assertEqual(p.returncode, 1)
+        self.assertIn('install these first: mbsync', p.stderr)
+        self.assertNotIn('Copy it', p.stdout)
+        self.assertIsNone(self.read('fork-args'))
+
+    def test_no_pass_store_stops_before_asking(self):
+        (self.home / '.password-store/.gpg-id').unlink()
+        p = self.add('someone@gmail.com')
+        self.assertEqual(p.returncode, 1)
+        self.assertIn('needs a pass store', p.stderr)
+        self.assertIn('pass init KEYID', p.stderr)
+        self.assertNotIn('Copy it', p.stdout)
+        self.assertIsNone(self.read('fork-args'))
+
+    def test_pass_store_from_environment(self):
+        (self.home / '.password-store/.gpg-id').unlink()
+        store = self.state / 'store'
+        store.mkdir()
+        (store / '.gpg-id').write_text('KEYID\n')
+        p = self.add('someone@gmail.com', env={'PASSWORD_STORE_DIR': str(store)})
+        self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_tuta_refused(self):
         p = self.add('me@tuta.com')
@@ -228,6 +265,7 @@ class RealSmtp(unittest.TestCase):
         self.bin.mkdir()
         (self.bin / 'vertrice-mail').write_text('#!/bin/sh\n[ "$1" = -l ] && exit 1\ncat >/dev/null\n')
         (self.bin / 'vertrice-mail').chmod(0o755)
+        prerequisites(self.bin, self.home)
         self.cert = t / 'cert.pem'
 
     def serve(self, ctx):

@@ -122,6 +122,16 @@ if configured; then
 	echo "$addr is already set up. vertrice mail check shows how it is doing."
 	exit 0
 fi
+# What it and vertrice-mail need, checked before asking for anything.
+missing=
+for c in mbsync neomutt pass curl python3; do
+	command -v $c >/dev/null 2>&1 || missing="$missing $c"
+done
+command -v gpg >/dev/null 2>&1 || command -v gpg2 >/dev/null 2>&1 || missing="$missing gpg"
+[ -z "$missing" ] || die "install these first:$missing (mbsync is in the isync package, pass in password-store)"
+store=${PASSWORD_STORE_DIR:-$HOME/.password-store}
+[ -r "$store/.gpg-id" ] ||
+	die "setup needs a pass store, and there is none at $store. Make one with your GPG key: pass init KEYID"
 echo "$addr: $name mail."
 case $kind in
 app) echo "It needs an app password, not your usual password. Make one here (it may ask you to turn on 2-step sign-in first):"
