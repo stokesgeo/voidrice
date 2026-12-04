@@ -27,8 +27,7 @@
 !extensions/subagent/index.ts
 !extensions/terminal-ui.ts
 !extensions/footer.ts
-!extensions/privacy.ts
-!extensions/dependencies.ts
+!extensions/guards.ts
 !extensions/changes.ts
 !ipe-client.mjs
 !prompts/

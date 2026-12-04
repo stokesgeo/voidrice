@@ -66,3 +66,5 @@ opencode-openbsd/SUPPORT.md
 vertrice commands
 dsml-guard
 vertrice-shell-lsp-oksh
+extensions/privacy.ts
+extensions/dependencies.ts

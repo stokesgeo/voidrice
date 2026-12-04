@@ -29,7 +29,7 @@ change the project and your home (so it can repair Pi), and read and run the
 system; `doas` cannot run. Reading inside the project needs no prompt; Crush
 asks before `view` or `ls` go outside it, and the privacy hook in the shipped
 `~/.config/crush/crushrc` refuses `glob` and `grep` outside it and anything
-listed in `~/.agents/private`. Pi's privacy extension asks for the same
+listed in `~/.agents/private`. Pi's guards extension asks about the same
 things. Both catch accidents, not a command built to evade them.
 
 Sign in to the chosen provider locally in each assistant. No provider account,

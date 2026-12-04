@@ -86,12 +86,13 @@ t_pi_footer() {
 	node "$REPO/.local/share/vertrice/tests/pi-footer.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
 }
 
-t_pi_privacy() {
-	command -v node >/dev/null 2>&1 || skip 'Node unavailable for privacy checks'
-	node "$REPO/.local/share/vertrice/tests/pi-privacy.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+t_pi_guards() {
+	command -v node >/dev/null 2>&1 || skip 'Node unavailable for the guard checks'
+	command -v python3 >/dev/null 2>&1 || skip 'no python3 for the agent guard'
+	node "$REPO/.local/share/vertrice/tests/pi-guards.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
 }
 
-t_pi_dependencies() {
-	command -v node >/dev/null 2>&1 || skip 'Node unavailable for dependency checks'
-	node "$REPO/.local/share/vertrice/tests/pi-dependencies.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+t_pi_changes() {
+	command -v node >/dev/null 2>&1 || skip 'Node unavailable for the changes checks'
+	node "$REPO/.local/share/vertrice/tests/pi-changes.mjs" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
 }
