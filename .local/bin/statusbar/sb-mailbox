@@ -6,7 +6,9 @@
 
 case $BLOCK_BUTTON in
 	1) "$TERMINAL" -e neomutt; sb-refresh ;;
-	2) detach mw -Y >/dev/null ;;
+	# Vertrice's mailsync on OpenBSD; mutt-wizard's own on the Mac.
+	2) if command -v vertrice-mail-sync >/dev/null; then detach vertrice-mail-sync
+	   else detach mw -Y; fi ;;
 	3) notify-send "📬 Mail module" "\- Shows unread mail
 - Shows 🔃 if syncing mail
 - Left click opens neomutt

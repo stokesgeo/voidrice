@@ -172,7 +172,7 @@ bind-key 4S-F6		torwrap			# dwm reference
 bind-key 4C-F6		"sh -c 'exec $TERMINAL -e rectoggle'"	# microphone and camera on/off
 bind-key 4-F7		displayselect		# display icon
 bind-key 4-F8		td-toggle		# Transmission daemon on/off
-bind-key 4S-F8		mailsync		# dwm reference
+bind-key 4S-F8		vertrice-mail-sync	# dwm reference
 bind-key 4-F9		"floatterm mounter 72x8 mounter"
 bind-key 4-F10		"floatterm unmounter 72x6 unmounter"
 bind-key 4-F11		"theme toggle"		# day / night palette
