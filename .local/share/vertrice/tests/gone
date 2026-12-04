@@ -74,3 +74,5 @@ crush-privacy-hook
 vertrice-shell-lsp-setup
 shell lsp setup
 vertrice upgrade
+vertrice-mail-check
+vertrice mail check

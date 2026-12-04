@@ -34,7 +34,7 @@ which mail no longer reads. Nothing moves it for you: run
 `vertrice mail add you@example.com`, then delete the old entry with
 `pass rm you@example.com` when downloads work.
 
-`vertrice mail check` lists each account, how much mail it has and when it
+`vertrice mail status` lists each account, how much mail it has and when it
 last downloaded. Sending is not switched on yet.
 
 The provider table is `providers` here: one line per provider that needs its

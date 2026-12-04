@@ -119,7 +119,7 @@ esac
 
 mkdir -p "$state"
 if configured; then
-	echo "$addr is already set up. vertrice mail check shows how it is doing."
+	echo "$addr is already set up. vertrice mail status shows how it is doing."
 	exit 0
 fi
 # What it and vertrice-mail need, checked before asking for anything.
@@ -179,4 +179,4 @@ status=$?
 secret=
 [ $status -eq 0 ] || die "setup stopped (above). Run 'vertrice mail add $addr' again to pick up where it stopped." $status
 printf '%s\n' "$name" >"$state/$addr"
-echo "Mail works for $addr. Read it: neomutt   Check all accounts: vertrice mail check"
+echo "Mail works for $addr. Read it: neomutt   All accounts: vertrice mail status"

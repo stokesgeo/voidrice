@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""vertrice mail add and check, with stand-ins for vertrice-mail (the fork,
+"""vertrice mail add and status, with stand-ins for vertrice-mail (the fork,
 tested on its own), xclip, dig and curl, and one real check: a fake TLS SMTP
 server that real curl signs in to. Nothing reaches a real provider.
 Usage: mail-add.py REPO [SHELL]"""
@@ -308,8 +308,8 @@ class MailAdd(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn('https://myaccount.google.com/apppasswords', p.stdout)
 
-    def test_check(self):
-        self.assertIn('No mail accounts yet', self.add(None, script='vertrice-mail-check').stdout)
+    def test_status(self):
+        self.assertIn('No mail accounts yet', self.add(None, script='vertrice-mail-status').stdout)
         (self.state / 'accounts').write_text('a@gmail.com\nb@icloud.com\n')
         box = self.home / '.local/share/mail/a@gmail.com/INBOX'
         for d, n in (('cur', 3), ('new', 2)):
@@ -318,7 +318,7 @@ class MailAdd(unittest.TestCase):
                 (box / d / f'm{i}').write_text('x')
         (self.home / '.local/state/vertrice/mail').mkdir(parents=True)
         (self.home / '.local/state/vertrice/mail/a@gmail.com').write_text('google\n')
-        out = self.add(None, script='vertrice-mail-check').stdout
+        out = self.add(None, script='vertrice-mail-status').stdout
         self.assertRegex(out, r'a@gmail.com\s+google\s+5 messages \(2 new\)')
         self.assertIn('b@icloud.com', out)
         self.assertIn('not downloaded yet', out)
