@@ -17,7 +17,8 @@ one before. Vertrice's extensions, themes and AGENTS.md are in
 The Pi packages in ~/.local/share/openbsd/pi/packages (Board, Messenger)
 go into the same generation; their native modules (node-pty) are then built
 here, the only install step that runs package code. Board loads from
-settings.json's packages, Messenger only in pi-campaign.
+settings.json's packages, Messenger only in pi-campaign. Every run adds
+Exa's keyless web search to ~/.config/pi/mcp.json unless it names an exa.
 If a step fails, current stays as it was and ~/.local/state/vertrice/notices/pi
 says why. vertrice-update runs this on every update; `pi update` too."""
 import datetime
@@ -160,6 +161,13 @@ def main(argv):
         declared['packages'] = [str(app / 'current/node_modules' / name)
                                 for name, _, loads, _ in packages() if loads == 'settings']
         settings.write_text(json.dumps(declared, indent=2, ensure_ascii=False) + '\n')
+    # Web search and page reading: Exa's hosted MCP needs no key. An exa
+    # entry you have changed or disabled is left alone.
+    mcp = agent / 'mcp.json'
+    config = json.loads(mcp.read_text()) if mcp.exists() else {}
+    if 'exa' not in config.setdefault('mcpServers', {}):
+        config['mcpServers']['exa'] = {'url': 'https://mcp.exa.ai/mcp', 'exposure': 'direct'}
+        mcp.write_text(json.dumps(config, indent=2, ensure_ascii=False) + '\n')
     try:
         extras = package_versions(datetime.datetime.now(datetime.timezone.utc))
     except (OSError, ValueError, KeyError) as error:

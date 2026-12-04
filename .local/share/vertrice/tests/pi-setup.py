@@ -89,6 +89,18 @@ class Setup(unittest.TestCase):
         self.setup('--version', '1.1.0')
         self.assertEqual((self.agent / 'settings.json').read_text(), '{"packages": []}', 'your packages list kept')
 
+    def test_web_search_added_and_yours_kept(self):
+        self.agent.mkdir(parents=True)
+        mcp = self.agent / 'mcp.json'
+        mcp.write_text('{"mcpServers": {"docs": {"url": "https://example.invalid/mcp"}}}')
+        self.setup('--version', '1.0.0')
+        self.assertEqual(json.loads(mcp.read_text())['mcpServers'],
+                         {'docs': {'url': 'https://example.invalid/mcp'},
+                          'exa': {'url': 'https://mcp.exa.ai/mcp', 'exposure': 'direct'}})
+        mcp.write_text('{"mcpServers": {"exa": {"enabled": false}}}')
+        self.setup('--version', '1.1.0')
+        self.assertEqual(mcp.read_text(), '{"mcpServers": {"exa": {"enabled": false}}}', 'your exa entry kept')
+
     def test_packages_native_build_and_check(self):
         self.assertEqual(self.setup('--version', '1.0.0').returncode, 0)
         log = self.log.read_text()
