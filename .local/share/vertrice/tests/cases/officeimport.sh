@@ -7,7 +7,7 @@ oi_fixtures() {
 }
 
 # Lines of an sc file without its header comment and column formats.
-oi_cells() { grep -v '^#\|^format ' "$1"; }
+oi_cells() { grep -Ev '^(#|format )' "$1"; }
 
 t_officeimport_xlsx() {
 	oi_fixtures
