@@ -146,8 +146,9 @@ t_officeimport_lf() {
 	printf '%s\n' "$dir/deck.import" sent slides.sent >want
 	cmp -s want "$T/detach" || fail "pptx opens in sent: $(cat "$T/detach" 2>&1)"
 	printf 'a,b\n1,2\n' >"$dir/data.csv"
-	oi_open "$dir/data.csv"
-	eq "csv opens in sc" 1-data.sc "$(sed -n 2p "$T/sc")"
+	oi_open "$dir/data.csv"	# text: the editor, as in voidrice; no import
+	[ -e "$dir/data.import" ] && fail "csv imported on open"
+	oi "$dir/data.csv" >/dev/null || fail "csv import by hand"
 	oi_open "$dir/data.import/1-data.sc"
 	eq "sc file opens in sc" "$dir/data.import/1-data.sc" "$(sed -n 2p "$T/sc")"
 	printf 'odt\n' >"$dir/letter.ODT"

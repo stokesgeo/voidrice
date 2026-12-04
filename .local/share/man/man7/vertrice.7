@@ -710,7 +710,10 @@ Sent neither runs code nor exports slides.
 On
 .Ox ,
 opening an office file in LF opens an import made beside it:
-DOCX and ODT in the editor, XLSX, ODS and CSV in sc, PPTX and ODP in sent.
+DOCX and ODT in the editor, XLSX and ODS in sc, PPTX and ODP in sent;
+CSV stays text.
+.Ql officeimport file.csv
+makes an sc sheet of it.
 The import is made on first open and reused after, so edits to it are kept;
 move the
 .Pa <stem>.import

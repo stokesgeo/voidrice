@@ -35,7 +35,7 @@ cmd open ${{
         case ${f##*.} in
         sc) sc "$f"; exit 0 ;;
         [dD][oO][cC][xX]|[oO][dD][tT]) import=docimport want=document.md ;;
-        [xX][lL][sS][xX]|[oO][dD][sS]|[cC][sS][vV]) want='1-*.sc' ;;
+        [xX][lL][sS][xX]|[oO][dD][sS]) want='1-*.sc' ;;
         [pP][pP][tT][xX]|[oO][dD][pP]) want=slides.sent ;;
         *) import= ;;
         esac
