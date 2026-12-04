@@ -9,7 +9,7 @@ inst_setup() {
 	mkdir -p "$T/x/bin" "$T/x/share" "$R/etc/hotplug" "$R/etc/login.conf.d" "$R/root" "$R/var/db" "$R/usr/local/sbin" "$R/usr/local/bin"
 	cp -R "$REPO/.local/share/openbsd" "$T/x/share/"
 	derived .local/bin/vertrice-install x/bin/vertrice-install \
-		"s|/etc/|$R/etc/|g; s|/root/|$R/root/|g; s|/var/db/hotplug-disk|$R/var/db/hotplug-disk|g; s|/var/db/clamav|$R/var/db/clamav|g; s|/usr/local/share/examples/clamav/certs/clamav.crt|$T/clamav.crt|g; s|/usr/local/bin/|$R/usr/local/bin/|g; s|upgrade.sh /usr/local/sbin/vertrice-upgrade|upgrade.sh $R/usr/local/sbin/vertrice-upgrade|; s|node-install /usr/local/sbin/|node-install $R/usr/local/sbin/|; s|/usr/local/vertrice-build|$R/usr/local/vertrice-build|" >/dev/null
+		"s|/etc/|$R/etc/|g; s|/root/|$R/root/|g; s|/var/db/hotplug-disk|$R/var/db/hotplug-disk|g; s|/usr/local/bin/|$R/usr/local/bin/|g; s|upgrade.sh /usr/local/sbin/vertrice-upgrade|upgrade.sh $R/usr/local/sbin/vertrice-upgrade|; s|node-install /usr/local/sbin/|node-install $R/usr/local/sbin/|; s|/usr/local/vertrice-build|$R/usr/local/vertrice-build|" >/dev/null
 	# Verify the future root:wheel argv without changing fixture ownership.
 	cat >"$T/bin/install" <<'EOF'
 #!/bin/sh
@@ -23,8 +23,6 @@ if [ "$1" = -o ]; then shift 4; fi
 exec /usr/bin/install "$@"
 EOF
 	chmod +x "$T/bin/install"
-	printf 'package CA fixture\n' >"$T/clamav.crt"
-	ln -s "$VT_MOCKS/_log" "$R/usr/local/bin/freshclam"
 	for m in rcctl stat newaliases; do ln -s "$VT_MOCKS/_log" "$T/bin/$m"; done
 	printf '#!/bin/sh\necho user\n' >"$T/bin/id"; chmod +x "$T/bin/id"
 	echo puffy >"$VT_STATE/out.stat"	# stat -f %Su: the checkout's owner
@@ -82,10 +80,6 @@ t_install_eof() {
 t_install_system() {
 	inst_setup; inst
 	logged '^pkg_add -l pkglist$'
-	cmp -s "$T/clamav.crt" "$R/etc/clamav-certs/clamav.crt" || fail "CA not installed"
-	cmp -s "$data/freshclam.conf" "$R/etc/freshclam.conf" || fail "refresh config not installed"
-	logged "^freshclam --config-file=$R/etc/freshclam.conf --foreground\$"
-	[ -d "$R/var/db/clamav" ] || fail "database directory not installed"
 	cmp -s "$data/doas.conf" "$R/etc/doas.conf" || fail "doas.conf not installed"
 	logged "^doas -C $R/etc/doas.new\$"
 	[ -e "$R/etc/doas.new" ] && fail "doas.new left"
@@ -246,29 +240,6 @@ t_install_package_failure_stops() {
 	if inst; then fail "package failure reported success"; fi
 	notlogged '^doas -C'
 	[ ! -e "$R/etc/pf.conf" ] || fail "configuration changed after package failure"
-}
-
-t_install_signature_failure_stops() {
-	inst_setup
-	printf 'existing policy\n' >"$R/etc/doas.conf"
-	cp "$VT_STATE/crontab.user" "$T/cron.original"
-	echo 54 >"$VT_STATE/rc.freshclam"
-	inst && fail "signature acquisition failure accepted"
-	logged "^freshclam --config-file=$R/etc/freshclam.conf --foreground\$"
-	notlogged '^doas -C'
-	notlogged '^rcctl'
-	notlogged '^crontab'
-	eq "policy preserved after refresh failure" 'existing policy' "$(cat "$R/etc/doas.conf")"
-	cmp -s "$T/cron.original" "$VT_STATE/crontab.user" || fail "cron replaced after refresh failure"
-	[ -f "$R/etc/freshclam.conf" ] || fail "completed nontransactional setup missing"
-}
-
-t_install_certificate_failure_stops() {
-	inst_setup
-	rm "$T/clamav.crt"
-	inst && fail "missing package CA accepted"
-	notlogged '^freshclam'
-	notlogged '^doas -C'
 }
 
 t_install_doas_failure_stops() {

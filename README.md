@@ -40,10 +40,7 @@ Read `~/.local/bin/vertrice-install`, then run it as root. With configured doas:
 
     doas sh ~/.local/bin/vertrice-install
 
-Otherwise use `su` and the script's absolute path. The installer installs the
-required scanner, certificate and signature database, runs the initial
-foreground signature refresh, and schedules daily refreshes. A missing or stale
-database is a failed prerequisite, not permission to skip scanning.
+Otherwise use `su` and the script's absolute path.
 
 Return to the ordinary user for assistant setup:
 

@@ -24,11 +24,6 @@ and a known HTTPS page, not just the network icon. Confirm the clock and free
 space. Review doas locally; never give a password to an assistant conversation.
 Keep firewall policy intact rather than opening inbound SSH for convenience.
 
-The required ClamAV package, `/etc/clamav-certs` certificate and current readable
-signature database must be present. System provisioning runs the initial
-foreground refresh and schedules daily refreshes. A missing/stale database or
-failed scan is a prerequisite failure, not an optional feature to disable.
-
 ## Learn the desktop on this machine
 
 Super+F1 shows actual bindings; [openbsd.md](openbsd.md) lists the main

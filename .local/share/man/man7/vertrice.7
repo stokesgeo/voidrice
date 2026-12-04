@@ -163,8 +163,8 @@ which writes each new disk's name to
 .Pa /var/db/hotplug-disk
 for the notice;
 .It
-installs root cron jobs for update counts, daily ClamAV signature refresh
-and overnight whole-machine maintenance;
+installs root cron jobs for update counts and overnight whole-machine
+maintenance;
 .It
 adds
 .Dq root: Ar user
@@ -225,11 +225,6 @@ To update, run
 .Ic vertrice update
 .Pq see Sx Updates .
 .Pp
-The required scanner needs a current readable signature database.
-System installation provisions the certificate in
-.Pa /etc/clamav-certs ,
-runs the initial foreground signature refresh and schedules daily refreshes.
-Do not bypass a missing database or failed scan.
 A clone or prepared generation does not establish a complete environment.
 Check application use and account sign-in locally.
 .Ss Session
