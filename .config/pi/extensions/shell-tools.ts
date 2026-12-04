@@ -12,7 +12,7 @@ export default function (pi: ExtensionAPI) {
 			path: Type.String({ minLength: 1, description: "Shell file path, relative to the session directory or absolute" }),
 		}),
 		executionMode: "sequential",
-		async execute(_id, params, signal, ctx) {
+		async execute(_id, params, signal, _update, ctx) {
 			const result = (status: string, text: string, exitCode: number | null = null) => ({
 				content: [{ type: "text" as const, text }],
 				details: { status, exitCode },

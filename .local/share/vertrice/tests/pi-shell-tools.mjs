@@ -28,7 +28,9 @@ function load(execFile = nativeExecFile, env = { HOME: home }) {
 	assert.equal(tool.executionMode, "sequential");
 	return tool;
 }
-const run = (tool, file = "-odd file.ksh", signal) => tool.execute("fixture", { path: file }, signal, { cwd });
+// Pi 1.6 calls execute(id, params, signal, onUpdate, ctx); a function in the onUpdate slot
+// catches an execute that takes ctx 4th.
+const run = (tool, file = "-odd file.ksh", signal) => tool.execute("fixture", { path: file }, signal, () => {}, { cwd });
 try {
 	let childClosed = false;
 	const actual = load((...args) => {
@@ -42,6 +44,7 @@ try {
 	assert.equal(missing.details.status, "error");
 	assert.equal(missing.isError, true);
 	assert.match(missing.content[0].text, /explicit installation/);
+	assert.match(missing.content[0].text, /could not find .*shell-lsp-oksh/);
 	assert(!missing.content[0].text.includes("vertrice-shell-lsp-oksh"));
 	const already = new AbortController(); already.abort();
 	assert.equal((await run(actual, undefined, already.signal)).details.status, "cancelled");
