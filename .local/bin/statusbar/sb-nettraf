@@ -1,8 +1,7 @@
 #!/bin/sh
 
-# Module showing network traffic. Shows how much data has been received (RX) or
-# transmitted (TX) since the previous time this script ran. So if run every
-# second, gives network traffic per second.
+# Module showing network traffic: data received (RX) and transmitted (TX) per
+# second since the previous time this script ran.
 # It sums every interface but lo(4): the counts are the last two columns of the
 # <Link> rows of netstat -ibn.
 
@@ -18,9 +17,11 @@ cache="${XDG_CACHE_HOME:-$HOME/.cache}"/nettraf
 
 set -- $(netstat -ibn | awk '$3 ~ /<Link>/ && $1 !~ /^lo/ { rx += $(NF-1); tx += $NF }
 	END { printf "%d %d\n", rx, tx }')
-rx=$1 tx=$2
-[ -f "$cache" ] && read -r oldrx oldtx < "$cache"
-echo "$rx $tx" > "$cache"
+rx=$1 tx=$2 now=$(date +%s)
+[ -f "$cache" ] && read -r oldrx oldtx last < "$cache"
+echo "$rx $tx $now" > "$cache"
+secs=$((now - ${last:-$now}))
+[ "$secs" -gt 0 ] || secs=1
 
 human() {
 	awk -v n="$1" 'BEGIN {
@@ -31,4 +32,4 @@ human() {
 	}'
 }
 
-printf "🔻%4sB 🔺%4sB\\n" "$(human $((rx - ${oldrx:-$rx})))" "$(human $((tx - ${oldtx:-$tx})))"
+printf "🔻%4sB 🔺%4sB\\n" "$(human $(((rx - ${oldrx:-$rx}) / secs)))" "$(human $(((tx - ${oldtx:-$tx}) / secs)))"

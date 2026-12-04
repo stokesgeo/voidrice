@@ -125,7 +125,9 @@ t_darwin_desktop_bar() {
 	gap=$(sed -n 's/^gaps\.outer\.bottom = \([0-9]*\).*/\1/p' "$REPO/.config/aerospace/aerospace.toml")
 	[ -n "$gap" ] || fail "aerospace.toml leaves no gap"
 	logged "^sketchybar --bar position=bottom height=$gap "
-	want=$(sed -n 's/^blocks="\(.*\)"$/\1/p' "$REPO/.local/bin/statusbar/sbar" | sed 's/ sb-cpu / /')
+	# The Mac's bar leaves out the OpenBSD-only blocks.
+	want=$(sed -n 's/^blocks="\(.*\)"$/\1/p' "$REPO/.local/bin/statusbar/sbar" |
+	    sed -E 's/ sb-(cpu|recording|tasks|torrent|doppler|forecast|nettraf|help-icon)( |$)/\2/g')
 	# Right-hand items are added right to left.
 	got=$(awk '/^sketchybar / { while (match($0, /--add item sb-[a-z]+ right/)) {
 		item=substr($0,RSTART,RLENGTH); sub(/^--add item /,"",item); sub(/ right$/,"",item)

@@ -142,14 +142,28 @@ t_sb_memory_hogs() {
 	logged '^0.5 xterm$'
 }
 
+# Per second since the last run: sbar runs it every 5 seconds or so.
 t_sb_nettraf() {
+	export VT_EPOCH=1000
 	eq "first run: nothing to compare" "🔻   0B 🔺   0B" "$(sb-nettraf)"
-	eq "cache holds the totals, loopback left out" "1000000 20000" "$(cat "$XDG_CACHE_HOME/nettraf")"
-	eq "2 KiB in, 100 B out" "🔻2.0KB 🔺 100B" "$(NET_RX=1002048 NET_TX=20100 LO_BYTES=77777 sb-nettraf)"
-	eq "5 MiB in" "🔻5.0MB 🔺   0B" "$(NET_RX=6244928 NET_TX=20100 sb-nettraf)"
+	eq "cache holds the totals, loopback left out, and the time" "1000000 20000 1000" "$(cat "$XDG_CACHE_HOME/nettraf")"
+	eq "2 KiB in, 100 B out in 1 s" "🔻2.0KB 🔺 100B" "$(VT_EPOCH=1001 NET_RX=1002048 NET_TX=20100 LO_BYTES=77777 sb-nettraf)"
+	eq "25 MiB in 5 s" "🔻5.0MB 🔺   0B" "$(VT_EPOCH=1006 NET_RX=27216448 NET_TX=20100 sb-nettraf)"
+	eq "the same second counts as one" "🔻 100B 🔺   0B" "$(VT_EPOCH=1006 NET_RX=27216548 NET_TX=20100 sb-nettraf)"
 	# The interface went away and came back: counters restart from zero.
-	eq "counter reset shows 0, not a negative" "🔻   0B 🔺   0B" "$(NET_RX=500 NET_TX=10 sb-nettraf)"
-	eq "and counts on from the new base" "🔻 100B 🔺  10B" "$(NET_RX=600 NET_TX=20 sb-nettraf)"
+	eq "counter reset shows 0, not a negative" "🔻   0B 🔺   0B" "$(VT_EPOCH=1007 NET_RX=500 NET_TX=10 sb-nettraf)"
+	eq "and counts on from the new base" "🔻 100B 🔺  10B" "$(VT_EPOCH=1008 NET_RX=600 NET_TX=20 sb-nettraf)"
+}
+
+t_sb_recording() {
+	eq "not recording" "" "$(sb-recording)"
+	mkdir -p "$XDG_CACHE_HOME" && echo ⏺️ >"$XDG_CACHE_HOME/recordingicon"
+	eq "recording" ⏺️ "$(sb-recording)"
+}
+
+t_sb_help_icon_renew() {
+	WM=cwm BLOCK_BUTTON=2 sb-help-icon >/dev/null
+	logged '^pkill -HUP -xn cwm$'
 }
 
 t_sb_volume() {

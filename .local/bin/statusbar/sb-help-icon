@@ -1,11 +1,11 @@
 #!/bin/sh
 
 # The clickable help menu. Middle click to restart wm.
-# Left click opens vertrice(7) in a terminal. (Middle click sends SIGHUP to dwm.)
+# Left click opens vertrice(7) in a terminal.
 
 case $BLOCK_BUTTON in
 	1) detach "$TERMINAL" -e man vertrice ;;
-	2) pkill -HUP dwm ;;
+	2) pkill -HUP -xn "${WM:-cwm}" ;;
 	3) notify-send "❓ Help module" "\- Left click to open the vertrice manual.
 - Middle click to refresh window manager." ;;
 	6) detach "$TERMINAL" -e "$EDITOR" "$0" ;;

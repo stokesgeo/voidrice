@@ -9,7 +9,11 @@ fakeblocks() {
 		printf '#!/bin/sh\necho "%s"\n' "${b#*:}" >"$T/bin/${b%%:*}"
 	done
 	printf '#!/bin/sh\nexit 1\n' >"$T/bin/sb-news"
-	printf '#!/bin/sh\nexit 0\n' >"$T/bin/sb-mailbox"
+	# Blocks that would show something on the mocks show nothing here.
+	for b in sb-mailbox sb-group sb-recording sb-tasks sb-torrent sb-doppler \
+	    sb-forecast sb-nettraf sb-help-icon; do
+		printf '#!/bin/sh\nexit 0\n' >"$T/bin/$b"
+	done
 	printf '#!/bin/sh\necho\n' >"$T/bin/sb-updates"
 	cat >"$T/bin/sb-memory" <<'EOF'
 #!/bin/sh
@@ -19,6 +23,7 @@ EOF
 	chmod +x "$T/bin/"*
 }
 line() { printf '♫ song | cpu | mem%s | vol | bat | net | clock' "$1"; }
+blocks() { sed -n 's/^blocks="\(.*\)"$/\1/p' "$REPO/.local/bin/statusbar/sbar"; }
 logged_line() { grep -Fqx -- "$1" "$VT_STATE/log" || { printf 'FAIL: expected line: %s\n' "$1"; exit 1; }; }
 draws() { [ "$(grep -c '^xsetroot' "$VT_STATE/log")" -ge "$1" ]; }
 gone() { ! kill -0 "$1" 2>/dev/null; }
@@ -62,9 +67,11 @@ t_sbar_term() {
 	pid=$!; track "$pid"
 	waitfor 3 grep -q mem1 "$T/bar.out" || fail "no first draw"
 	# Each block is followed by a cursor position query, for clicks.
-	q=$(printf '\033[6n')
-	eq "first draw" "$(printf '\033[?7l\033[?25l\033[?1000h\033[?1006h\r\033[K\033[5n%s' \
-	    "$q♫ song${q}${q}${q}${q} | cpu$q | mem1$q | vol$q | bat$q | net$q$q | clock$q")" "$(cat "$T/bar.out")"
+	awk 'BEGIN { q = sprintf("%c[6n", 27) }
+	    { s = $0; while (i = index(s, q)) { n++; printf "%s", substr(s, 1, i - 1); s = substr(s, i + 4) } printf "%s", s }
+	    END { print "\n" n > "/dev/stderr" }' "$T/bar.out" >"$T/bar.text" 2>"$T/bar.queries"
+	eq "first draw" "$(printf '\033[?7l\033[?25l\033[?1000h\033[?1006h\r\033[K\033[5n%s' "$(line 1)")" "$(cat "$T/bar.text")"
+	eq "a query per block" "$(blocks | wc -w | tr -d ' ')" "$(tail -n 1 "$T/bar.queries")"
 	sb-refresh
 	waitfor 2 grep -q mem2 "$T/bar.out" || fail "sb-refresh did not redraw the bar"
 	notlogged '^xsetroot'
@@ -74,8 +81,8 @@ t_sbar_term() {
 
 # A click on the bar runs the block under it with $BLOCK_BUTTON, then
 # redraws. The terminal's answers come on stdin: \033[0n starts a draw,
-# then where each block ends (sb-group, sb-music ... sb-cpu ends before 13),
-# then a wheel-up press at column 10, split across reads, and its release.
+# then where each block ends (block N before column 10N+1), then a
+# wheel-up press inside sb-cpu, split across reads, and its release.
 t_sbar_term_click() {
 	fakeblocks
 	cat >"$T/bin/sb-cpu" <<'EOF2'
@@ -84,12 +91,19 @@ t_sbar_term_click() {
 echo cpu
 EOF2
 	mkdir -p "$T/statusbar" && cp "$REPO/.local/bin/statusbar/sbar" "$T/statusbar/sbar"
+	n=0 replies=$(printf '\033[0n') col=
+	for b in $(blocks); do
+		n=$((n + 1))
+		replies=$replies$(printf '\033[1;%dR' $((10 * n + 1)))
+		[ "$b" = sb-cpu ] && col=$((10 * n - 5))
+	done
+	[ -n "$col" ] || fail "sb-cpu is not in the bar"
 	{
 		"$VT_REAL_SLEEP" 1
-		printf '\033[0n\033[1;1R\033[1;7R\033[1;7R\033[1;7R\033[1;7R\033[1;13R\033[1;20R'
-		printf '\033[<0;3;1m\033[<64;1'
+		printf '%s' "$replies"
+		printf '\033[<0;3;1m\033[<64;%d' "$col"
 		"$VT_REAL_SLEEP" 1
-		printf '0;1M\033[<64;10;1m'
+		printf ';1M\033[<64;%d;1m' "$col"
 		"$VT_REAL_SLEEP" 3
 	} | "$VT_KSH" "$T/statusbar/sbar" -t >"$T/bar.out" &
 	pid=$!; track "$pid"

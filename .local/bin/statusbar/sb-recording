@@ -1,0 +1,5 @@
+#!/bin/sh
+
+# sb-recording: dmenurecord's icon while it records, else nothing.
+
+cat "${XDG_CACHE_HOME:-$HOME/.cache}/recordingicon" 2>/dev/null
