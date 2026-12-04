@@ -16,3 +16,8 @@ What each assistant does with a verdict, and how it calls `guard.py`:
   (even in yolo mode and `crush run`), and glob and grep outside the
   project, with a reason, and the model asks you. Crush itself asks before
   view, ls, edits and other commands.
+- OpenCode: the `opencode` launcher sets `OPENCODE_CONFIG_CONTENT` to
+  `guard.py --opencode`, the same rules as OpenCode permissions, made fresh
+  at each start: private paths refused (an ask answered Always would stop
+  asking); npm and other installs, npm list edits and files outside the
+  project asked about.

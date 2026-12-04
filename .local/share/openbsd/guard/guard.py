@@ -8,6 +8,10 @@ a sandbox: paths and commands are matched as text.
                       Pi's guards extension calls this.
     guard.py --crush  a Crush PreToolUse hook (crushrc): exit 2 refuses the
                       call, with the reason on stderr; otherwise no opinion.
+    guard.py --opencode [DIR]
+                      print OpenCode configuration holding the same rules as
+                      permissions for a session in DIR, for the opencode
+                      launcher's OPENCODE_CONFIG_CONTENT.
 
 Verdicts, strongest first: private, npm, npm-list, add, outside, allow. Each
 assistant asks about all but allow where it can ask; where nobody can
@@ -19,7 +23,7 @@ import sys
 
 RULES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rules')
 
-# Tool names across the assistants: Pi, Crush, Hermes. OpenCode gets rules.
+# Tool names across the assistants that call judge(): Pi, Crush, Hermes.
 READ = {'read', 'ls', 'find', 'grep', 'view', 'glob', 'read_file', 'search_files'}
 WRITE = {'edit', 'write', 'multiedit', 'write_file', 'patch'}
 SHELL = {'bash': 'command', 'terminal': 'command', 'execute_code': 'code'}
@@ -165,12 +169,59 @@ def crush():
     print('{}')
 
 
+def opencode_permissions(directory, home=None, rules=None, entries=None):
+    """The rules as OpenCode permissions, for a session in directory.
+    OpenCode matches the last rule that fits, * matching anything, a trailing
+    ' *' also nothing; a path inside the directory is relative to it, and a
+    shell command is its text. Private paths are refused, not asked about:
+    an answer of Always would stop OpenCode asking."""
+    home = home or os.path.expanduser('~')
+    rules = load_rules() if rules is None else rules
+    entries = private_list(home) if entries is None else entries
+    out = [{'action': 'external_directory', 'resource': '*', 'effect': 'ask'}]
+
+    def add(actions, resources, effect):
+        out.extend({'action': a, 'resource': r, 'effect': effect} for a in actions for r in resources)
+
+    for kind, words in rules:
+        if kind == 'npm-list':
+            name = words[0]
+            add(['edit'], [name, '*/' + name], 'ask')
+        else:
+            command = ' '.join(words)
+            add(['shell'], [command + ' *', '* ' + command + ' *', '*/' + command + ' *'], 'ask')
+    for e in entries:
+        pattern = e.replace('**', '*')
+        paths = [pattern] if is_glob(e) else [pattern, pattern + '/*']
+        if inside(directory, e) and e != directory:
+            rel = os.path.relpath(pattern, directory)
+            paths += [rel] if is_glob(e) else [rel, rel + '/*']
+        add(['read', 'edit', 'external_directory'], paths, 'deny')
+        if not is_glob(e):
+            named = [e]
+            if inside(home, e) and e != home:
+                rel = os.path.relpath(e, home)
+                named += ['~/' + rel, '$HOME/' + rel, '${HOME}/' + rel]
+            add(['shell'], ['*' + n + '*' for n in named], 'deny')
+    return out
+
+
+def opencode(directory):
+    """Print the configuration, with any OPENCODE_CONFIG_CONTENT already set
+    merged in; the guard's rules come last, so they win."""
+    config = json.loads(os.environ.get('OPENCODE_CONFIG_CONTENT') or '{}')
+    config['permissions'] = list(config.get('permissions') or []) + opencode_permissions(directory)
+    print(json.dumps(config))
+
+
 if __name__ == '__main__':
     if sys.argv[1:2] == ['--crush']:
         crush()
+    elif sys.argv[1:2] == ['--opencode']:
+        opencode(os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else os.getcwd()))
     elif len(sys.argv) == 1:
         call = json.load(sys.stdin)
         print(json.dumps(judge(call.get('tool', ''), call.get('input') or {}, call.get('cwd') or os.getcwd(),
                                call.get('project'))))
     else:
-        sys.exit('usage: guard.py [--crush] < call')
+        sys.exit('usage: guard.py [--crush | --opencode [DIR]] < call')

@@ -11,4 +11,11 @@
 g=$(readlink -f "$HOME/.local/share/vertrice-opencode/current" 2>/dev/null)
 [ -f "$g/opencode.mjs" ] || { echo 'opencode: not installed; run vertrice opencode setup' >&2; exit 1; }
 case ${1-} in update|upgrade) exec "$HOME/.local/bin/openbsd/vertrice-opencode-setup" ;; esac
+# The agent guard's rules (~/.local/share/openbsd/guard), the ones Pi, Crush
+# and Hermes check, as OpenCode permissions made fresh at each start, after
+# any configuration already in OPENCODE_CONFIG_CONTENT. Without them
+# OpenCode does not start.
+OPENCODE_CONFIG_CONTENT=$(python3 "$HOME/.local/share/openbsd/guard/guard.py" --opencode "$PWD") || {
+	echo 'opencode: the agent guard could not run (~/.local/share/openbsd/guard)' >&2; exit 1; }
+export OPENCODE_CONFIG_CONTENT
 exec "$g/node" --experimental-ffi --disable-warning=ExperimentalWarning "$g/opencode.mjs" "$@"

@@ -8,14 +8,28 @@ t_opencode_setup() {
 }
 
 t_opencode_launch() {
+	command -v python3 >/dev/null 2>&1 || skip 'no python3 for the agent guard'
+	export PYTHONDONTWRITEBYTECODE=1
 	g=$HOME/.local/share/vertrice-opencode/generations/g
-	mkdir -p "$g"
+	mkdir -p "$g" "$HOME/.local/share/openbsd"
+	ln -s "$REPO/.local/share/openbsd/guard" "$HOME/.local/share/openbsd/guard"
 	ln -s generations/g "$HOME/.local/share/vertrice-opencode/current"
 	echo bundle >"$g/opencode.mjs"
-	printf '#!/bin/sh\necho "node $*" >>"$VT_STATE/log"\n' >"$g/node"
+	printf '#!/bin/sh\necho "node $*" >>"$VT_STATE/log"\necho "$OPENCODE_CONFIG_CONTENT" >"$VT_STATE/config"\n' \
+		>"$g/node"
 	chmod +x "$g/node"
 	"$VT_SH" "$REPO/.local/bin/openbsd/opencode" run 'a b' || fail 'launch'
 	logged "^node --experimental-ffi --disable-warning=ExperimentalWarning $g/opencode.mjs run a b\$"
+	has 'the guard as permissions' '"action": "shell", "resource": "npm install *", "effect": "ask"' \
+		"$(cat "$VT_STATE/config")"
+	OPENCODE_CONFIG_CONTENT='{"model": "m"}' "$VT_SH" "$REPO/.local/bin/openbsd/opencode" ||
+		fail 'launch with a configuration'
+	has 'keeps the configuration' '"model": "m"' "$(cat "$VT_STATE/config")"
+	rm "$HOME/.local/share/openbsd/guard"
+	: >"$VT_STATE/log"
+	"$VT_SH" "$REPO/.local/bin/openbsd/opencode" 2>"$T/err" && fail 'ran without the guard'
+	notlogged '^node'
+	has 'says why' 'agent guard could not run' "$(cat "$T/err")"
 	mkdir -p "$HOME/.local/bin/openbsd"
 	printf '#!/bin/sh\necho setup >>"$VT_STATE/log"\n' >"$HOME/.local/bin/openbsd/vertrice-opencode-setup"
 	chmod +x "$HOME/.local/bin/openbsd/vertrice-opencode-setup"
@@ -28,6 +42,13 @@ t_opencode_launch() {
 	rm "$HOME/.local/share/vertrice-opencode/current"
 	"$VT_SH" "$REPO/.local/bin/openbsd/opencode" 2>"$T/err" && fail 'ran without an install'
 	has 'says what to do' 'run vertrice opencode setup' "$(cat "$T/err")"
+}
+
+# The agent guard's rules as OpenCode permissions, judged the way OpenCode
+# 2.3.2 judges them: a private key refused, npm asked about, the rest as before.
+t_opencode_guard() {
+	command -v python3 >/dev/null 2>&1 || skip 'no python3'
+	python3 "$REPO/.local/share/vertrice/tests/opencode-guard.py" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
 }
 
 # vertrice-node-install runs as root with no password (doas.conf): it takes
