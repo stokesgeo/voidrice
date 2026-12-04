@@ -11,8 +11,9 @@ pick=$({
 	printf '%s\n' "$apps"
 } | dmenu -i -l 12 -p 'Apps / actions:') || exit 0
 
+cd "$HOME" || exit	# everything started from here starts in home
 case $pick in
-Terminal) cd "$HOME" && exec "$TERMINAL" ;;
+Terminal) exec "$TERMINAL" ;;
 Browser) exec "$BROWSER" ;;
 'Files (lf)') exec "$TERMINAL" -e lfub ;;
 'Pi assistant') exec "$TERMINAL" -e pi ;;
