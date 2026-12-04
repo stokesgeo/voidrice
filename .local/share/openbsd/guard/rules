@@ -1,0 +1,61 @@
+# Agent guard rules: what Pi, Crush, OpenCode and Hermes all check before a
+# tool runs (guard.py reads this file; README.md says how each assistant
+# calls it). A guard against an assistant's mistakes, not a sandbox: paths
+# and commands are matched as text, so a command built to get around them
+# gets around them.
+#
+# Two rules are not lines here:
+#   private   what ~/.agents/private lists (your list; edit it there): a
+#             file tool on it, or a command that names it, is asked about
+#             every time, and refused where nobody can answer.
+#   outside   a file tool outside the project is asked about; allowed where
+#             nobody can answer.
+#
+# One rule per line: KIND WORDS. A command rule matches its words at the
+# start of a command or after a space, ; & | ( ` or / (a path to the
+# program), the last word ending there.
+#   npm       an npm-family install: high risk (install scripts, deep
+#             trees). Asked about; refused where nobody can answer.
+#   add       a dependency from PyPI, Go or crates.io: medium risk. Asked
+#             about; allowed where nobody can answer.
+#   npm-list  editing a file that lists npm dependencies (a file name, or
+#             the end of a path). Asked about; refused where nobody can
+#             answer.
+# Not listed, so allowed: pkg_add (OpenBSD packages) and installs from a
+# lock (uv sync, go mod download, cargo build).
+
+npm npm install
+npm npm i
+npm npm add
+npm npm ci
+npm npx
+npm pnpm add
+npm pnpm install
+npm pnpm i
+npm pnpm dlx
+npm yarn add
+npm yarn install
+npm yarn dlx
+npm bun add
+npm bun install
+npm bun i
+npm bun x
+npm bunx
+
+add pip install
+add pip3 install
+add python -m pip install
+add python3 -m pip install
+add uv add
+add uv pip install
+add uv tool install
+add go get
+add go install
+add cargo add
+add cargo install
+
+npm-list package.json
+npm-list package-lock.json
+npm-list npm-shrinkwrap.json
+npm-list .local/share/openbsd/pi/packages
+npm-list .local/share/openbsd/npm-approved
