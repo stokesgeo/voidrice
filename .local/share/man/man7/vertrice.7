@@ -738,6 +738,11 @@ snapshot in
 and not reboot
 .Pc ;
 packages wait for the snapshot.
+Without
+.Pa vertrice-sysupgrade ,
+a kernel the OpenBSD project did not build gets no snapshot, since the stock
+.Pa bsd.rd
+may hang a machine that needs its own kernel, and the bar warns.
 At 03:30, if nobody has touched the keyboard, the mouse or a logged-in
 terminal for 30 minutes, root then reboots and the boot installs the
 snapshot; if somebody has, it waits for the next night and the bar counts

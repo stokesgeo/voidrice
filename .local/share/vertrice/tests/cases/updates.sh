@@ -5,6 +5,7 @@
 # up_setup RELEASE: a vertrice-upgrade writing to $T/db; syspatch installs
 # one patch, then has nothing left (2); pkg_add prints two updates.
 up_setup() {
+	release=$1
 	mkdir -p "$T/db"
 	up=$(derived .local/share/openbsd/upgrade.sh vertrice-upgrade \
 		"s|/var/db/updates|$T/db/updates|g; s|/var/db/vertrice|$T/db/vertrice|g; s|/bsd.upgrade|$T/bsd.upgrade|g; s|/usr/local/sbin/vertrice-sysupgrade|$T/stager|; s|/dev/ws|$T/dev/ws|g; s|\"/dev/\"|\"$T/dev/\"|")
@@ -17,7 +18,9 @@ up_setup() {
 	printf '#!/bin/sh\necho sysupgrade "$@" >>"$VT_STATE/log"\n[ -e "$VT_STATE/latest" ] || { : >%s/bsd.upgrade; chmod 700 %s/bsd.upgrade; }\n' "$T" "$T" >"$T/bin/sysupgrade"
 	chmod +x "$T/bin/sysupgrade"
 	bar=$(derived .local/bin/statusbar/sb-updates sb-updates "s|/var/db/updates|$T/db/updates|g; s|/var/db/vertrice|$T/db/vertrice|g")
-	printf '#!/bin/sh\n[ "$*" = "-n kern.version" ] && echo "OpenBSD %s (GENERIC.MP) #0" || exec "$VT_MOCKS/sysctl" "$@"\n' "$1" >"$T/bin/sysctl"
+	# A kernel the project built; kernel USER@HOST makes it someone else's.
+	kernel deraadt@amd64.openbsd.org
+	printf '#!/bin/sh\n[ "$*" = "-n kern.version" ] && cat "$VT_STATE/kern.version" || exec "$VT_MOCKS/sysctl" "$@"\n' >"$T/bin/sysctl"
 	cat >"$T/bin/syspatch" <<'EOF'
 #!/bin/sh
 echo syspatch "$@" >>"$VT_STATE/log"
@@ -29,6 +32,12 @@ EOF
 		'mpv-0.40.0->0.40.1 (extracting)(pretending)' 'Adding ffmpeg-7.1p2->7.1p3(pretending)' >"$VT_STATE/out.pkg_add"
 	printf '#!/bin/sh\necho fw_update "$@" >>"$VT_STATE/log"\n' >"$T/bin/fw_update"
 	chmod +x "$T/bin/sysctl" "$T/bin/syspatch" "$T/bin/fw_update"
+}
+
+# kernel USER@HOST: kern.version for the release up_setup was given.
+kernel() {
+	printf 'OpenBSD %s (GENERIC.MP) #167: Mon Nov 24 03:12:45 MST 2026\n    %s:/usr/src/sys/arch/amd64/compile/GENERIC.MP\n' \
+		"$release" "$1" >"$VT_STATE/kern.version"
 }
 
 t_upgrade_release() {
@@ -118,6 +127,31 @@ t_upgrade_current_own_stager() {
 echo stager "$@" >>"$VT_STATE/log"
 : >%s/bsd.upgrade; chmod 700 %s/bsd.upgrade
 ' "$T" "$T" >"$T/stager"; chmod +x "$T/stager"
+	"$VT_SH" "$up" || fail "upgrade failed"
+	eq "stager, then reboot" "stager
+reboot " "$(cat "$VT_STATE/log")"
+}
+
+# A kernel built here (the X210AI's) and no vertrice-sysupgrade: the stock
+# bsd.rd could hang the machine, so no snapshot; packages go ahead and the
+# bar says why.
+t_upgrade_current_local_kernel() {
+	up_setup 8.0-current
+	kernel root@x210.home.arpa
+	"$VT_SH" "$up" || fail "upgrade failed"
+	notlogged '^sysupgrade'
+	notlogged '^reboot'
+	logged '^pkg_add -u -I$'
+	has "count: why" 'snapshot not staged: locally built kernel and no vertrice-sysupgrade' "$(cat "$T/db/updates")"
+	eq "bar: a warning and the packages" "📦2 ⚠1" "$("$VT_SH" "$bar")"
+}
+
+# With its own stager, a kernel built here gets its snapshot.
+t_upgrade_current_local_kernel_stager() {
+	up_setup 8.0-current
+	kernel root@x210.home.arpa
+	printf '#!/bin/sh\necho stager >>"$VT_STATE/log"\n: >%s/bsd.upgrade; chmod 700 %s/bsd.upgrade\n' "$T" "$T" >"$T/stager"
+	chmod +x "$T/stager"
 	"$VT_SH" "$up" || fail "upgrade failed"
 	eq "stager, then reboot" "stager
 reboot " "$(cat "$VT_STATE/log")"

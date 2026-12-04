@@ -15,9 +15,11 @@
 # -current gets the newest snapshot staged with sysupgrade -s -n, or with
 # /usr/local/sbin/vertrice-sysupgrade if the machine has its own way (the
 # X210AI: x210-sysupgrade, for its patched kernel). Either must leave the
-# snapshot in /bsd.upgrade and not reboot. If nobody has used the machine
-# for 30 minutes, it then reboots, and the boot installs the snapshot; if
-# somebody has, the snapshot waits for the next night and the bar says so.
+# snapshot in /bsd.upgrade and not reboot. Without vertrice-sysupgrade, a
+# kernel the project did not build gets no snapshot, and the bar says so.
+# If nobody has used the machine for 30 minutes, it then reboots, and the
+# boot installs the snapshot; if somebody has, the snapshot waits for the
+# next night and the bar says so.
 # The boot loader takes x off /bsd.upgrade when it loads it, so one left
 # without x did not install: it is removed, the bar says so, and no snapshot
 # is staged again until vertrice-upgrade is run by hand (in a terminal), or
@@ -28,9 +30,14 @@
 # which the count shows until a run succeeds.
 # Installed as /usr/local/sbin/vertrice-upgrade.
 
-case $(sysctl -n kern.version) in *-current*|*-beta*) release= ;; *) release=1 ;; esac
+kernel=$(sysctl -n kern.version)
+case $kernel in *-current*|*-beta*) release= ;; *) release=1 ;; esac
 stager=/usr/local/sbin/vertrice-sysupgrade
-[ -x "$stager" ] || stager='sysupgrade -s -n'
+# The stock bsd.rd hangs a machine whose kernel needs local patches: without
+# the machine's own stager, stage only under a kernel the project built.
+if [ ! -x "$stager" ]; then
+	case $kernel in *@*.openbsd.org:*) stager='sysupgrade -s -n' ;; *) stager= ;; esac
+fi
 db=/var/db/vertrice
 mode=${1-}
 failed=
@@ -73,7 +80,7 @@ if [ "$mode" != --check ]; then
 			echo "update failed at $(date +%Y-%m-%dT%H:%M): the staged snapshot did not install; run vertrice upgrade to try again" >"$db/hold"
 		fi
 		[ ! -t 0 ] || rm -f "$db/hold"
-		if [ ! -e "$db/hold" ]; then
+		if [ -n "$stager" ] && [ ! -e "$db/hold" ]; then
 			staged || $stager || failed="$failed sysupgrade"
 			if staged; then
 				if idle; then
@@ -101,6 +108,8 @@ rc=0
   if [ -n "$release" ]; then syspatch -c || rc=1
   elif staged; then
 	cat "$db/busy" 2>/dev/null || echo 'snapshot staged: reboot to install it'
+  elif [ -z "$stager" ]; then
+	echo 'update failed: snapshot not staged: locally built kernel and no vertrice-sysupgrade'
   fi
   staged || pkg_add -u -I -n -v | awk '/^Adding.*->/' | sort -u
 } >/var/db/updates.new && mv /var/db/updates.new /var/db/updates
