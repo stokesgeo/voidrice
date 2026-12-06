@@ -1,0 +1,23 @@
+#!/bin/sh
+
+# qutebrowser external selector: MODE OUTPUT. Newline paths are unsupported
+# by qutebrowser's picker protocol. q cancels; Enter confirms. In folder mode,
+# l/right enters a folder and Enter chooses the current working directory.
+set -eu
+[ "$#" -eq 2 ] || { echo 'usage: lfpick single|multiple|folder output' >&2; exit 1; }
+case $1 in single|multiple|folder) ;; *) exit 1 ;; esac
+mode=$1
+export LFPICK_OUTPUT=$2
+: > "$LFPICK_OUTPUT"
+
+# Do not join the normal lf server. Disable picker history.
+set -- lf -single -command 'set nohistory'
+case $mode in
+	single|multiple)
+		exec "$@" -selection-path "$LFPICK_OUTPUT" -command 'map <enter> open' ;;
+	folder)
+		# Write synchronously before quit; %/& shell commands can race it.
+		exec "$@" -command 'set dironly' \
+			-command 'cmd pick-dir $printf "%s\n" "$PWD" > "$LFPICK_OUTPUT"' \
+			-command 'map <enter> :pick-dir; quit' ;;
+esac

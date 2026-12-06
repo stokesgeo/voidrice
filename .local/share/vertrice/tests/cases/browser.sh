@@ -13,7 +13,33 @@ class Config:
 exec(open(sys.argv[1]).read(), {"c": C(), "config": Config()})
 EOF
 ) || fail "config.py failed: $out"
-	eq "settings, then autoconfig.yml" "completion.open_categories
-content.notifications.enabled
+	expected="completion.open_categories
+content.notifications.enabled"
+	if [ "$VT_HOST" = OpenBSD ]; then
+		expected="$expected
+fileselect.handler
+fileselect.single_file.command
+fileselect.multiple_files.command
+fileselect.folder.command"
+	fi
+	eq "settings, then autoconfig.yml" "$expected
 load_autoconfig" "$out"
+}
+
+# qutebrowser's file picker is lf (lfpick): its own lf, no history, the
+# choice written to the file qutebrowser names.
+t_browser_lfpick() {
+	printf '#!/bin/sh\nfor a; do printf "[%%s]" "$a"; done >"$VT_STATE/lf.argv"\n' >"$T/bin/lf"
+	chmod +x "$T/bin/lf"
+	echo stale >"$T/pick"
+	lfpick single "$T/pick"
+	eq 'single file' "[-single][-command][set nohistory][-selection-path][$T/pick][-command][map <enter> open]" \
+	    "$(cat "$VT_STATE/lf.argv")"
+	[ -s "$T/pick" ] && fail 'an old choice was left for qutebrowser'
+	lfpick folder "$T/pick"
+	has 'folders only' '[set dironly]' "$(cat "$VT_STATE/lf.argv")"
+	has 'Enter picks the folder' '[map <enter> :pick-dir; quit]' "$(cat "$VT_STATE/lf.argv")"
+	status=0
+	lfpick other "$T/pick" 2>/dev/null || status=$?
+	eq 'unknown mode refused' 1 "$status"
 }
