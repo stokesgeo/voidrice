@@ -6,9 +6,15 @@
 set -C -f
 IFS="$(printf '%b_' '\n')"; IFS="${IFS%_}"
 
+# Images: ueberzug where it runs; otherwise chafa draws them in coloured
+# text (base xterm has no sixel), which works over ssh too; otherwise the
+# file's details.
 image() {
 	if [ -f "$1" ] && [ -n "$DISPLAY" ] && [ -z "$WAYLAND_DISPLAY" ] && command -V ueberzug >/dev/null 2>&1; then
 		printf '{"action": "add", "identifier": "PREVIEW", "x": "%s", "y": "%s", "width": "%s", "height": "%s", "scaler": "contain", "path": "%s"}\n' "$4" "$5" "$(($2-1))" "$(($3-1))" "$1" > "$FIFO_UEBERZUG"
+	elif [ -f "$1" ] && command -v chafa >/dev/null 2>&1 &&
+	    chafa -f symbols --polite on --animate off -s "$(($2-1))x$3" -- "$1" 2>/dev/null; then
+		:
 	else
 		mediainfo "$6" 2>/dev/null || printf '%s\n\n(no image preview installed)\n' "${6##*/}"
 	fi

@@ -12,8 +12,8 @@ cleanup() {
 	rm "$FIFO_UEBERZUG"
 }
 
-# Previews need ueberzug (not packaged for OpenBSD) and a local screen.
-# Over ssh, or without it, run plain lf.
+# ueberzug (not packaged for OpenBSD) needs a local screen. Over ssh, or
+# without it, run plain lf; scope then draws pictures with chafa.
 if [ -n "$SSH_CLIENT" ] || [ -n "$SSH_TTY" ] || ! command -v ueberzug >/dev/null 2>&1; then
 	lf "$@"
 else

@@ -91,6 +91,22 @@ t_dependencies_preview_creates_cache() {
 	eq 'metadata fallback retained' metadata "$(cat "$T/out")"
 }
 
+# Images and thumbnails preview as chafa's coloured text, sized to the pane
+# (lf passes file, width, height, x, y); a picture chafa cannot read shows
+# its details instead.
+t_dependencies_preview_chafa() {
+	grep -Fxq chafa "$REPO/.local/share/openbsd/pkglist" || fail 'chafa missing from core packages'
+	printf '#!/bin/sh\necho image/png\n' >"$T/bin/mimetype"
+	printf '#!/bin/sh\necho "chafa $*" >>"$VT_STATE/log"\necho picture\nexit "${VT_CHAFA_RC:-0}"\n' >"$T/bin/chafa"
+	printf '#!/bin/sh\necho metadata\n' >"$T/bin/mediainfo"
+	chmod +x "$T/bin/mimetype" "$T/bin/chafa" "$T/bin/mediainfo"
+	: >"$T/a.png"
+	eq 'image drawn' picture "$("$VT_SH" "$REPO/.config/lf/scope" "$T/a.png" 48 20 0 0)"
+	logged "^chafa -f symbols --polite on --animate off -s 47x20 -- $T/a.png\$"
+	eq 'unreadable image' 'picture
+metadata' "$(VT_CHAFA_RC=1 "$VT_SH" "$REPO/.config/lf/scope" "$T/a.png" 48 20 0 0)"
+}
+
 t_dependencies_html_mail_renderer() {
 	grep -Fq 'text/html; html-to-text %s 1024 %{charset}; nametemplate=%s.html; copiousoutput;' \
 		"$REPO/.config/mutt/mailcap" || fail 'HTML auto-view must use selected renderer and MIME charset'

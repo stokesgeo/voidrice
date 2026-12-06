@@ -50,6 +50,7 @@ ripgrep
 poppler-utils
 mediainfo
 ffmpegthumbnailer
+chafa
 tesseract
 arandr
 shellcheck
