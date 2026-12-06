@@ -89,6 +89,11 @@ EOF
 #!/bin/sh
 printf '%s\n' "$@" >"$T/launched"
 EOF
+	# The Mac's open(1) picks the program as Finder would.
+	cat >"$T/bin/open" <<'EOF'
+#!/bin/sh
+{ echo open; printf '%s\n' "$@"; } >"$T/launched"
+EOF
 	cat >"$T/bin/docimport" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$@" >"$T/imported"
@@ -102,7 +107,7 @@ EOF
 #!/bin/sh
 { pwd; printf '%s\n' "$@"; } >"$T/edited"
 EOF
-	chmod +x "$T/bin/file" "$T/bin/uname" "$T/bin/detach" "$T/bin/docimport" "$T/bin/lf" "$T/bin/ed"
+	chmod +x "$T/bin/file" "$T/bin/uname" "$T/bin/detach" "$T/bin/open" "$T/bin/docimport" "$T/bin/lf" "$T/bin/ed"
 	export id=1234 OPENER=generic-opener EDITOR=ed
 	export DI_OS=OpenBSD f="$T/a '\" [x]*.DoCx" fx="$T/other.docx"
 	for mime in application/vnd.openxmlformats-officedocument.wordprocessingml.document \
@@ -118,12 +123,12 @@ EOF
 			[ ! -e "$T/remote" ] || fail "LF sent a notice"
 			[ ! -e "$T/launched" ] || fail "LF launched app"
 			DI_OS=Darwin "$VT_SH" -eu "$T/lf-open.sh" || fail "LF Darwin open"
-			app=libreoffice
+			app=open
 			case $mime:$suffix in
 			application/octet-stream:DoCx|application/octet-stream:ODT) app=zathura ;;
 			application/zip:*) app=generic-opener ;;
 			esac
-			eq "Darwin preserved" "$(printf '%s\n%s' "$app" "$fx")" "$(cat "$T/launched")"
+			eq "Darwin opens office files with open" "$(printf '%s\n%s' "$app" "$fx")" "$(cat "$T/launched")"
 			rm "$T/launched"
 		done
 	done
@@ -131,12 +136,9 @@ EOF
 	eq "focused file only" "$f" "$(cat "$T/imported")"
 	"$VT_SH" -eu "$T/lf-docreview.sh" || fail "LF docreview"
 	eq "focused review" "$(printf '%s\n%s' --review "$f")" "$(cat "$T/imported")"
-	printf '#!/bin/sh\nprintf "localc\\n" >"$T/launched"\n' >"$T/bin/localc"
-	chmod +x "$T/bin/localc"
-	for spec in 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet localc' \
-	    'application/vnd.oasis.opendocument.spreadsheet libreoffice' \
-	    'application/octet-stream libreoffice'; do
-		DI_MIME=${spec% *}; export DI_MIME
+	for DI_MIME in application/vnd.openxmlformats-officedocument.spreadsheetml.sheet \
+	    application/vnd.oasis.opendocument.spreadsheet application/octet-stream; do
+		export DI_MIME
 		f="$T/legacy.doc"
 		"$VT_SH" -eu "$T/lf-open.sh" || fail "LF office notice"
 		printf '%s\n' -remote "send $id echo 'No handler configured for this office format.'" >"$T/want-remote"
@@ -144,7 +146,7 @@ EOF
 		[ ! -e "$T/launched" ] || fail "LF launched office app"
 		rm "$T/remote"
 		DI_OS=Darwin "$VT_SH" -eu "$T/lf-open.sh" || fail "LF Darwin office"
-		eq "Darwin office dispatch" "${spec#* }" "$(head -n 1 "$T/launched")"
+		eq "Darwin office dispatch" "$(printf 'open\n%s' "$fx")" "$(cat "$T/launched")"
 		rm "$T/launched"
 	done
 	DI_MIME=application/pdf "$VT_SH" -eu "$T/lf-open.sh" || fail "LF PDF"
@@ -192,23 +194,25 @@ EOF
 	cp "$T/bin/mimetype" "$T/bin/file"
 	printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"$T/args"\nprintf "preview text\\n"\n' >"$T/bin/pandoc"
 	printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"$T/mac-args"\n' >"$T/bin/odt2txt"
-	chmod +x "$T/bin/mimetype" "$T/bin/file" "$T/bin/pandoc" "$T/bin/odt2txt"
+	printf '#!/bin/sh\nprintf "OpenBSD\\n"\n' >"$T/bin/uname"
+	chmod +x "$T/bin/mimetype" "$T/bin/file" "$T/bin/pandoc" "$T/bin/odt2txt" "$T/bin/uname"
 	name="$T/- draft ' [x]*.odt"
 	printf 'original\n' >"$name"
 	export DI_MIME=application/vnd.oasis.opendocument.text
 	status=0
 	"$VT_SH" "$REPO/.config/lf/scope" "$name" 48 20 0 0 >out || status=$?
 	eq 'ODT preview status contract' 1 "$status"
-	printf '%s\n' --sandbox --from=odt --to=plain -- "$name" >want
+	printf '%s\n' --sandbox --from=odt --to=plain --columns=48 -- "$name" >want
 	cmp -s want "$T/args" || fail 'ODT preview literal arguments'
 	eq 'ODT preview output' 'preview text' "$(cat out)"
 	rm "$T/args"
-	for mime in application/vnd.oasis.opendocument.spreadsheet application/vnd.oasis.opendocument.text-template; do
-		export DI_MIME=$mime
-		"$VT_SH" "$REPO/.config/lf/scope" "$name" 48 20 0 0 >out || :
-		eq 'unsupported OpenDocument preview' 'No preview configured for this OpenDocument format.' "$(cat out)"
-		[ ! -e "$T/args" ] || fail 'unsupported format converted'
-	done
+	export DI_MIME=application/vnd.oasis.opendocument.text-template
+	"$VT_SH" "$REPO/.config/lf/scope" "$name" 48 20 0 0 >out || :
+	printf '%s\n' --encoding=UTF-8 --width=48 "$name" >want
+	cmp -s want "$T/mac-args" || fail 'other OpenDocument through odt2txt'
+	[ ! -e "$T/args" ] || fail 'Pandoc given a format it does not read'
+	rm "$T/mac-args"
+	export DI_MIME=application/vnd.oasis.opendocument.text
 	[ ! -e "$XDG_CACHE_HOME/lf" ] || fail 'office preview created cache'
 	[ ! -e "$T/media" ] || fail 'office preview extracted media'
 	eq 'preview source untouched' original "$(cat "$name")"

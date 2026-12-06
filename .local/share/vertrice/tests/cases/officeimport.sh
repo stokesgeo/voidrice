@@ -167,3 +167,54 @@ t_officeimport_lf() {
 	has "foreign import named" 'holds another import' "$(cat "$T/lf")"
 	[ ! -e "$T/sc" ] || fail "opened sc on another import"
 }
+
+# lf previews office files as text: Pandoc reads four, odt2txt the other OpenDocument.
+t_officeimport_preview() {
+	printf '#!/bin/sh\nprintf "%%s\\n" "$OI_MIME"\n' >"$T/bin/mimetype"
+	printf '#!/bin/sh\nprintf "%%s\\n" "$OI_OS"\n' >"$T/bin/uname"
+	cp "$T/bin/mimetype" "$T/bin/file"	# the Mac's lookup
+	for c in pandoc odt2txt; do
+		printf '#!/bin/sh\n{ echo %s; printf "%%s\\n" "$@"; } >"$T/args"\n' "$c" >"$T/bin/$c"
+	done
+	chmod +x "$T/bin/mimetype" "$T/bin/file" "$T/bin/uname" "$T/bin/pandoc" "$T/bin/odt2txt"
+	export OI_OS=OpenBSD
+	name="$T/- a '\" [x]*.file"
+	: >"$name"
+	for spec in vnd.openxmlformats-officedocument.wordprocessingml.document:docx \
+	    vnd.openxmlformats-officedocument.spreadsheetml.sheet:xlsx \
+	    vnd.openxmlformats-officedocument.presentationml.presentation:pptx \
+	    vnd.oasis.opendocument.text:odt; do
+		export OI_MIME=application/${spec%:*}
+		rm -f "$T/args"
+		"$VT_SH" "$REPO/.config/lf/scope" "$name" 48 20 0 0 >/dev/null || :
+		printf '%s\n' pandoc --sandbox --from=${spec#*:} --to=plain --columns=48 -- "$name" >want
+		cmp -s want "$T/args" || fail "${spec#*:} preview: $(cat "$T/args")"
+	done
+	for kind in spreadsheet presentation graphics; do
+		export OI_MIME=application/vnd.oasis.opendocument.$kind
+		"$VT_SH" "$REPO/.config/lf/scope" "$name" 48 20 0 0 >/dev/null || :
+		printf '%s\n' odt2txt --encoding=UTF-8 --width=48 "$name" >want
+		cmp -s want "$T/args" || fail "$kind preview: $(cat "$T/args")"
+	done
+	OI_OS=Darwin "$VT_SH" "$REPO/.config/lf/scope" "$name" 48 20 0 0 >/dev/null || :
+	printf '%s\n' odt2txt "$name" >want
+	cmp -s want "$T/args" || fail "Mac keeps voidrice's odt2txt"
+	[ ! -e "$XDG_CACHE_HOME/lf" ] || fail "office preview made a cache"
+}
+
+t_officeimport_preview_native() {
+	command -v pandoc >/dev/null 2>&1 || skip "no pandoc"
+	oi_fixtures
+	printf '#!/bin/sh\nprintf "%%s\\n" "$OI_MIME"\n' >"$T/bin/mimetype"
+	printf '#!/bin/sh\nprintf "OpenBSD\\n"\n' >"$T/bin/uname"
+	chmod +x "$T/bin/mimetype" "$T/bin/uname"
+	export OI_MIME=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+	"$VT_SH" "$REPO/.config/lf/scope" "$T/fx/book.xlsx" 60 20 0 0 >out 2>err || :
+	has "sheet name" 'Budget 2026' "$(cat out)"
+	has "sheet text" 'café Ω' "$(cat out)"
+	export OI_MIME=application/vnd.openxmlformats-officedocument.presentationml.presentation
+	"$VT_SH" "$REPO/.config/lf/scope" "$T/fx/deck.pptx" 60 20 0 0 >out 2>err || :
+	has "slide title" 'Opening title' "$(cat out)"
+	has "slide text" 'line two' "$(cat out)"
+	[ ! -e "$T/fx/book.import" ] && [ ! -e "$T/fx/deck.import" ] || fail "preview made an import"
+}

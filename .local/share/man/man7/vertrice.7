@@ -769,9 +769,13 @@ LibreOffice is not in the
 package lists.
 Other office formats (DOC, XLS, PPT and the rest) receive an unsupported-handler
 notice.
-ODT previews use Pandoc's sandboxed plain-text reader without extracting media
-or writing a cache; other OpenDocument formats have no preview.
-Mac office opening and OpenDocument previews are unchanged.
+LF previews DOCX, XLSX, PPTX and ODT as text through Pandoc's sandbox, which
+writes and fetches nothing, and other OpenDocument files through
+.Xr odt2txt 1
+from the optional packages.
+On a Mac, office files open with
+.Xr open 1 ,
+in the program Finder would choose, and OpenDocument previews are odt2txt's.
 .Ss Downloads and archives
 .Ic qndl
 queues downloads with

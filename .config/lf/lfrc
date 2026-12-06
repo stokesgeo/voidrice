@@ -62,10 +62,6 @@ cmd open ${{
     esac
     mime=$(file -b --mime-type "$(readlink -f "$f")")	# the Mac's file -i means something else
     case ${mime%%;*} in
-	application/vnd.openxmlformats-officedocument.spreadsheetml.sheet) case $(uname) in
-		OpenBSD) lf -remote "send $id echo 'No handler configured for this office format.'" ;;
-		*) localc $fx ;;
-		esac ;;
 	image/vnd.djvu|application/vnd.djvu|application/pdf|application/postscript|application/epub*) detach zathura $fx >/dev/null 2>&1 ;;
         text/*|application/json|inode/x-empty|application/x-empty|application/x-subrip) $EDITOR $fx;;
 	image/x-xcf) detach gimp $f >/dev/null 2>&1 ;;
@@ -90,13 +86,13 @@ cmd open ${{
 	application/pgp-encrypted) $EDITOR $fx ;;
 	application/vnd.openxmlformats-officedocument.wordprocessingml.document|application/vnd.oasis.opendocument.text|application/vnd.openxmlformats-officedocument.spreadsheetml.sheet|application/vnd.oasis.opendocument.spreadsheet|application/vnd.oasis.opendocument.spreadsheet-template|application/vnd.openxmlformats-officedocument.presentationml.presentation|application/vnd.oasis.opendocument.presentation-template|application/vnd.oasis.opendocument.presentation|application/vnd.ms-powerpoint|application/vnd.oasis.opendocument.graphics|application/vnd.oasis.opendocument.graphics-template|application/vnd.oasis.opendocument.formula|application/vnd.oasis.opendocument.database) case $(uname) in
 		OpenBSD) lf -remote "send $id echo 'No handler configured for this office format.'" ;;
-		*) detach libreoffice $fx >/dev/null 2>&1 ;;
+		*) open $fx ;;
 		esac ;;
         application/octet-stream)
 		case ${f##*.} in
 			doc|docx|xls|xlsx|odt|ppt|pptx) case $(uname) in
 				OpenBSD) lf -remote "send $id echo 'No handler configured for this office format.'" ;;
-				*) detach libreoffice $fx >/dev/null 2>&1 ;;
+				*) open $fx ;;
 				esac ;;
 			ghw) detach gtkwave $f >/dev/null 2>&1 ;;
 			ts) detach mpv $f -quiet >/dev/null 2>&1 ;;

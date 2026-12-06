@@ -37,6 +37,7 @@ def rels(*targets):
 
 S = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 package('book.xlsx', {
+    '_rels/.rels': rels(('officeDocument', 'xl/workbook.xml')),
     'xl/workbook.xml': f'<workbook xmlns="{S}" xmlns:r="{R}"><sheets>'
                        f'<sheet name="Budget 2026" sheetId="1" r:id="rId1"/><sheet name="Notes" sheetId="2" r:id="rId2"/>'
                        '</sheets></workbook>',
@@ -104,6 +105,7 @@ def slide(body):
 
 pic = '<p:pic><p:blipFill><a:blip r:embed="rId1"/></p:blipFill></p:pic>'
 package('deck.pptx', {
+    '_rels/.rels': rels(('officeDocument', 'ppt/presentation.xml')),
     'ppt/presentation.xml': f'<p:presentation xmlns:p="{P}" xmlns:r="{R}"><p:sldIdLst>'
                             '<p:sldId id="257" r:id="rId2"/><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>',
     'ppt/_rels/presentation.xml.rels': rels(('slide', 'slides/slide1.xml'), ('slide', 'slides/slide2.xml')),

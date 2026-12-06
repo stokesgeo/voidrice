@@ -28,6 +28,9 @@ cache() {
 	CACHE=${CACHE%% *}
 }
 
+# Office files as text: Pandoc's sandbox writes no file and fetches nothing.
+plain() { pandoc --sandbox --from="$1" --to=plain --columns="$3" -- "$2"; }
+
 # OpenBSD file misses valid lowercase HTML doctypes. File::MimeInfo is
 # already a core dependency for xdg-utils; keep the Mac's existing lookup.
 case $(uname) in
@@ -72,11 +75,12 @@ case "$mime" in
 		[ ! -f "$CACHE.jpg" ] && gnome-epub-thumbnailer "$1" "$CACHE.jpg"
 		image "$CACHE.jpg" "$2" "$3" "$4" "$5" "$1" ;;
 	application/*zip) bsdtar -tf "$1" ;;
-	*opendocument*) case $(uname) in
-		OpenBSD) case "$mime" in
-			application/vnd.oasis.opendocument.text) pandoc --sandbox --from=odt --to=plain -- "$1" ;;
-			*) printf '%s\n' 'No preview configured for this OpenDocument format.' ;;
-			esac ;;
+	*/vnd.openxmlformats-officedocument.wordprocessingml.document) plain docx "$1" "$2" ;;
+	*/vnd.openxmlformats-officedocument.spreadsheetml.sheet) plain xlsx "$1" "$2" ;;
+	*/vnd.openxmlformats-officedocument.presentationml.presentation) plain pptx "$1" "$2" ;;
+	*opendocument*) case $(uname):$mime in
+		OpenBSD:application/vnd.oasis.opendocument.text) plain odt "$1" "$2" ;;
+		OpenBSD:*) odt2txt --encoding=UTF-8 --width="$2" "$1" ;;	# OpenBSD's locale is C
 		*) odt2txt "$1" ;;
 		esac ;;
 	application/pgp-encrypted) gpg -d -- "$1" ;;
