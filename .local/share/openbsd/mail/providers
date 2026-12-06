@@ -11,5 +11,5 @@ aol	aol.com	yahoodns.net	imap.aol.com:993	smtp.aol.com:465	app	https://login.aol
 fastmail	fastmail.com fastmail.fm	messagingengine.com	imap.fastmail.com:993	smtp.fastmail.com:465	app	https://app.fastmail.com/settings/security/apps
 mailbox	mailbox.org	mailbox.org	imap.mailbox.org:993	smtp.mailbox.org:465	password	-
 outlook	outlook.com hotmail.com live.com msn.com	outlook.com	outlook.office365.com:993	smtp-mail.outlook.com:587	oauth	-
-proton	proton.me protonmail.com protonmail.ch pm.me	protonmail.ch	127.0.0.1:1143	127.0.0.1:1025	bridge	https://proton.me/mail/bridge
+proton	proton.me protonmail.com protonmail.ch pm.me	protonmail.ch	localhost:1143	localhost:1025	bridge	https://proton.me/mail/bridge
 tuta	tuta.com tutanota.com tutanota.de tutamail.com tuta.io keemail.me	tutanota.de	-	-	none	-

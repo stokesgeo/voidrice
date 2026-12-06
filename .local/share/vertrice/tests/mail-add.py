@@ -289,7 +289,7 @@ class MailAdd(unittest.TestCase):
         p = self.add('me@proton.me')
         self.assertIn('Bridge', p.stdout)
         self.assertIn('proton-cert.pem', p.stdout)
-        self.assertIn('-i 127.0.0.1 -I 1143', self.read('fork-args'))
+        self.assertIn('-i localhost -I 1143', self.read('fork-args'))
 
     def test_typed_when_no_clipboard(self):
         p = self.add('someone@gmail.com', answers='t\ntyped secret\n', env={'DISPLAY': ''})

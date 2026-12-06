@@ -25,7 +25,7 @@ out=$parent/$name
 tmp=$(mktemp -d "$parent/.mw-build.XXXXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
-[ "$(sha256 -q "$assets/domains.csv")" = 6f56a232f2f86686faee471d23ee561e98bda28f6366ef799d3d62c8b3647a71 ] || exit 1
+[ "$(sha256 -q "$assets/domains.csv")" = 0faa3c69a2e791fdcebe977bb758f04e88345f0ef98279003aae83d6ca674c77 ] || exit 1
 components=$mode
 [ "$mode" != bundle ] || components='mw mailsync openfile'
 for component in $components; do
