@@ -147,8 +147,21 @@ bind-key 4-equal	"sh -c 'sndioctl -q output.level=+0.05; sb-refresh'"
 bind-key 4S-equal	"sh -c 'sndioctl -q output.level=+0.15; sb-refresh'"
 bind-key 4S-m		"sh -c 'sndioctl -q output.mute=!; sb-refresh'"
 
-# X220 Fn+Home/End brightness is handled by acpithinkpad, not assumed X keys.
-# X shortcuts: Super+End dims, Super+Home brightens by 10pp (25-100% requests).
+# The keyboard's own media keys, as in dwm. A key the firmware handles
+# itself (a ThinkPad's acpithinkpad) never reaches X and is not changed.
+bind-key XF86AudioLowerVolume	"sh -c 'sndioctl -q output.level=-0.05; sb-refresh'"
+bind-key XF86AudioRaiseVolume	"sh -c 'sndioctl -q output.level=+0.05; sb-refresh'"
+bind-key XF86AudioMute	"sh -c 'sndioctl -q output.mute=!; sb-refresh'"
+bind-key XF86AudioMicMute	"sndioctl -q input.mute=!"
+bind-key XF86AudioPrev	"mpc prev"
+bind-key XF86AudioNext	"mpc next"
+bind-key XF86AudioPlay	"mpc toggle"
+bind-key XF86AudioPause	"mpc pause"
+bind-key XF86AudioStop	"mpc stop"
+bind-key XF86MonBrightnessDown	"sb-brightness down"
+bind-key XF86MonBrightnessUp	"sb-brightness up"
+
+# Super+End dims, Super+Home brightens by 10pp (25-100% requests).
 # Panel quantization may read below 25%; down then leaves it unchanged.
 bind-key 4-End		"sb-brightness down"
 bind-key 4-Home		"sb-brightness up"

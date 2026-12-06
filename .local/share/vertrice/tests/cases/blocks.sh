@@ -277,6 +277,29 @@ t_cwmrc_key_sheet() {
 	eq "sb-help-icon" "❓" "$(sb-help-icon)"
 }
 
+# The keyboard's media keys act as in dwm: sndio volume and mute, the
+# microphone, mpd, and the same brightness steps as Super+End/Home.
+t_cwm_media_keys() {
+	ln -s "$VT_MOCKS/_log" "$T/bin/sb-refresh"
+	for pair in XF86AudioLowerVolume:'sndioctl -q output.level=-0.05' \
+	    XF86AudioRaiseVolume:'sndioctl -q output.level=\+0.05' \
+	    XF86AudioMute:'sndioctl -q output.mute=!' XF86AudioMicMute:'sndioctl -q input.mute=!' \
+	    XF86AudioPrev:'mpc prev' XF86AudioNext:'mpc next' XF86AudioPlay:'mpc toggle' \
+	    XF86AudioPause:'mpc pause' XF86AudioStop:'mpc stop'; do
+		key=${pair%%:*}
+		body=$(awk -v key="$key" '$1 == "bind-key" && $2 == key { sub(/^[^"]*"/, ""); sub(/"[^"]*$/, ""); print }' \
+		    "$REPO/.config/cwm/cwmrc")
+		[ -n "$body" ] || fail "$key unbound"
+		: >"$VT_STATE/log"
+		"$VT_SH" -c "$body"
+		logged "^${pair#*:}\$"
+	done
+	for pair in XF86MonBrightnessDown:4-End XF86MonBrightnessUp:4-Home; do
+		eq "${pair%%:*}" "$(awk -v key="${pair#*:}" '$2 == key { $1 = $2 = ""; print }' "$REPO/.config/cwm/cwmrc")" \
+		    "$(awk -v key="${pair%%:*}" '$2 == key { $1 = $2 = ""; print }' "$REPO/.config/cwm/cwmrc")"
+	done
+}
+
 t_cwm_optional_launchers() {
 	cat >"$T/bin/ifinstalled" <<'EOF'
 #!/bin/sh
