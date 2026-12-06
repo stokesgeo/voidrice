@@ -27,7 +27,7 @@
 # A caught signal ends the wait below; the loop then redraws.
 trap : USR1
 self=$0
-blocks="sb-group sb-recording sb-tasks sb-music sb-news sb-torrent sb-mailbox sb-updates sb-cpu sb-memory sb-doppler sb-forecast sb-nettraf sb-volume sb-battery sb-internet sb-words sb-clock sb-help-icon"
+blocks="sb-group sb-recording sb-claude sb-tasks sb-music sb-news sb-torrent sb-mailbox sb-updates sb-cpu sb-memory sb-doppler sb-forecast sb-nettraf sb-volume sb-battery sb-internet sb-words sb-clock sb-help-icon"
 line() { for b in $blocks; do $b; done 2>/dev/null | grep . | paste -sd '|' - | sed 's/|/ | /g'; }
 
 # draw: the line for sbar -t. Asks the terminal where each block ends

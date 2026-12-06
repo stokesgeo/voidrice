@@ -10,7 +10,7 @@ fakeblocks() {
 	done
 	printf '#!/bin/sh\nexit 1\n' >"$T/bin/sb-news"
 	# Blocks that would show something on the mocks show nothing here.
-	for b in sb-mailbox sb-group sb-recording sb-tasks sb-torrent sb-doppler \
+	for b in sb-mailbox sb-group sb-recording sb-claude sb-tasks sb-torrent sb-doppler \
 	    sb-forecast sb-nettraf sb-help-icon; do
 		printf '#!/bin/sh\nexit 0\n' >"$T/bin/$b"
 	done

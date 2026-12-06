@@ -24,7 +24,10 @@ fi
 # On the host: new sessions start in ~/Work, a folder Claude trusts, so no
 # trust question holds them. tmux -u draws Unicode: ssh brings no locale,
 # and without one tmux shows Claude's glyphs as _. Claude runs in a login
-# shell, so it and what its hooks need are on PATH.
+# shell, so it and what its hooks need are on PATH, and rings the bell
+# when it waits for you (by default it is silent in xterm): xterm marks
+# its window urgent, and sb-claude shows it.
+bell='{\"preferredNotifChannel\":\"terminal_bell\"}'
 # Keepalives end a link lost in sleep within 30 seconds, not hours later.
 exec ssh -t -o ServerAliveInterval=15 -o ServerAliveCountMax=2 "$host" \
-	"cd Work && exec tmux -u new-session -A -s $name \"\$SHELL\" -lc \"exec claude --remote-control $name\""
+	"cd Work && exec tmux -u new-session -A -s $name \"\$SHELL\" -lc \"exec claude --remote-control $name --settings '$bell'\""

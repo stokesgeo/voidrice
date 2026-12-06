@@ -1,0 +1,24 @@
+#!/bin/sh
+
+# sb-claude: 🔔Claude while the Claude scratchpad (scratch claude) waits
+# for you. Claude rings the bell when it is done or needs an answer and
+# you are not in its window (vertrice-claude asks it to), and xterm then
+# marks the window urgent until you come to it. The first time it does,
+# a notice says so as well.
+
+mark=${XDG_CACHE_HOME:-$HOME/.cache}/sb-claude-waits
+
+case $BLOCK_BUTTON in
+	1) scratch claude ;;
+	3) notify-send "🔔 Claude module" "\- Shows when Claude waits for you
+- Left click shows Claude (Super+Shift+a)" ;;
+	6) detach "$TERMINAL" -e "$EDITOR" "$0" ;;
+esac
+
+id=$(xdotool search --classname '^spclaude$' 2>/dev/null | head -n 1)
+if [ -n "$id" ] && xprop -id "$id" WM_HINTS 2>/dev/null | grep -q 'urgency hint bit is set'; then
+	[ -e "$mark" ] || { : >"$mark"; notify-send "🔔 Claude waits for you" "Super+Shift+a shows it"; }
+	echo "🔔Claude"
+else
+	rm -f "$mark"
+fi
