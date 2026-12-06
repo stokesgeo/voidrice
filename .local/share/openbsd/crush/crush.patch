@@ -1,23 +1,23 @@
 diff --git a/go.mod b/go.mod
-index 03d428a..53a011c 100644
+index f261f85..45ae2c8 100644
 --- a/go.mod
 +++ b/go.mod
-@@ -137,6 +137,7 @@ require (
+@@ -139,6 +139,7 @@ require (
  	github.com/googleapis/gax-go/v2 v2.27.0 // indirect
  	github.com/gorilla/css v1.0.1 // indirect
- 	github.com/gorilla/websocket v1.5.3 // indirect
+ 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // indirect
 +	github.com/guygrigsby/vimbubble/v2 v2.0.0-20260909172522-60c478e36763
  	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect
  	github.com/inconshreveable/mousetrap v1.1.0 // indirect
  	github.com/itchyny/timefmt-go v0.1.9 // indirect
-@@ -209,3 +210,5 @@ require (
+@@ -207,3 +208,5 @@ require (
  	modernc.org/mathutil v1.7.1 // indirect
  	modernc.org/memory v1.12.1 // indirect
  )
 +
 +replace github.com/guygrigsby/vimbubble/v2 => ./third_party/vimbubble
 diff --git a/internal/agent/agent.go b/internal/agent/agent.go
-index 3f74de9..cd8c300 100644
+index c6f2a8a..e7d2890 100644
 --- a/internal/agent/agent.go
 +++ b/internal/agent/agent.go
 @@ -36,6 +36,7 @@ import (
@@ -28,7 +28,7 @@ index 3f74de9..cd8c300 100644
  	"github.com/charmbracelet/crush/internal/agent/hyper"
  	"github.com/charmbracelet/crush/internal/agent/notify"
  	"github.com/charmbracelet/crush/internal/agent/tools"
-@@ -245,6 +246,7 @@ type sessionAgent struct {
+@@ -248,6 +249,7 @@ type sessionAgent struct {
  	permissions permission.Service
  	notify      pubsub.Publisher[notify.Notification]
  	runComplete pubsub.Publisher[notify.RunComplete]
@@ -36,7 +36,7 @@ index 3f74de9..cd8c300 100644
  	hooks       *hooks.Runner
  
  	messageQueue   *csync.Map[string, []SessionAgentCall]
-@@ -311,6 +313,7 @@ type SessionAgentOptions struct {
+@@ -314,6 +316,7 @@ type SessionAgentOptions struct {
  	Tools       []fantasy.AgentTool
  	Notify      pubsub.Publisher[notify.Notification]
  	RunComplete pubsub.Publisher[notify.RunComplete]
@@ -44,7 +44,7 @@ index 3f74de9..cd8c300 100644
  	// Hooks runs lifecycle hooks for turns and compaction. Nil runs none.
  	Hooks *hooks.Runner
  	// titles is shared by a coordinator's agents so one drain covers all.
-@@ -334,6 +337,7 @@ func NewSessionAgent(
+@@ -337,6 +340,7 @@ func NewSessionAgent(
  		tools:                csync.NewSliceFrom(opts.Tools),
  		notify:               opts.Notify,
  		runComplete:          opts.RunComplete,
@@ -52,7 +52,7 @@ index 3f74de9..cd8c300 100644
  		hooks:                opts.Hooks,
  		messageQueue:         csync.NewMap[string, []SessionAgentCall](),
  		notes:                csync.NewMap[string, []string](),
-@@ -851,6 +855,8 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
+@@ -857,6 +861,8 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
  	// concurrent run registers in the completion window, silently wiping
  	// the new run's cancel and breaking cancellation.
  	defer a.activeRequests.CompareAndDelete(call.SessionID, ac)
@@ -61,7 +61,7 @@ index 3f74de9..cd8c300 100644
  
  	// skipRunComplete is set just before the queued-recursion path so
  	// the outer Run doesn't publish a RunComplete that would race
-@@ -1005,8 +1011,12 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
+@@ -1011,8 +1017,12 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
  	if call.MaxOutputTokens > 0 {
  		maxOutputTokens = &call.MaxOutputTokens
  	}
@@ -75,7 +75,7 @@ index 3f74de9..cd8c300 100644
  		Files:            files,
  		Messages:         history,
  		Headers:          sessionHeaders(call.SessionID),
-@@ -1192,7 +1202,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
+@@ -1198,7 +1208,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
  			if _, ok := sanitizedToolCalls.Get(result.ToolCallID); ok {
  				toolResult.Content = "Tool call failed: arguments were not valid JSON. Please check your tool call format and try again."
  				toolResult.IsError = true
@@ -84,7 +84,7 @@ index 3f74de9..cd8c300 100644
  				// The turn was cancelled out from under the tool.
  				toolResult.Content = interruptedToolCallResult
  			}
-@@ -1293,6 +1303,9 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
+@@ -1299,6 +1309,9 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
  		if settleErr := a.settleTurn(cleanupCtx, currentAssistant, answered, err); settleErr != nil {
  			slog.Error("Failed to settle unanswered tool calls",
  				"session_id", call.SessionID, "error", settleErr)
@@ -94,7 +94,7 @@ index 3f74de9..cd8c300 100644
  		}
  	}
  
-@@ -1305,7 +1318,10 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
+@@ -1311,7 +1324,10 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
  			"is_cancel", isCancelErr)
  		// Fire once the turn's final state is written, whichever return
  		// below is taken, and outlive the cancelled run context.
@@ -106,7 +106,7 @@ index 3f74de9..cd8c300 100644
  		if currentAssistant == nil {
  			// Cancel-before-assistant-creation window: the run was
  			// canceled after activeRequests.Set but before PrepareStep
-@@ -1362,8 +1378,46 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
+@@ -1368,8 +1384,46 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
  		}
  		updateErr := a.messages.Update(cleanupCtx, *currentAssistant)
  		if updateErr != nil {
@@ -153,7 +153,7 @@ index 3f74de9..cd8c300 100644
  		// A channel-originated turn has no caller watching the error, so
  		// tell the channel side something went wrong instead of leaving
  		// the sender hanging. sendChannelReply detaches from the run
-@@ -1564,6 +1618,8 @@ func (a *sessionAgent) summarize(ctx context.Context, sessionID, trigger string,
+@@ -1572,6 +1626,8 @@ func (a *sessionAgent) summarize(ctx context.Context, largeModel Model, sessionI
  	ac := &activeCancel{cancel: cancel}
  	a.activeRequests.Set(sessionID, ac)
  	defer a.activeRequests.CompareAndDelete(sessionID, ac)
@@ -163,7 +163,7 @@ index 3f74de9..cd8c300 100644
  	defer func() {
  		if flushErr := a.messages.FlushAll(ctx); flushErr != nil {
 diff --git a/internal/agent/coordinator.go b/internal/agent/coordinator.go
-index 27b4abc..5c89a02 100644
+index b5f19bd..61cd553 100644
 --- a/internal/agent/coordinator.go
 +++ b/internal/agent/coordinator.go
 @@ -22,6 +22,7 @@ import (
@@ -174,23 +174,23 @@ index 27b4abc..5c89a02 100644
  	"github.com/charmbracelet/crush/internal/agent/hyper"
  	"github.com/charmbracelet/crush/internal/agent/notify"
  	"github.com/charmbracelet/crush/internal/agent/prompt"
-@@ -154,6 +155,7 @@ type coordinator struct {
- 	runComplete pubsub.Publisher[notify.RunComplete]
- 	interactive bool
- 	shellOwner  any
-+	activity    *activity.Tracker
+@@ -157,6 +158,7 @@ type coordinator struct {
+ 	toolProgress pubsub.Publisher[tools.ToolProgress]
+ 	interactive  bool
+ 	shellOwner   any
++	activity     *activity.Tracker
  
  	// agentMu guards mainAgent and mainAgentName: SetMainAgent runs on
  	// HTTP handler goroutines while runs, cancels, and probes read the
-@@ -238,6 +240,7 @@ type CoordinatorOptions struct {
- 	Skills      *skills.Manager
- 	HookRunner  *hooks.Runner
- 	Interactive bool
-+	Activity    *activity.Tracker
+@@ -242,6 +244,7 @@ type CoordinatorOptions struct {
+ 	Skills       *skills.Manager
+ 	HookRunner   *hooks.Runner
+ 	Interactive  bool
++	Activity     *activity.Tracker
  	// ShellOwner tags the background shells the bash tool starts, so the
  	// owner can stop its own shells without touching anyone else's.
  	ShellOwner any
-@@ -275,6 +278,7 @@ func NewCoordinator(ctx context.Context, opts CoordinatorOptions) (Coordinator,
+@@ -280,6 +283,7 @@ func NewCoordinator(ctx context.Context, opts CoordinatorOptions) (Coordinator,
  		interactive:     opts.Interactive,
  		hookRunner:      opts.HookRunner,
  		shellOwner:      opts.ShellOwner,
@@ -198,7 +198,7 @@ index 27b4abc..5c89a02 100644
  		dispatched:      csync.NewMap[string, *dispatchedAgent](),
  		backgroundAfter: subAgentBackgroundAfter,
  	}
-@@ -1013,6 +1017,7 @@ func (c *coordinator) buildAgentWithModels(ctx context.Context, ready *errgroup.
+@@ -1025,6 +1029,7 @@ func (c *coordinator) buildAgentWithModels(ctx context.Context, ready *errgroup.
  		Tools:                nil,
  		Notify:               c.notify,
  		RunComplete:          c.runComplete,
@@ -206,7 +206,7 @@ index 27b4abc..5c89a02 100644
  		Hooks:                c.hookRunner,
  		titles:               &c.titles,
  	})
-@@ -1064,10 +1069,12 @@ func (c *coordinator) buildAgentWithModels(ctx context.Context, ready *errgroup.
+@@ -1076,10 +1081,12 @@ func (c *coordinator) buildAgentWithModels(ctx context.Context, ready *errgroup.
  func (c *coordinator) effectiveToolNames(agentCfg config.Agent, isSubAgent bool) []string {
  	return slices.DeleteFunc(slices.Clone(agentCfg.AllowedTools), func(name string) bool {
  		switch name {
@@ -220,7 +220,7 @@ index 27b4abc..5c89a02 100644
  		case AgentDispatchToolName, AgentSendToolName, AgentStatusToolName, AgentStopToolName:
  			return isSubAgent || !c.interactive
  		}
-@@ -1122,10 +1129,14 @@ func (c *coordinator) buildTools(ctx context.Context, agent config.Agent, isSubA
+@@ -1134,10 +1141,14 @@ func (c *coordinator) buildTools(ctx context.Context, agent config.Agent, isSubA
  	}
  
  	logFile := filepath.Join(c.cfg.Config().Options.DataDirectory, "logs", "crush.log")
@@ -231,12 +231,12 @@ index 27b4abc..5c89a02 100644
  
  	allTools = append(
  		allTools,
--		tools.NewBashTool(c.permissions, c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory, c.cfg.Config().Options.Attribution, modelID, c.cfg.Config().Options.GetMaxBackgroundJobs(), c.cfg.Config().Permissions, c.shellOwner),
-+		newBashTool(c.permissions, c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory, c.cfg.Config().Options.Attribution, modelID, c.cfg.Config().Options.GetMaxBackgroundJobs(), c.cfg.Config().Permissions, c.shellOwner),
+-		tools.NewBashTool(c.permissions, c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory, c.cfg.Config().Options.Attribution, modelID, c.cfg.Config().Options.GetMaxBackgroundJobs(), c.cfg.Config().Options.GetCoreutils(), c.cfg.Config().Permissions, c.shellOwner, c.toolProgress),
++		newBashTool(c.permissions, c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory, c.cfg.Config().Options.Attribution, modelID, c.cfg.Config().Options.GetMaxBackgroundJobs(), c.cfg.Config().Options.GetCoreutils(), c.cfg.Config().Permissions, c.shellOwner, c.toolProgress),
  		tools.NewCrushInfoTool(c.cfg, c.lspManager, c.allSkills, c.activeSkills, c.skillTracker),
  		tools.NewCrushLogsTool(logFile),
- 		tools.NewJobOutputTool(c.cfg.Config().Options.DataDirectory),
-@@ -1145,6 +1156,9 @@ func (c *coordinator) buildTools(ctx context.Context, agent config.Agent, isSubA
+ 		tools.NewJobOutputTool(c.cfg.Config().Options.DataDirectory, c.toolProgress),
+@@ -1157,6 +1168,9 @@ func (c *coordinator) buildTools(ctx context.Context, agent config.Agent, isSubA
  
  	// Interactive-only, and never given to subagents; effectiveToolNames
  	// is what decides both.
@@ -389,10 +389,10 @@ index 5cab0f0..d30e275 100644
  
  <env>
 diff --git a/internal/agent/tools/bash.go b/internal/agent/tools/bash.go
-index 1ff9b04..d82d2cc 100644
+index 207c99b..eee94d6 100644
 --- a/internal/agent/tools/bash.go
 +++ b/internal/agent/tools/bash.go
-@@ -31,6 +31,14 @@ type BashParams struct {
+@@ -32,6 +32,14 @@ type BashParams struct {
  	AutoBackgroundAfter int    `json:"auto_background_after,omitempty" description:"Seconds to wait before automatically moving the command to a background job (default: 60)"`
  }
  
@@ -407,7 +407,7 @@ index 1ff9b04..d82d2cc 100644
  type BashPermissionsParams struct {
  	Description         string `json:"description"`
  	Command             string `json:"command"`
-@@ -72,6 +80,8 @@ type bashDescriptionData struct {
+@@ -77,6 +85,8 @@ type bashDescriptionData struct {
  	ModelID         string
  	RgAvailable     bool
  	GhAvailable     bool
@@ -416,7 +416,7 @@ index 1ff9b04..d82d2cc 100644
  }
  
  // defaultBlockedCommands is the built-in dangerous-command list. It is a
-@@ -204,6 +214,10 @@ func resolveBlockedCommands(perms *config.Permissions) []string {
+@@ -209,6 +219,10 @@ func resolveBlockedCommands(perms *config.Permissions) []string {
  }
  
  func bashDescription(attribution *config.Attribution, modelID string, blocked []string) string {
@@ -427,7 +427,7 @@ index 1ff9b04..d82d2cc 100644
  	var out bytes.Buffer
  	if err := bashDescriptionTpl.Execute(&out, bashDescriptionData{
  		BannedCommands:  strings.Join(blocked, ", "),
-@@ -212,6 +226,8 @@ func bashDescription(attribution *config.Attribution, modelID string, blocked []
+@@ -217,6 +231,8 @@ func bashDescription(attribution *config.Attribution, modelID string, blocked []
  		ModelID:         modelID,
  		RgAvailable:     getRg() != "",
  		GhAvailable:     ghAvailable,
@@ -436,18 +436,18 @@ index 1ff9b04..d82d2cc 100644
  	}); err != nil {
  		// this should never happen.
  		panic("failed to execute bash description template: " + err.Error())
-@@ -259,71 +275,85 @@ func blockFuncs(blocked []string) []shell.BlockFunc {
+@@ -264,83 +280,97 @@ func blockFuncs(blocked []string) []shell.BlockFunc {
  // shellOwner, so the owner can stop them with
  // [shell.BackgroundShellManager.KillOwned].
- func NewBashTool(permissions permission.Service, workingDir, spillDir string, attribution *config.Attribution, modelID string, maxBackgroundJobs int, perms *config.Permissions, shellOwner any) fantasy.AgentTool {
-+	return newBashTool(permissions, workingDir, spillDir, attribution, modelID, maxBackgroundJobs, perms, shellOwner, false)
+ func NewBashTool(permissions permission.Service, workingDir, spillDir string, attribution *config.Attribution, modelID string, maxBackgroundJobs int, coreutils shell.CoreutilsMode, perms *config.Permissions, shellOwner any, progress pubsub.Publisher[ToolProgress]) fantasy.AgentTool {
++	return newBashTool(permissions, workingDir, spillDir, attribution, modelID, maxBackgroundJobs, coreutils, perms, shellOwner, progress, false)
 +}
 +
-+func NewForegroundBashTool(permissions permission.Service, workingDir, spillDir string, attribution *config.Attribution, modelID string, maxBackgroundJobs int, perms *config.Permissions, shellOwner any) fantasy.AgentTool {
-+	return newBashTool(permissions, workingDir, spillDir, attribution, modelID, maxBackgroundJobs, perms, shellOwner, true)
++func NewForegroundBashTool(permissions permission.Service, workingDir, spillDir string, attribution *config.Attribution, modelID string, maxBackgroundJobs int, coreutils shell.CoreutilsMode, perms *config.Permissions, shellOwner any, progress pubsub.Publisher[ToolProgress]) fantasy.AgentTool {
++	return newBashTool(permissions, workingDir, spillDir, attribution, modelID, maxBackgroundJobs, coreutils, perms, shellOwner, progress, true)
 +}
 +
-+func newBashTool(permissions permission.Service, workingDir, spillDir string, attribution *config.Attribution, modelID string, maxBackgroundJobs int, perms *config.Permissions, shellOwner any, foregroundOnly bool) fantasy.AgentTool {
++func newBashTool(permissions permission.Service, workingDir, spillDir string, attribution *config.Attribution, modelID string, maxBackgroundJobs int, coreutils shell.CoreutilsMode, perms *config.Permissions, shellOwner any, progress pubsub.Publisher[ToolProgress], foregroundOnly bool) fantasy.AgentTool {
  	blocked := resolveBlockedCommands(perms)
  	userSafe := userSafeCommands(perms)
 -	return fantasy.NewAgentTool(
@@ -456,7 +456,6 @@ index 1ff9b04..d82d2cc 100644
 -		func(ctx context.Context, params BashParams, call fantasy.ToolCall) (fantasy.ToolResponse, error) {
 -			if params.Command == "" {
 -				return fantasy.NewTextErrorResponse("missing command"), nil
--			}
 +	description := renderBashDescription(attribution, modelID, blocked, foregroundOnly, "")
 +	run := func(ctx context.Context, params BashParams, call fantasy.ToolCall) (fantasy.ToolResponse, error) {
 +		if foregroundOnly && params.RunInBackground {
@@ -465,55 +464,12 @@ index 1ff9b04..d82d2cc 100644
 +		if params.Command == "" {
 +			return fantasy.NewTextErrorResponse("missing command"), nil
 +		}
- 
--			// Determine working directory
--			execWorkingDir := cmp.Or(params.WorkingDir, workingDir)
++
 +		// Determine working directory
 +		execWorkingDir := cmp.Or(params.WorkingDir, workingDir)
- 
--			safeReadOnly := isSafeReadOnly(params.Command, userSafe)
++
 +		safeReadOnly := isSafeReadOnly(params.Command, userSafe)
- 
--			sessionID := GetSessionFromContext(ctx)
--			if sessionID == "" {
--				return fantasy.ToolResponse{}, fmt.Errorf("session ID is required for executing shell command")
--			}
--			// Check whether the command is dangerous so we can surface a
--			// warning in the permission dialog.
--			var check shell.CommandCheck
--			mode := permissions.PermissionMode()
--			if !safeReadOnly {
--				check = shell.CheckCommand(params.Command, blockFuncs(blocked))
--
--				if check.Matched && mode.RefusesDangerous() {
--					return fantasy.NewTextErrorResponse(yoloBlockedMessage(check.Reason)), nil
--				}
--
--				p, err := permissions.Request(
--					ctx,
--					permission.CreatePermissionRequest{
--						SessionID:   sessionID,
--						Path:        execWorkingDir,
--						ToolCallID:  call.ID,
--						ToolName:    BashToolName,
--						Action:      "execute",
--						Description: fmt.Sprintf("Execute command: %s", params.Command),
--						Params:      BashPermissionsParams(params),
--						Danger:      check.Reason,
--						// Path is only the working directory here, so a
--						// session grant keyed on it alone would turn one
--						// approval of `ls` into standing approval for every
--						// later command run in that directory. Key it to the
--						// command the user was actually shown.
--						GrantKey: params.Command,
--					},
--				)
--				if err != nil {
--					return fantasy.ToolResponse{}, err
--				}
--				if !p {
--					return NewPermissionDeniedResponse(), nil
--				}
++
 +		sessionID := GetSessionFromContext(ctx)
 +		if sessionID == "" {
 +			return fantasy.ToolResponse{}, fmt.Errorf("session ID is required for executing shell command")
@@ -529,6 +485,78 @@ index 1ff9b04..d82d2cc 100644
 +				return fantasy.NewTextErrorResponse(yoloBlockedMessage(check.Reason)), nil
  			}
  
+-			// Determine working directory
+-			execWorkingDir := cmp.Or(params.WorkingDir, workingDir)
+-
+-			safeReadOnly := isSafeReadOnly(params.Command, userSafe)
+-
+-			sessionID := GetSessionFromContext(ctx)
+-			if sessionID == "" {
+-				return fantasy.ToolResponse{}, fmt.Errorf("session ID is required for executing shell command")
++			// Path is only the working directory here, so key the
++			// session grant to the program being run, or to the exact
++			// command when a program-wide grant would be too broad.
++			grantKey := bashGrantKey(params.Command, check.Matched)
++			permParams := BashPermissionsParams{
++				Description:         params.Description,
++				Command:             params.Command,
++				WorkingDir:          params.WorkingDir,
++				RunInBackground:     params.RunInBackground,
++				AutoBackgroundAfter: params.AutoBackgroundAfter,
+ 			}
+-			// Check whether the command is dangerous so we can surface a
+-			// warning in the permission dialog.
+-			var check shell.CommandCheck
+-			mode := permissions.PermissionMode()
+-			if !safeReadOnly {
+-				check = shell.CheckCommand(params.Command, blockFuncs(blocked))
+-
+-				if check.Matched && mode.RefusesDangerous() {
+-					return fantasy.NewTextErrorResponse(yoloBlockedMessage(check.Reason)), nil
+-				}
+-
+-				// Path is only the working directory here, so key the
+-				// session grant to the program being run, or to the exact
+-				// command when a program-wide grant would be too broad.
+-				grantKey := bashGrantKey(params.Command, check.Matched)
+-				permParams := BashPermissionsParams{
+-					Description:         params.Description,
+-					Command:             params.Command,
+-					WorkingDir:          params.WorkingDir,
+-					RunInBackground:     params.RunInBackground,
+-					AutoBackgroundAfter: params.AutoBackgroundAfter,
+-				}
+-				description := fmt.Sprintf("Execute command: %s", params.Command)
+-				if grantKey != params.Command {
+-					permParams.SessionProgram = grantKey
+-					description += fmt.Sprintf(" (allow for session allows every `%s` command)", grantKey)
+-				}
+-				p, err := permissions.Request(
+-					ctx,
+-					permission.CreatePermissionRequest{
+-						SessionID:   sessionID,
+-						Path:        execWorkingDir,
+-						ToolCallID:  call.ID,
+-						ToolName:    BashToolName,
+-						Action:      "execute",
+-						Description: description,
+-						Params:      permParams,
+-						Danger:      check.Reason,
+-						GrantKey:    grantKey,
+-					},
+-				)
+-				if err != nil {
+-					return fantasy.ToolResponse{}, err
+-				}
+-				if !p {
+-					return NewPermissionDeniedResponse(), nil
+-				}
++			description := fmt.Sprintf("Execute command: %s", params.Command)
++			if grantKey != params.Command {
++				permParams.SessionProgram = grantKey
++				description += fmt.Sprintf(" (allow for session allows every `%s` command)", grantKey)
+ 			}
+-
 -			// A named match reaching here was approved at a prompt; keep the block list for everything else.
 -			var blocksToUse []shell.BlockFunc
 -			if !check.Matched && mode != permission.PermissionModeSysadmin {
@@ -541,21 +569,17 @@ index 1ff9b04..d82d2cc 100644
 +					ToolCallID:  call.ID,
 +					ToolName:    BashToolName,
 +					Action:      "execute",
-+					Description: fmt.Sprintf("Execute command: %s", params.Command),
-+					Params:      BashPermissionsParams(params),
++					Description: description,
++					Params:      permParams,
 +					Danger:      check.Reason,
-+					// Path is only the working directory here, so a
-+					// session grant keyed on it alone would turn one
-+					// approval of `ls` into standing approval for every
-+					// later command run in that directory. Key it to the
-+					// command the user was actually shown.
-+					GrantKey: params.Command,
++					GrantKey:    grantKey,
 +				},
 +			)
 +			if err != nil {
 +				return fantasy.ToolResponse{}, err
  			}
--			return executeBashCommand(ctx, params, execWorkingDir, spillDir, blocksToUse, maxBackgroundJobs, shellOwner)
+-			reporter := newProgressReporter(progress, sessionID, call.ID)
+-			return executeBashCommand(ctx, params, execWorkingDir, spillDir, blocksToUse, maxBackgroundJobs, coreutils, shellOwner, reporter)
 -		},
 -	)
 +			if !p {
@@ -568,7 +592,8 @@ index 1ff9b04..d82d2cc 100644
 +		if !check.Matched && mode != permission.PermissionModeSysadmin {
 +			blocksToUse = blockFuncs(blocked)
 +		}
-+		return executeBashCommandWithPolicy(ctx, params, execWorkingDir, spillDir, blocksToUse, maxBackgroundJobs, shellOwner, foregroundOnly)
++		reporter := newProgressReporter(progress, sessionID, call.ID)
++		return executeBashCommandWithPolicy(ctx, params, execWorkingDir, spillDir, blocksToUse, maxBackgroundJobs, coreutils, shellOwner, reporter, foregroundOnly)
 +	}
 +	if foregroundOnly {
 +		return fantasy.NewAgentTool(BashToolName, description, func(ctx context.Context, params foregroundBashParams, call fantasy.ToolCall) (fantasy.ToolResponse, error) {
@@ -579,30 +604,30 @@ index 1ff9b04..d82d2cc 100644
  }
  
  // yoloBlockedMessage names the way out so the model doesn't retry variations.
-@@ -332,6 +362,13 @@ func yoloBlockedMessage(command string) string {
+@@ -349,6 +379,13 @@ func yoloBlockedMessage(command string) string {
  }
  
- func executeBashCommand(ctx context.Context, params BashParams, execWorkingDir, spillDir string, blockFuncsToUse []shell.BlockFunc, maxBackgroundJobs int, shellOwner any) (fantasy.ToolResponse, error) {
-+	return executeBashCommandWithPolicy(ctx, params, execWorkingDir, spillDir, blockFuncsToUse, maxBackgroundJobs, shellOwner, false)
+ func executeBashCommand(ctx context.Context, params BashParams, execWorkingDir, spillDir string, blockFuncsToUse []shell.BlockFunc, maxBackgroundJobs int, coreutils shell.CoreutilsMode, shellOwner any, progress *progressReporter) (fantasy.ToolResponse, error) {
++	return executeBashCommandWithPolicy(ctx, params, execWorkingDir, spillDir, blockFuncsToUse, maxBackgroundJobs, coreutils, shellOwner, progress, false)
 +}
 +
-+func executeBashCommandWithPolicy(ctx context.Context, params BashParams, execWorkingDir, spillDir string, blockFuncsToUse []shell.BlockFunc, maxBackgroundJobs int, shellOwner any, foregroundOnly bool) (fantasy.ToolResponse, error) {
++func executeBashCommandWithPolicy(ctx context.Context, params BashParams, execWorkingDir, spillDir string, blockFuncsToUse []shell.BlockFunc, maxBackgroundJobs int, coreutils shell.CoreutilsMode, shellOwner any, progress *progressReporter, foregroundOnly bool) (fantasy.ToolResponse, error) {
 +	if foregroundOnly && params.RunInBackground {
 +		return fantasy.NewTextErrorResponse("background execution is unavailable: this bash tool is foreground-only"), nil
 +	}
  	// If explicitly requested as background, start immediately with detached context
  	if params.RunInBackground {
  		startTime := time.Now()
-@@ -391,24 +428,43 @@ func executeBashCommand(ctx context.Context, params BashParams, execWorkingDir,
+@@ -408,16 +445,23 @@ func executeBashCommand(ctx context.Context, params BashParams, execWorkingDir,
  
  	// Start with detached context so it can survive if moved to background
  	bgManager := shell.GetBackgroundShellManager()
--	bgShell, err := bgManager.Start(context.Background(), shellOwner, execWorkingDir, blockFuncsToUse, params.Command, params.Description, maxBackgroundJobs)
+-	bgShell, err := bgManager.Start(context.Background(), shellOwner, execWorkingDir, blockFuncsToUse, coreutils, params.Command, params.Description, maxBackgroundJobs)
 +	execCtx := context.Background()
 +	if foregroundOnly {
 +		execCtx = ctx
 +	}
-+	bgShell, err := bgManager.Start(execCtx, shellOwner, execWorkingDir, blockFuncsToUse, params.Command, params.Description, maxBackgroundJobs)
++	bgShell, err := bgManager.Start(execCtx, shellOwner, execWorkingDir, blockFuncsToUse, coreutils, params.Command, params.Description, maxBackgroundJobs)
  	if err != nil {
  		return fantasy.NewTextErrorResponse("Failed to start shell: " + err.Error()), nil
  	}
@@ -619,31 +644,41 @@ index 1ff9b04..d82d2cc 100644
 +		defer timer.Stop()
 +		autoBackground = timer.C
 +	}
+ 	progressTicker := time.NewTicker(progressPollInterval)
+ 	defer progressTicker.Stop()
  
- 	select {
- 	case <-bgShell.Done():
--	case <-timer.C:
-+	case <-autoBackground:
- 	case <-ctx.Done():
- 		// Incoming context was cancelled before we moved to background
- 		// Kill the shell and return error
--		bgManager.Kill(ctx, bgShell.ID)
-+		if foregroundOnly {
-+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-+			defer cancel()
-+			bgManager.Kill(cleanupCtx, bgShell.ID)
-+		} else {
-+			bgManager.Kill(ctx, bgShell.ID)
-+		}
-+		return fantasy.ToolResponse{}, ctx.Err()
-+	}
+@@ -426,17 +470,29 @@ wait:
+ 		select {
+ 		case <-bgShell.Done():
+ 			break wait
+-		case <-timer.C:
++		case <-autoBackground:
+ 			break wait
+ 		case <-progressTicker.C:
+ 			progress.report(bgShell)
+ 		case <-ctx.Done():
+ 			// Incoming context was cancelled before we moved to background
+ 			// Kill the shell and return error
+-			bgManager.Kill(ctx, bgShell.ID)
++			if foregroundOnly {
++				cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
++				defer cancel()
++				bgManager.Kill(cleanupCtx, bgShell.ID)
++			} else {
++				bgManager.Kill(ctx, bgShell.ID)
++			}
+ 			return fantasy.ToolResponse{}, ctx.Err()
+ 		}
+ 	}
 +	if foregroundOnly && ctx.Err() != nil {
 +		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 +		defer cancel()
 +		bgManager.Kill(cleanupCtx, bgShell.ID)
- 		return fantasy.ToolResponse{}, ctx.Err()
- 	}
++		return fantasy.ToolResponse{}, ctx.Err()
++	}
  	stdout, stderr, done, execErr := bgShell.GetOutput()
+ 
+ 	if done {
 diff --git a/internal/agent/tools/bash.md.tpl b/internal/agent/tools/bash.md.tpl
 index 003bddf..5d78d66 100644
 --- a/internal/agent/tools/bash.md.tpl
@@ -706,18 +741,18 @@ index 003bddf..5d78d66 100644
  <git_message_quality>
  These rules apply whenever creating or updating commit messages, PR titles, or PR bodies:
 diff --git a/internal/app/app.go b/internal/app/app.go
-index fe1dea7..523aa3c 100644
+index 8ea7ed0..975ec2a 100644
 --- a/internal/app/app.go
 +++ b/internal/app/app.go
-@@ -18,6 +18,7 @@ import (
+@@ -17,6 +17,7 @@ import (
+ 
  	tea "charm.land/bubbletea/v2"
  	"charm.land/catwalk/v3/pkg/catwalk"
- 	"charm.land/fantasy"
 +	"github.com/charmbracelet/crush/internal/activity"
  	"github.com/charmbracelet/crush/internal/agent"
  	"github.com/charmbracelet/crush/internal/agent/notify"
- 	"github.com/charmbracelet/crush/internal/agent/tools/mcp"
-@@ -93,6 +94,7 @@ type App struct {
+ 	"github.com/charmbracelet/crush/internal/agent/tools"
+@@ -94,6 +95,7 @@ type App struct {
  	// herdrClient reports agent state to herdr when running inside
  	// a herdr-managed pane. Nil when not in a herdr environment.
  	herdrClient *herdr.Client
@@ -725,9 +760,9 @@ index fe1dea7..523aa3c 100644
  
  	// hookRunner runs user hooks for every event; it reads the config
  	// store on each event so reloads need no extra wiring.
-@@ -130,17 +132,28 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
- 		return store.Config().Hooks
- 	}, store.WorkingDir(), store.WorkingDir())
+@@ -133,17 +135,28 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
+ 		return store.Config().Options.GetCoreutils()
+ 	}))
  
 -	permSvc := permission.NewPermissionService(store.WorkingDir(), allowedTools, permissionHooks{hookRunner})
 +	tracker, err := activity.Open(os.Getenv("CRUSH_ACTIVITY_DIR"))
@@ -756,7 +791,7 @@ index fe1dea7..523aa3c 100644
  		FileTracker: filetracker.NewService(q, store.WorkingDir()),
  		Pinentry:    pinentry.DefaultService(),
  		LSPManager:  lsp.NewManager(store),
-@@ -257,6 +270,7 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
+@@ -261,6 +274,7 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
  	// TODO: remove the concept of agent config, most likely.
  	if !cfg.IsConfigured() {
  		slog.Warn("No agent configuration found")
@@ -764,7 +799,7 @@ index fe1dea7..523aa3c 100644
  		return app, nil
  	}
  	if err := app.InitCoderAgent(ctx); err != nil {
-@@ -282,6 +296,7 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
+@@ -286,6 +300,7 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
  	// installed when configured-but-not-yet-started LSPs are announced.
  	go app.LSPManager.TrackConfigured(ctx)
  
@@ -772,7 +807,7 @@ index fe1dea7..523aa3c 100644
  	return app, nil
  }
  
-@@ -351,6 +366,7 @@ func (app *App) RunCompletions() *pubsub.Broker[notify.RunComplete] {
+@@ -355,6 +370,7 @@ func (app *App) RunCompletions() *pubsub.Broker[notify.RunComplete] {
  func (app *App) ReportCurrentSession(sessionID string) {
  	app.currentSessionID.Store(sessionID)
  	app.herdrClient.SetSessionID(sessionID)
@@ -780,15 +815,15 @@ index fe1dea7..523aa3c 100644
  }
  
  // RunNonInteractive runs the application in non-interactive mode with the
-@@ -988,6 +1004,7 @@ func (app *App) initCoderAgent(ctx context.Context, interactive bool) error {
- 		Skills:      app.Skills,
- 		HookRunner:  app.hookRunner,
- 		Interactive: interactive,
-+		Activity:    app.activity,
- 		ShellOwner:  app,
+@@ -958,6 +974,7 @@ func (app *App) initCoderAgent(ctx context.Context, interactive bool) error {
+ 		Skills:       app.Skills,
+ 		HookRunner:   app.hookRunner,
+ 		Interactive:  interactive,
++		Activity:     app.activity,
+ 		ShellOwner:   app,
  	})
  	if err != nil {
-@@ -1088,6 +1105,9 @@ func (app *App) Shutdown() {
+@@ -1058,6 +1075,9 @@ func (app *App) Shutdown() {
  
  	// Close herdr client to stop its background writer.
  	app.herdrClient.Close()
@@ -814,10 +849,10 @@ index 5cbda4d..5f2b9ac 100644
  func (c *Client) GetGlobalConfig(ctx context.Context) (*config.Config, error) {
  	var cfg config.Config
 diff --git a/internal/config/config.go b/internal/config/config.go
-index 7f6284a..ed759bc 100644
+index 03b05d7..e53339c 100644
 --- a/internal/config/config.go
 +++ b/internal/config/config.go
-@@ -320,6 +320,8 @@ type LSPConfig struct {
+@@ -321,6 +321,8 @@ type LSPConfig struct {
  }
  
  type TUIOptions struct {
@@ -826,7 +861,7 @@ index 7f6284a..ed759bc 100644
  	CompactMode bool        `json:"compact_mode,omitempty" jsonschema:"description=Enable compact mode for the TUI interface,default=false"`
  	DiffMode    string      `json:"diff_mode,omitempty" jsonschema:"description=Diff mode for the TUI interface,enum=unified,enum=split"`
  	ActiveTheme string      `json:"active_theme,omitempty" jsonschema:"description=Name of the currently active theme,default=charmtone-panther,example=charmtone-panther,example=gruvbox-dark,example=rose-pine,example=keanu,example=kitt"`
-@@ -1068,6 +1070,7 @@ const maxRecentModelsPerType = 5
+@@ -1105,6 +1107,7 @@ const maxRecentModelsPerType = 5
  
  func allToolNames() []string {
  	return []string{
@@ -1191,10 +1226,10 @@ index 907bb1e..b79e0bd 100644
  
  	select {
 diff --git a/internal/shellconfig/options.go b/internal/shellconfig/options.go
-index 0297ac3..d9231d9 100644
+index d92c70b..0437578 100644
 --- a/internal/shellconfig/options.go
 +++ b/internal/shellconfig/options.go
-@@ -233,6 +233,8 @@ var optionSpecs = map[string]optionSpec{
+@@ -254,6 +254,8 @@ var optionSpecs = map[string]optionSpec{
  // uiBoolKeys maps boolean "option ui" keys to their options.tui JSON keys.
  var uiBoolKeys = map[string]string{
  	"compact":     "compact_mode",
@@ -1203,7 +1238,7 @@ index 0297ac3..d9231d9 100644
  	"transparent": "transparent",
  	"mouse":       "mouse",
  	"nerd-fonts":  "nerd_fonts",
-@@ -257,7 +259,7 @@ func optionPrompt(options map[string]any, args []string, stderr io.Writer) error
+@@ -278,7 +280,7 @@ func optionPrompt(options map[string]any, args []string, stderr io.Writer) error
  // that live under options.tui rather than as top-level options.
  func optionUI(options map[string]any, args []string, stderr io.Writer) error {
  	if len(args) != 4 {
@@ -1225,10 +1260,10 @@ index 3d15b66..36580a9 100644
  func (m *Attachments) Reset()                     { m.list = nil }
  
 diff --git a/internal/ui/chat/tools.go b/internal/ui/chat/tools.go
-index f1a5e03..95f4258 100644
+index 13dfd5a..fc3deb5 100644
 --- a/internal/ui/chat/tools.go
 +++ b/internal/ui/chat/tools.go
-@@ -305,6 +305,14 @@ func NewToolMessageItem(
+@@ -330,6 +330,14 @@ func NewToolMessageItem(
  	return item
  }
  
@@ -1243,7 +1278,7 @@ index f1a5e03..95f4258 100644
  // SetCompact implements the Compactable interface.
  func (t *baseToolMessageItem) SetCompact(compact bool) {
  	if t.isCompact == compact {
-@@ -550,10 +558,16 @@ func (t *baseToolMessageItem) SetSpinningFunc(fn SpinningFunc) {
+@@ -582,10 +590,16 @@ func (t *baseToolMessageItem) SetSpinningFunc(fn SpinningFunc) {
  
  // ToggleExpanded toggles the expanded state of the thinking box.
  func (t *baseToolMessageItem) ToggleExpanded() bool {
@@ -1346,7 +1381,7 @@ index cc0e39a..064060e 100644
  		helpStyle := s.com.Styles.Status.Help
  		helpWidth := area.Dx() - helpStyle.GetPaddingLeft() - helpStyle.GetPaddingRight()
 diff --git a/internal/ui/model/ui.go b/internal/ui/model/ui.go
-index 448e64f..2ded3bb 100644
+index 1e90663..96074ec 100644
 --- a/internal/ui/model/ui.go
 +++ b/internal/ui/model/ui.go
 @@ -8,6 +8,7 @@ import (
@@ -1365,7 +1400,7 @@ index 448e64f..2ded3bb 100644
  )
  
  // Compact mode breakpoints.
-@@ -244,7 +246,10 @@ type UI struct {
+@@ -247,7 +249,10 @@ type UI struct {
  	height int
  	layout uiLayout
  
@@ -1377,7 +1412,7 @@ index 448e64f..2ded3bb 100644
  
  	// mouseEnabled controls whether Bubble Tea mouse reporting is active.
  	// When false, the terminal emulator (or tmux) handles text selection,
-@@ -327,7 +332,9 @@ type UI struct {
+@@ -340,7 +345,9 @@ type UI struct {
  	caps common.Capabilities
  
  	// Editor components
@@ -1388,7 +1423,7 @@ index 448e64f..2ded3bb 100644
  
  	// textareaMouseSelecting tracks whether a mouse selection gesture is
  	// currently in progress within the textarea (left button held after a
-@@ -428,6 +435,7 @@ type UI struct {
+@@ -441,6 +448,7 @@ type UI struct {
  	// isCompact tracks whether we're currently in compact layout mode (either
  	// by user toggle or auto-switch based on window size)
  	isCompact bool
@@ -1396,7 +1431,7 @@ index 448e64f..2ded3bb 100644
  
  	// detailsOpen tracks whether the details panel is open (in compact mode)
  	detailsOpen bool
-@@ -616,7 +624,7 @@ func New(com *common.Common, initialSessionID string, continueLast bool) *UI {
+@@ -635,7 +643,7 @@ func New(com *common.Common, initialSessionID string, continueLast bool) *UI {
  	// first model selection can correctly skip a redundant theme swap.
  	if cfg := com.Config(); cfg != nil {
  		ui.themeKey = styles.ThemeKeyForProvider(cfg.Models[config.SelectedModelTypeLarge].Provider)
@@ -1405,7 +1440,7 @@ index 448e64f..2ded3bb 100644
  	}
  
  	// Seed the permission-mode cache once at construction; afterwards it is
-@@ -663,6 +671,7 @@ func New(com *common.Common, initialSessionID string, continueLast bool) *UI {
+@@ -682,6 +690,7 @@ func New(com *common.Common, initialSessionID string, continueLast bool) *UI {
  	ui.isTransparent = opts.TUI.IsTransparent()
  	// enable mouse support (default on)
  	ui.mouseEnabled = opts.TUI.Mouse == nil || *opts.TUI.Mouse
@@ -1413,7 +1448,7 @@ index 448e64f..2ded3bb 100644
  
  	return ui
  }
-@@ -722,6 +731,10 @@ func (m *UI) Init() tea.Cmd {
+@@ -741,6 +750,10 @@ func (m *UI) Init() tea.Cmd {
  	// The branch is shown from the first frame on, so read it now and keep
  	// polling for checkouts made outside Crush.
  	cmds = append(cmds, m.fetchGitBranch(), m.gitBranchTicker())
@@ -1424,7 +1459,7 @@ index 448e64f..2ded3bb 100644
  	cmds = append(cmds, detectNerdFonts(m.com.Config().Options.TUI))
  	cmds = append(cmds, m.hyperCreditsTicker())
  	// Prime the memoized MCP state off-thread. There is deliberately no
-@@ -904,10 +917,35 @@ func (m *UI) loadMCPrompts() tea.Msg {
+@@ -923,10 +936,35 @@ func (m *UI) loadMCPrompts() tea.Msg {
  func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
  	var cmds []tea.Cmd
  	m.beginFrameUpdate()
@@ -1460,7 +1495,7 @@ index 448e64f..2ded3bb 100644
  	case tea.EnvMsg:
  		// Is this Windows Terminal?
  		if !m.sendProgressBar {
-@@ -1819,6 +1857,7 @@ func (m *UI) setSessionMessages(msgs []message.Message) tea.Cmd {
+@@ -1858,6 +1896,7 @@ func (m *UI) setSessionMessages(msgs []message.Message) tea.Cmd {
  	// Load nested tool calls for agent/agentic_fetch tools.
  	m.loadNestedToolCalls(items)
  	m.setMessagePlanFlags(items)
@@ -1468,7 +1503,7 @@ index 448e64f..2ded3bb 100644
  	replayDispatchReports(items, msgPtrs, func(messageID, toolCallID string) bool {
  		return m.com.Workspace.AgentIsSessionBusy(m.com.Workspace.CreateAgentToolSessionID(messageID, toolCallID))
  	})
-@@ -2048,6 +2087,7 @@ func (m *UI) appendSessionMessage(msg message.Message) tea.Cmd {
+@@ -2085,6 +2124,7 @@ func (m *UI) appendSessionMessage(msg message.Message) tea.Cmd {
  	case message.Assistant:
  		items := chat.ExtractMessageItems(m.com.Styles, &msg, nil, m.com.Workspace.WorkingDir())
  		m.setMessagePlanFlags(items)
@@ -1476,7 +1511,7 @@ index 448e64f..2ded3bb 100644
  		m.chat.AppendMessages(items...)
  		if m.chat.Follow() {
  			m.chat.ScrollToBottom()
-@@ -2200,6 +2240,7 @@ func (m *UI) updateSessionMessage(msg message.Message) tea.Cmd {
+@@ -2252,6 +2292,7 @@ func (m *UI) updateSessionMessage(msg message.Message) tea.Cmd {
  		}
  	}
  
@@ -1484,7 +1519,7 @@ index 448e64f..2ded3bb 100644
  	m.chat.AppendMessages(items...)
  	if m.chat.Follow() {
  		m.chat.ScrollToBottom()
-@@ -2485,7 +2526,12 @@ func (m *UI) handleDialogMsg(msg tea.Msg) tea.Cmd {
+@@ -2521,7 +2562,12 @@ func (m *UI) handleDialogMsg(msg tea.Msg) tea.Cmd {
  		m.preThemeStyles = nil
  		m.userAppliedTheme()
  		cmds = append(cmds, util.ReportInfo("Theme switched to "+themeName))
@@ -1498,7 +1533,7 @@ index 448e64f..2ded3bb 100644
  		m.dialog.CloseDialog(dialog.ThemeID)
  	case dialog.ActionPreviewTheme:
  		if newStyles, err := styles.LoadTheme(msg.Theme); err == nil {
-@@ -2742,6 +2788,10 @@ func (m *UI) handleDialogMsg(msg tea.Msg) tea.Cmd {
+@@ -2755,6 +2801,10 @@ func (m *UI) handleDialogMsg(msg tea.Msg) tea.Cmd {
  		m.dialog.CloseDialog(dialog.ReasoningID)
  	case dialog.ActionPermissionResponse:
  		m.dialog.CloseDialog(dialog.PermissionsID)
@@ -1509,7 +1544,7 @@ index 448e64f..2ded3bb 100644
  		switch msg.Action {
  		case dialog.PermissionAllow:
  			m.com.Workspace.PermissionGrant(msg.Permission)
-@@ -3377,6 +3427,20 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
+@@ -3414,6 +3464,20 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
  		return tea.Batch(cmds...)
  	}
  
@@ -1530,7 +1565,7 @@ index 448e64f..2ded3bb 100644
  	// Handle cancel key when agent is busy.
  	if key.Matches(msg, m.keyMap.Chat.Cancel) {
  		if m.isAgentBusy() {
-@@ -3460,6 +3524,9 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
+@@ -3497,6 +3561,9 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
  
  				// Otherwise, send the message
  				m.textarea.Reset()
@@ -1540,7 +1575,7 @@ index 448e64f..2ded3bb 100644
  				if cmd := m.handleTextareaHeightChange(prevHeight); cmd != nil {
  					cmds = append(cmds, cmd)
  				}
-@@ -3888,7 +3955,26 @@ func (m *UI) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
+@@ -3925,7 +3992,26 @@ func (m *UI) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
  	// Add status and help layer
  	m.status.SetHideHelp(isOnboarding)
  	m.status.SetMode(m.mode, m.permModeCached())
@@ -1568,7 +1603,7 @@ index 448e64f..2ded3bb 100644
  
  	// Draw completions popup if open
  	if !isOnboarding && m.completionsOpen && m.completions.HasItems() {
-@@ -3979,7 +4065,7 @@ func mouseMode(enabled, wantsMotion bool) tea.MouseMode {
+@@ -4016,7 +4102,7 @@ func mouseMode(enabled, wantsMotion bool) tea.MouseMode {
  func (m *UI) View() tea.View {
  	var v tea.View
  	v.AltScreen = true
@@ -1577,7 +1612,7 @@ index 448e64f..2ded3bb 100644
  		v.BackgroundColor = m.com.Styles.Background
  	}
  	v.MouseMode = mouseMode(m.mouseEnabled, m.activeInline != nil || m.dialog.HandlesHover())
-@@ -4031,6 +4117,9 @@ func (m *UI) applyTerminalStatus(v *tea.View) {
+@@ -4069,6 +4155,9 @@ func (m *UI) applyTerminalStatus(v *tea.View) {
  
  // ShortHelp implements [help.KeyMap].
  func (m *UI) ShortHelp() []key.Binding {
@@ -1587,7 +1622,7 @@ index 448e64f..2ded3bb 100644
  	var binds []key.Binding
  	k := &m.keyMap
  
-@@ -4136,6 +4225,9 @@ func (m *UI) ShortHelp() []key.Binding {
+@@ -4173,6 +4262,9 @@ func (m *UI) ShortHelp() []key.Binding {
  
  // FullHelp implements [help.KeyMap].
  func (m *UI) FullHelp() [][]key.Binding {
@@ -1597,7 +1632,7 @@ index 448e64f..2ded3bb 100644
  	// When an inline editor is active, show its help.
  	if m.activeInline != nil {
  		if m.focus == uiFocusEditor {
-@@ -4604,6 +4696,10 @@ func (m *UI) generateLayout(w, h int) uiLayout {
+@@ -4637,6 +4729,10 @@ func (m *UI) generateLayout(w, h int) uiLayout {
  		}
  	}
  
@@ -1662,10 +1697,10 @@ index cd14478..c7d5f68 100644
  	// Add built-in themes (mark overridden ones).
  	for _, name := range BuiltinThemeNames() {
 diff --git a/internal/workspace/client_workspace.go b/internal/workspace/client_workspace.go
-index 966597a..e0d9117 100644
+index 4a1cffe..849643c 100644
 --- a/internal/workspace/client_workspace.go
 +++ b/internal/workspace/client_workspace.go
-@@ -400,6 +400,10 @@ func (w *ClientWorkspace) GetDefaultSmallModel(providerID string) config.Selecte
+@@ -438,6 +438,10 @@ func (w *ClientWorkspace) GetDefaultSmallModel(providerID string) config.Selecte
  
  // -- Permissions --
  
@@ -1677,10 +1712,10 @@ index 966597a..e0d9117 100644
  // answers, it leaves the params out of the request it sends back: the
  // server resolves a request by its ID and never reads them, and older
 diff --git a/schema.json b/schema.json
-index d0e928f..8af07c9 100644
+index 776e343..13baea8 100644
 --- a/schema.json
 +++ b/schema.json
-@@ -979,6 +979,16 @@
+@@ -1022,6 +1022,16 @@
      },
      "TUIOptions": {
        "properties": {
@@ -2934,7 +2969,7 @@ new file mode 100644
 +	t.Helper()
 +	dir := t.TempDir()
 +	perms := &recordingPermissionService{allow: true}
-+	tool := NewForegroundBashTool(perms, dir, dir, &config.Attribution{}, "test-model", testMaxJobs, nil, t.Name())
++	tool := NewForegroundBashTool(perms, dir, dir, &config.Attribution{}, "test-model", testMaxJobs, shell.CoreutilsTurtle, nil, t.Name(), nil)
 +	return tool, perms, dir
 +}
 +
@@ -3050,7 +3085,7 @@ new file mode 100644
 +			require.False(t, job.IsDone())
 +			input, err := json.Marshal(JobOutputParams{ShellID: meta.ShellID})
 +			require.NoError(t, err)
-+			output, err := NewJobOutputTool(dir).Run(ctx, fantasy.ToolCall{ID: "output", Input: string(input)})
++			output, err := NewJobOutputTool(dir, nil).Run(ctx, fantasy.ToolCall{ID: "output", Input: string(input)})
 +			require.NoError(t, err)
 +			require.False(t, output.IsError)
 +			require.Contains(t, output.Content, "retrievable")
