@@ -165,7 +165,7 @@ t_install_drift() {
 	[ -n "$(find "$R/var/db/vertrice/installed" -perm 0644)" ] || fail "record is not 0644"
 	mkdir -p "$HOME/.local/share"
 	ln -s "$data" "$HOME/.local/share/openbsd"
-	sed="s|/var/db/vertrice|$R/var/db/vertrice|g"
+	sed="s|/var/db/vertrice|$R/var/db/vertrice|g;s|/var/db/updates|$R/var/db/updates|g"
 	st=$(derived .local/bin/openbsd/vertrice-status vertrice-status "$sed")
 	bar=$(derived .local/bin/statusbar/sb-updates sb-updates "$sed")
 	hasnt "same: no notice" 'system files changed' "$("$VT_SH" "$st")"
