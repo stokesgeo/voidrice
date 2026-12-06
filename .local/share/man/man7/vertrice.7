@@ -211,8 +211,10 @@ Reruns do not duplicate the shipped wsconsctl.conf and fbtab lines.
 The installer stops on failed commands and validates doas/pf files before
 installation; earlier changes are not rolled back if a later step fails.
 .Pp
-Optional packages for news, one-time passwords, torrents, downloads, dictionary
-and other workflows are listed in
+News, calendar, contacts and phone mounting install with the system, as in
+LARBS.
+Optional packages for one-time passwords, torrents, chat, image editing,
+dictionary and other workflows are listed in
 .Pa ~/.local/share/openbsd/pkglist.extra .
 Choose only the packages needed for wanted workflows, rather than installing
 the entire list.
@@ -301,7 +303,7 @@ The key list is
 shows it in dmenu.
 In its notation 4 is Super, S is Shift and C is Control.
 Mail, contacts, chat, news and password shortcuts report when their
-optional program is not installed; installed programs still need
+program is not installed; installed programs still need
 their account setup.
 .Pp
 Super+w opens qutebrowser, the human default selected by

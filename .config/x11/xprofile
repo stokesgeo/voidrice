@@ -34,7 +34,7 @@ else
 	setbg &
 fi
 
-# unclutter is in pkglist.extra; pkg_add unclutter to hide the idle pointer.
+# unclutter hides the idle pointer.
 # sound is sndiod, started by rc(8); no compositor, no transparency.
 autostart="mpd dunst unclutter"
 

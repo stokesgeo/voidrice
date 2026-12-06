@@ -50,8 +50,17 @@ t_dependencies_openbsd_assistants_and_mail() {
 }
 
 t_dependencies_openbsd_optional() {
-	for p in ImageMagick abook profanity djvulibre inkscape gnome-epub-thumbnailer odt2txt gimp gtkwave calcurse sox latexmk; do
+	for p in ImageMagick profanity djvulibre inkscape gnome-epub-thumbnailer odt2txt gimp gtkwave sox latexmk; do
 		grep -Fxq "$p" "$REPO/.local/share/openbsd/pkglist.extra" || fail "$p missing from optional packages"
+	done
+}
+
+# What LARBS installs by default (its progs.csv) installs with the system:
+# keys and blocks for news, calendar, contacts, phones and the idle pointer
+# work without a pkg_add. xdg-open is named, not left to chromium's deps.
+t_dependencies_openbsd_larbs_defaults() {
+	for p in newsboat urlscan calcurse abook unclutter simple-mtpfs xdg-utils; do
+		grep -Fxq "$p" "$REPO/.local/share/openbsd/pkglist" || fail "$p missing from core packages"
 	done
 }
 

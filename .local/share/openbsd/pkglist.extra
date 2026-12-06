@@ -1,18 +1,13 @@
-newsboat
-urlscan
 pass-otp
 zbar
 transmission
 tremc
-unclutter
-simple-mtpfs
 sshfs-fuse
 highlight
 ImageMagick
 dictd-client
 dictd-server
 gcide
-abook
 profanity
 djvulibre
 inkscape
@@ -20,6 +15,5 @@ gnome-epub-thumbnailer
 odt2txt
 gimp
 gtkwave
-calcurse
 sox
 latexmk

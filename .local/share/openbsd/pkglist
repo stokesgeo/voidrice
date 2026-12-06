@@ -11,6 +11,10 @@ mpv
 mpd
 mpc
 ncmpcpp
+newsboat
+urlscan
+calcurse
+abook
 zathura
 zathura-pdf-mupdf
 dunst
@@ -19,6 +23,7 @@ dbus
 xclip
 xdotool
 xcape
+unclutter
 maim
 slop
 ffmpeg
@@ -32,8 +37,10 @@ qutebrowser
 chromium
 exfat-fuse
 ntfs_3g
+simple-mtpfs
 libarchive
 p5-File-MimeInfo
+xdg-utils
 sct
 ibm-plex
 obsdfreqd

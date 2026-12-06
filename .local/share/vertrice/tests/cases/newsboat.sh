@@ -1,6 +1,6 @@
-# The existing URL selector must arrive with the optional news workflow.
+# The existing URL selector must arrive with the news workflow.
 t_newsboat_urlscan_dependency() {
-	grep -Fxq urlscan "$REPO/.local/share/openbsd/pkglist.extra" || fail 'urlscan missing from optional packages'
+	grep -Fxq urlscan "$REPO/.local/share/openbsd/pkglist" || fail 'urlscan missing from core packages'
 	grep -q '^external-url-viewer "urlscan -dc -r' "$REPO/.config/newsboat/config" || fail 'Newsboat selector/handler contract changed'
 }
 
