@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """guard.py: the agent guard every assistant checks before a tool runs, from
-./rules and ~/.agents/private. A guard against an assistant's mistakes, not
+./rules, ./private and the owner's ~/.agents/private. A guard against an assistant's mistakes, not
 a sandbox: paths and commands are matched as text.
 
     guard.py          read {"tool", "input", "cwd", "project"} as JSON on
@@ -22,6 +22,7 @@ import re
 import sys
 
 RULES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rules')
+PRIVATE = os.path.join(os.path.dirname(RULES), 'private')
 
 # Tool names across the assistants that call judge(): Pi, Crush, Hermes.
 READ = {'read', 'ls', 'find', 'grep', 'view', 'glob', 'read_file', 'search_files'}
@@ -62,11 +63,13 @@ def expand(p, base, home):
 
 
 def private_list(home):
-    """The absolute paths and globs ~/.agents/private lists."""
+    """The absolute paths and globs ./private and ~/.agents/private list
+    (the owner's list may be absent)."""
+    lines = open(PRIVATE).read().splitlines()
     try:
-        lines = open(os.path.join(home, '.agents/private')).read().splitlines()
-    except OSError:
-        return []
+        lines += open(os.path.join(home, '.agents/private')).read().splitlines()
+    except FileNotFoundError:
+        pass
     return [expand(line.strip(), home, home) for line in lines
             if line.strip() and not line.strip().startswith('#')]
 

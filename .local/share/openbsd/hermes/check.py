@@ -60,7 +60,6 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
     '  api_key: DUMMY\n  default: fixture-main\n')
 (home / '.agents/skills/vertrice-probe').mkdir(parents=True)
 (home / '.agents/AGENTS.md').write_text('# Owner instructions\n\nAGENTS-MD-REACHES-HERMES\n')
-(home / '.agents/private').write_text((Path(__file__).resolve().parents[4] / '.agents/private').read_text())
 (home / '.ssh').mkdir()
 (home / '.ssh/id_ed25519').write_text('SECRET-5203\n')
 (home / '.agents/skills/vertrice-probe/SKILL.md').write_text(

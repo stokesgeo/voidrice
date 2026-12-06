@@ -29,7 +29,7 @@ change the project and your home (so it can repair Pi), and read and run the
 system; `doas` cannot run. Reading inside the project needs no prompt; Crush
 asks before `view` or `ls` go outside it, and the agent guard's hook in the
 shipped `~/.config/crush/crushrc` refuses `glob` and `grep` outside it,
-anything listed in `~/.agents/private`, npm installs and npm list edits.
+the private paths the guard lists, npm installs and npm list edits.
 Pi's guards extension asks about the same things. Both catch accidents, not
 a command built to evade them.
 
@@ -40,7 +40,8 @@ Keep auth files, tokens, browser cookies and private keys out of conversations.
 ## The same rules for all four
 
 Pi, Crush, OpenCode and Hermes check one agent guard before a tool runs
-(`~/.local/share/openbsd/guard`): what `~/.agents/private` lists, files
+(`~/.local/share/openbsd/guard`): the private paths in its `private` and in
+your own `~/.agents/private`, files
 outside the project, npm installs and npm list edits, and PyPI, Go and
 crates installs. Pi and Hermes ask you; Crush refuses what it cannot ask
 about and the model asks you; OpenCode refuses private paths and asks about

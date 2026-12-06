@@ -45,8 +45,9 @@ transfer media. Pi keeps its sign-in in `~/.config/pi/auth.json`.
 After a harmless synthetic request, inspect the selected provider/model and
 resume a disposable session. Check questions, cancellations and native
 permission prompts before using private work. Add your own private paths to
-`~/.agents/private`: every assistant asks before touching what it lists, or
-refuses. See [the assistants](assistants.md) for what each may read and
+`~/.agents/private` (yours alone; updates never change it): every assistant
+asks before touching what it lists, or what Vertrice's list in
+`~/.local/share/openbsd/guard/private` does, or refuses. See [the assistants](assistants.md) for what each may read and
 change.
 
 ## Writing and files

@@ -3,12 +3,11 @@
 judged as OpenCode 2.3.2 judges a tool's request (packages/core/src:
 util/wildcard.ts match, permission.ts evaluate and evaluateInput) after the
 default agent's own rules (schema/src/agent.ts), with a scratch home
-holding ~/.agents/private. Usage: opencode-guard.py REPO"""
+with the guard's private list. Usage: opencode-guard.py REPO"""
 import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -41,8 +40,6 @@ def effect(action, resource, rules):
 
 with tempfile.TemporaryDirectory(prefix='opencode-guard-') as scratch:
     home = os.path.realpath(scratch)
-    os.makedirs(home + '/.agents')
-    shutil.copy(repo / '.agents/private', home + '/.agents/private')
     project = home + '/proj'
     os.makedirs(project)
 

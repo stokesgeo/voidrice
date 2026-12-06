@@ -1,8 +1,9 @@
 # Private paths: Pi, Crush, OpenCode and Hermes ask before touching anything
 # here, or refuse, every time, even inside a project. One path or glob per
 # line (~ is your home; a directory covers everything under it; * matches
-# within a name, ** across directories). Add your own; a line starting
-# with a hash is a comment.
+# within a name, ** across directories); a line starting with a hash is a
+# comment. These are Vertrice's; add your own to ~/.agents/private, in the
+# same form, which updates never touch.
 
 # Keys and passwords
 ~/.ssh

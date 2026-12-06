@@ -1,7 +1,7 @@
 """vertrice-guard: every Hermes tool call goes past the agent guard
 (~/.local/share/openbsd/guard), the rules Pi, Crush and OpenCode check too.
 What it flags goes to Hermes's approval prompt: private paths
-(~/.agents/private), files outside the directory Hermes runs in, npm
+(the guard's list and ~/.agents/private), files outside the directory Hermes runs in, npm
 installs and npm list edits, PyPI, Go and crates installs. Where nobody can
 answer, or approvals are off (yolo), private paths and the npm ones are
 refused and the rest allowed, as in Pi. When the guard cannot run, the call

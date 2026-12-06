@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Crush's hook into the agent guard (guard.py --crush, from crushrc): what it
 refuses (exit 2) and leaves to Crush (exit 0), with a scratch home holding
-~/.agents/private. Usage: crush-guard.py REPO"""
+the guard's private list. Usage: crush-guard.py REPO"""
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,8 +13,6 @@ repo = Path(sys.argv[1])
 hook = repo / '.local/share/openbsd/guard/guard.py'
 with tempfile.TemporaryDirectory(prefix='crush-privacy-') as scratch:
     home = Path(scratch)
-    (home / '.agents').mkdir()
-    shutil.copy(repo / '.agents/private', home / '.agents/private')
     project = home / 'proj'
     project.mkdir()
 

@@ -1,7 +1,7 @@
 option ui compact true
 # The agent guard the assistants share
 # (~/.local/share/openbsd/guard). A hook cannot ask, so it refuses with a
-# reason and the model asks you: anything ~/.agents/private lists, npm
+# reason and the model asks you: anything the guard lists as private, npm
 # installs and npm list edits, and glob and grep outside the project. Crush
 # itself asks before view or ls go outside it, and before edits and commands.
 if [[ -f "$HOME/.local/share/openbsd/guard/guard.py" ]]; then

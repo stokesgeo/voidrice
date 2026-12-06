@@ -450,10 +450,14 @@ on first use.
 Privacy is by asking, not hiding.
 Pi, Crush, OpenCode and Hermes check one agent guard,
 .Pa ~/.local/share/openbsd/guard :
-they read the project freely and ask before reading outside it, and
-.Pa ~/.agents/private
+they read the project freely and ask before reading outside it, and its
+.Pa private
 lists paths (keys, passwords, mail, browser profiles, sign-in files) that
-they never touch unasked: Pi and Hermes ask each time, and Crush and
+they never touch unasked.
+Add your own to
+.Pa ~/.agents/private ,
+in the same form; it is yours alone, and updates never change it.
+For either list, Pi and Hermes ask each time, and Crush and
 OpenCode refuse and have the model ask you.
 The guard also asks before npm and other dependency installs.
 A command that names such a path is caught too; one built to get around

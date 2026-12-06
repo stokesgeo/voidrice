@@ -45,7 +45,7 @@ as it does when they fail to load.
 
 The `opencode` launcher gives OpenCode the agent guard's rules (`../guard`,
 the ones Pi and Crush check) as permissions in `OPENCODE_CONFIG_CONTENT`,
-made fresh at each start: what `~/.agents/private` lists is refused, and npm
+made fresh at each start: what the guard lists as private is refused, and npm
 and other installs, npm list edits and files outside the project are asked
 about. Without the guard OpenCode does not start.
 

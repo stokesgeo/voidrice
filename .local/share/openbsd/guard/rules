@@ -5,7 +5,8 @@
 # gets around them.
 #
 # Two rules are not lines here:
-#   private   what ~/.agents/private lists (your list; edit it there): a
+#   private   what ./private (Vertrice's) and ~/.agents/private (yours;
+#             add to it there) list: a
 #             file tool on it, or a command that names it, is asked about
 #             every time, and refused where nobody can answer.
 #   outside   a file tool outside the project is asked about; allowed where

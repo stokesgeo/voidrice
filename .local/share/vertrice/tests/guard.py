@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The agent guard (.local/share/openbsd/guard): its verdicts on sample tool
-calls from every assistant, with a scratch home holding ~/.agents/private.
+calls from every assistant, with a scratch home holding the owner's
+~/.agents/private beside Vertrice's list.
 Usage: guard.py REPO"""
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,7 +19,13 @@ import guard  # noqa: E402
 with tempfile.TemporaryDirectory(prefix='guard-') as scratch:
     home = os.path.realpath(scratch)
     os.makedirs(home + '/.agents')
-    shutil.copy(repo / '.agents/private', home + '/.agents/private')
+    # Updates never touch the owner's own list, so nothing tracked is there.
+    if (repo / '.agents/private').exists():
+        sys.exit('.agents/private is tracked; the owner\'s list must stay untracked')
+    # Without it, Vertrice's list alone; with it, both.
+    if not guard.private(home + '/.ssh/id_ed25519', guard.private_list(home)):
+        sys.exit('Vertrice\'s private list not read without ~/.agents/private')
+    open(home + '/.agents/private', 'w').write('# mine\n~/taxes\n')
     project = home + '/proj'
     os.makedirs(project)
     entries = guard.private_list(home)
@@ -39,6 +45,7 @@ with tempfile.TemporaryDirectory(prefix='guard-') as scratch:
         ('glob', {'path': home + '/other', 'pattern': '*'}, 'outside'),
         ('read', {'path': '~/.ssh/id_ed25519'}, 'private'),
         ('view', {'file_path': '~/.ssh/id_ed25519'}, 'private'),
+        ('read', {'path': '~/taxes/2026.pdf'}, 'private'),  # the owner's own list
         ('read_file', {'path': home + '/.ssh/id_ed25519'}, 'private'),
         ('grep', {'pattern': 'x', 'path': home + '/.local/share/mail/inbox'}, 'private'),
         ('search_files', {'pattern': 'x', 'path': '~/.password-store'}, 'private'),

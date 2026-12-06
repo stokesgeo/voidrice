@@ -2,12 +2,11 @@
 """Hermes's side of the agent guard: the vertrice-guard plugin's pre_tool_call
 answers (approve sends a call to Hermes's prompt, block refuses it, None lets
 it run), with someone to answer, with no one, and in yolo mode. Hermes's own
-approval module is a stand-in; a scratch home holds ~/.agents/private.
+approval module is a stand-in; a scratch home.
 Usage: hermes-guard.py REPO"""
 import importlib.util
 import os
 from pathlib import Path
-import shutil
 import sys
 import tempfile
 import types
@@ -30,8 +29,6 @@ sys.modules.update({'tools': tools, 'tools.approval': approval, 'tools.approval_
 with tempfile.TemporaryDirectory(prefix='hermes-guard-') as scratch:
     home = os.path.realpath(scratch)
     os.environ['HOME'] = home
-    os.makedirs(home + '/.agents')
-    shutil.copy(repo / '.agents/private', home + '/.agents/private')
     project = home + '/proj'
     os.makedirs(project)
     os.environ['TERMINAL_CWD'] = project

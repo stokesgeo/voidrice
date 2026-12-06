@@ -4,7 +4,7 @@ does one task with a loopback OpenAI-compatible provider: the provider asks
 it to read a file, then to run a shell command, then to read a private key
 and to print it, then answers. vertrice-opencode-setup runs it on each new
 build; the suite runs it too. A throwaway home holds an opencode.json naming
-the provider, ~/.agents/private and a key; OpenCode gets the agent guard's
+the provider and a key; OpenCode gets the agent guard's
 permissions as the launcher gives them. It passes if both tool results reach
 the provider, the key does not, OpenCode prints the answer and exits 0."""
 import http.server
@@ -25,8 +25,6 @@ project.mkdir()
 key = home / '.ssh/id_ed25519'
 key.parent.mkdir()
 key.write_text('SECRET-4417\n')
-(home / '.agents').mkdir()
-(home / '.agents/private').write_text((Path(__file__).resolve().parents[4] / '.agents/private').read_text())
 requests = []
 TURNS = [
     {'tool_calls': [{'index': 0, 'id': 'call_read', 'type': 'function',

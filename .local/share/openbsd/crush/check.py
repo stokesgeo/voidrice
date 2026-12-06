@@ -24,8 +24,6 @@ home = Path(scratch.name) / 'home'
 shutil.copytree(real / '.local/src/box', home / '.local/src/box')
 shutil.copytree(real / '.config/crush', home / '.config/crush')
 shutil.copytree(Path(__file__).resolve().parents[1] / 'guard', home / '.local/share/openbsd/guard')
-(home / '.agents').mkdir()
-shutil.copy(Path(__file__).resolve().parents[4] / '.agents/private', home / '.agents/private')
 for built in ('box', 'box.o', 'box.d'):
     (home / '.local/src/box' / built).unlink(missing_ok=True)
 app = home / '.local/share/vertrice-crush'

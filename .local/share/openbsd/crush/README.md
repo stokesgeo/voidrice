@@ -21,7 +21,7 @@ so it may read and fix Pi's, Hermes's or OpenCode's files, as they may its;
 the system is read-only and doas and su cannot run. Privacy is by asking:
 Crush asks before view or ls read outside the project, and the hook into the
 agent guard (`../guard`, from `crushrc`) refuses glob and grep there so the
-model asks you instead. It always refuses what `~/.agents/private` lists, npm
+model asks you instead. It always refuses what the guard lists as private, npm
 installs and npm list edits: the rules all four assistants check.
 
 When a new release breaks the patch, setup keeps the current build and the bar

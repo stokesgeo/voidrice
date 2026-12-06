@@ -1,6 +1,5 @@
 // guards.ts: what Pi allows, asks about or refuses, through the agent guard,
-// with a stand-in UI and a scratch home holding ~/.agents/private and the
-// guard.
+// with a stand-in UI and a scratch home holding the guard.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,8 +10,6 @@ const repo = path.resolve(process.argv[2]);
 const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pi-guards-')));
 process.env.HOME = home;
 process.env.PYTHONDONTWRITEBYTECODE = '1';
-fs.mkdirSync(path.join(home, '.agents'));
-fs.copyFileSync(path.join(repo, '.agents/private'), path.join(home, '.agents/private'));
 fs.mkdirSync(path.join(home, '.local/share/openbsd'), { recursive: true });
 fs.symlinkSync(path.join(repo, '.local/share/openbsd/guard'), path.join(home, '.local/share/openbsd/guard'));
 fs.mkdirSync(path.join(home, 'proj'));
