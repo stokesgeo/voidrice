@@ -21,6 +21,10 @@ if [ -z "${VERTRICE_CLAUDE_HOST-}" ] && ssh -G claude-host 2>/dev/null | grep -q
 	echo "vertrice claude: no ssh alias claude-host; add \"Host claude-host\" with your Claude host's HostName to ~/.ssh/config, or set VERTRICE_CLAUDE_HOST" >&2
 	exit 1
 fi
-# A login shell, so claude and what its hooks need are on PATH (a
-# non-login ssh shell may lack them).
-exec ssh -t "$host" "exec tmux new-session -A -s $name \"\$SHELL -lc 'claude --remote-control $name'\""
+# On the host: new sessions start in ~/Work, a folder Claude trusts, so no
+# trust question holds them. tmux -u draws Unicode: ssh brings no locale,
+# and without one tmux shows Claude's glyphs as _. Claude runs in a login
+# shell, so it and what its hooks need are on PATH.
+# Keepalives end a link lost in sleep within 30 seconds, not hours later.
+exec ssh -t -o ServerAliveInterval=15 -o ServerAliveCountMax=2 "$host" \
+	"cd Work && exec tmux -u new-session -A -s $name \"\$SHELL\" -lc \"exec claude --remote-control $name\""
