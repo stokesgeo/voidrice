@@ -1,12 +1,15 @@
 #!/bin/sh
 
-# scratch term|calc: show or hide a scratchpad terminal, and start it on
-# first use. The window name (spterm, spcalc) is what cwmrc matches.
+# scratch term|calc|claude: show or hide a scratchpad terminal, and start
+# it on first use. The window name (spterm, spcalc, spclaude) is what cwmrc
+# matches. claude is the session main on the Claude host (vertrice-claude);
+# when the link drops its window closes, and the next use attaches again.
 
 case $1 in
 	term) name=spterm geo=120x34 cmd= ;;
 	calc) name=spcalc geo=50x20 cmd="bc -l" ;;
-	*) echo "usage: scratch term|calc" >&2; exit 1 ;;
+	claude) name=spclaude geo=132x36 cmd=vertrice-claude ;;
+	*) echo "usage: scratch term|calc|claude" >&2; exit 1 ;;
 esac
 
 # The Mac: AeroSpace hides the window on a workspace of its own and brings

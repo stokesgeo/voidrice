@@ -251,7 +251,7 @@ t_darwin_desktop_keys() {
 	[ -x "$REPO/.config/aerospace/run" ] || fail "run is not executable"
 	# The windows cwm leaves floating float here too, by the title
 	# floatterm and writemode give them.
-	for t in spterm spcalc write; do
+	for t in spterm spcalc spclaude write; do
 		grep -q "^	{ if = '.*test %{window-title} = $t[ ']" "$a" || fail "$t does not float"
 	done
 	has "scratch term" "floatterm \"\$name\"" "$(cat "$REPO/.local/bin/scratch")"

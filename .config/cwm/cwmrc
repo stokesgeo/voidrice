@@ -25,8 +25,10 @@ snapdist 4
 autogroup 0 "spterm,XTerm"	# scratchpads (`scratch`) show on every group. The St lines are for an
 # optional st (pkg_add st); the base is XTerm.
 autogroup 0 "spcalc,XTerm"
+autogroup 0 "spclaude,XTerm"
 autogroup 0 "spterm,St"
 autogroup 0 "spcalc,St"
+autogroup 0 "spclaude,St"
 
 # The bar: xinitrc's one-line terminal (sbar -t) along the bottom. It shows
 # on every group, has no frame, is skipped by window cycling, and
@@ -112,6 +114,7 @@ bind-key 4-apostrophe	"scratch calc"
 bind-key 4-space	appsearch		# search apps and system actions
 bind-key 4-d		menu-exec
 bind-key 4-a		pi-term			# Pi in a terminal; no middle-button paste into it
+bind-key 4S-a		"scratch claude"	# Claude on the Claude host, shown or hidden
 bind-key 4S-d		"sh -c 'ifinstalled pass && exec passmenu'"
 bind-key 4-w		"sh -c 'exec $BROWSER'"
 bind-key 4S-w		dmenuwifi	# join a wireless network (dwm's Shift+w)

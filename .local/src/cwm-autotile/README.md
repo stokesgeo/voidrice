@@ -120,8 +120,8 @@ controls.
   current group, not a complete visible-group mask. The watcher pauses if it
   sees a viewable non-sticky managed client in a different group; empty or
   fully hidden extra groups cannot be detected. Do not use group toggles or
-  group 0 for autotiling. Sticky/group-0 clients, the `vbar`, `spterm` and
-  `spcalc` instances, ICCCM transients, and non-normal EWMH types are excluded.
+  group 0 for autotiling. Sticky/group-0 clients, the `vbar`, `spterm`,
+  `spcalc` and `spclaude` instances, ICCCM transients, and non-normal EWMH types are excluded.
   A dialog with neither a transient hint nor a special type can look normal.
 - A viewable normal window marked fullscreen, maximized or frozen by cwm
   pauses layout. Keep such states off while using the watcher. Unexpected

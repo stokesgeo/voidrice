@@ -169,7 +169,8 @@ reserved(Window w)
 	if (XGetClassHint(dpy, w, &hint)) {
 		skip = !strcmp(hint.res_name, "vbar") ||
 		    !strcmp(hint.res_name, "spterm") ||
-		    !strcmp(hint.res_name, "spcalc");
+		    !strcmp(hint.res_name, "spcalc") ||
+		    !strcmp(hint.res_name, "spclaude");
 		XFree(hint.res_name);
 		XFree(hint.res_class);
 	}

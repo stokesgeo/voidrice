@@ -199,7 +199,7 @@ echo 'PASS exact solo, 55% master and two right stack slots (gap and borders pre
 
 make_client vbar; bar=$id
 excluded=
-for name in spterm spcalc; do
+for name in spterm spcalc spclaude; do
 	make_client "$name"; excluded="$excluded $id"
 	xprop -id "$id" _NET_WM_DESKTOP | grep -q '4294967295' || fail "$name not sticky"
 done

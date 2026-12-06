@@ -225,6 +225,8 @@ t_scratch() {
 	logged '^xterm -name spterm -geometry 120x34$'
 	scratch calc
 	logged '^xterm -name spcalc -geometry 50x20 -e bc -l$'	# OpenBSD's bc has no -q
+	scratch claude
+	logged '^xterm -name spclaude -geometry 132x36 -e vertrice-claude$'
 	# floatterm spells the options st's way for st.
 	TERMINAL=st scratch calc
 	logged '^st -n spcalc -g 50x20 -e bc -l$'

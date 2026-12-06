@@ -29,7 +29,7 @@ on-focus-changed = ['exec-and-forget ~/.config/aerospace/run python3 ~/.config/a
 # Windows that float, as under cwm: the scratchpads and writemode's full
 # screen. Ghostty has no instance name; floatterm sets the title.
 on-window-detected = [
-	{ if = 'test %{window-title} = spterm || test %{window-title} = spcalc || test %{window-title} = write', run = 'layout floating' },
+	{ if = 'test %{window-title} = spterm || test %{window-title} = spcalc || test %{window-title} = spclaude || test %{window-title} = write', run = 'layout floating' },
 	{ if = 'true', run = 'exec-and-forget ~/.config/aerospace/run python3 ~/.config/aerospace/master-layout' },
 ]
 
