@@ -1,0 +1,99 @@
+#!/bin/sh
+
+# Mail accounts set up while sending was off and only the INBOX came down,
+# one way: each gets its msmtp account (~/.config/msmtp/config, the secret
+# from passage, the server from the provider tables), sends through msmtp
+# and syncs every folder both ways, as `vertrice mail add` sets up now. The
+# review-only ~/.config/mutt/smtp-draft.txt goes. The one-way download is
+# kept whole in ~/.local/share/mail-one-way/ADDRESS, never synced: two-way
+# sync would delete on the server what was deleted here while it was
+# one-way. The next sync downloads every folder afresh.
+
+cfg=${XDG_CONFIG_HOME:-$HOME/.config}
+draft=$cfg/mutt/smtp-draft.txt
+[ -f "$draft" ] || exit 0
+[ ! -e "$cfg/mutt/.mw-pending" ] || {
+	echo "migrate: a mail setup is unfinished ($cfg/mutt/.mw-pending); move it aside (mv it to .mw-pending.aside), then run vertrice update again and add that account again" >&2
+	exit 1
+}
+share=$(dirname "$0")/../mail
+state=${XDG_STATE_HOME:-$HOME/.local/state}/vertrice/mail
+kept=${XDG_DATA_HOME:-$HOME/.local/share}/mail-one-way
+msmtprc=$cfg/msmtp/config
+mbsyncrc=
+for f in ${MBSYNCRC:+"$MBSYNCRC"} "$cfg/mbsync/config" "$HOME/.mbsyncrc"; do
+	grep -q '^# mw account begin ' "$f" 2>/dev/null && { mbsyncrc=$f; break; }
+done
+umask 077
+
+# field ADDRESS KEY: KEY's value in ADDRESS's block of the mbsync config.
+field() {
+	awk -v e="$1" -v k="$2" '$0 == "# mw account begin " e { on = 1 } $0 == "# mw account end " e { on = 0 }
+		on && $1 == k { sub(/^[^ ]* /, ""); print; exit }' "$mbsyncrc"
+}
+# smtp ADDRESS: host:port of its sending server, from where vertrice mail
+# add found it: the provider table, mutt-wizard's table, autoconfig.
+smtp() {
+	domain=${1#*@}
+	if [ -s "$state/$1.smtp" ]; then cat "$state/$1.smtp"; return; fi
+	awk -F '\t' -v n="$(cat "$state/$1" 2>/dev/null)" '$1 == n && $5 != "-" { print $5; exit }' "$share/providers" | grep . && return
+	awk -F, -v d="$domain" '$1 == d { print $4 ":" $5; exit }' "$share/mutt-wizard/domains.csv" | grep . && return
+	command -v curl >/dev/null 2>&1 &&
+		curl -fsS --max-time 15 "https://autoconfig.thunderbird.net/v1.1/$domain" 2>/dev/null | awk '
+		/<outgoingServer type="smtp">/ { on = 1 } on && /<hostname>/ { gsub(/.*<hostname>|<\/hostname>.*/, ""); h = $0 }
+		on && /<port>/ { gsub(/.*<port>|<\/port>.*/, ""); p = $0 } on && /<\/outgoingServer>/ { if (h) print h ":" p; exit }' | grep .
+}
+
+for account in "$cfg"/mutt/accounts/*.muttrc; do
+	[ -f "$account" ] || continue
+	addr=${account##*/} addr=${addr%.muttrc}
+	[ -n "$mbsyncrc" ] || { echo "migrate: no mbsync config holds $addr" >&2; exit 1; }
+	server=$(smtp "$addr") || {
+		echo "migrate: no sending server known for $addr: write it as host:port to $state/$addr.smtp and run vertrice update again" >&2
+		exit 1
+	}
+	host=${server%:*} port=${server##*:}
+	[ "$host" != 127.0.0.1 ] || host=localhost
+	case $port in 587 | 25 | 1025) tls='tls_starttls on' ;; *) tls='tls_starttls off' ;; esac
+	cert=$(field "$addr" CertificateFile | tr -d '"')
+	if [ "$host" = localhost ] && [ "$cert" != /etc/ssl/cert.pem ]; then
+		pin=$(openssl x509 -noout -fingerprint -sha256 -in "$cert") || exit 1
+		tls="$tls
+tls_fingerprint ${pin#*=}"
+	fi
+	# msmtp's passwordeval reads the passage entry PassCmd names.
+	args=$(field "$addr" PassCmd | sed "s/^\"//; s/\"\$//; s/\\\\\\(.\\)/\\1/g; s/.*' mw //")
+	cmd="/bin/ksh -c 'set -o pipefail; PASSAGE_DIR=\"\$1\" PASSAGE_IDENTITIES_FILE=\"\$2\" passage show \"\$3\" | { IFS= read -r l && [ -n \"\$l\" ] && print -rn -- \"\$l\"; }' mw $args"
+	user=$(field "$addr" User)
+	[ -n "$args" ] && [ -n "$user" ] || { echo "migrate: $addr's mbsync block has no PassCmd or User" >&2; exit 1; }
+
+	if ! grep -qx "# mw account begin $addr" "$msmtprc" 2>/dev/null; then
+		mkdir -p "$cfg/msmtp" && printf '\n# mw account begin %s\naccount %s\nhost %s\nport %s\nfrom %s\nuser %s\npasswordeval "%s"\nauth on\ntls on\ntls_trust_file "%s"\nlogfile "%s"\n%s\n\n# mw account end %s\n' \
+			"$addr" "$addr" "$host" "$port" "$addr" "$user" "$cmd" "$cert" "$cfg/msmtp/msmtp.log" "$tls" "$addr" >>"$msmtprc" || exit 1
+	fi
+	awk -v e="$addr" '
+		$0 == "set sendmail = \"/usr/bin/false\"" { print "set sendmail = \"msmtp -a " e "\""; next }
+		$0 == "# No WKS/direct-msmtp or automatic sync macros in this review delta." { print "# No GPG WKS publishing macros (gpg-wks-client) or automatic sync macros."; next }
+		/^macro index,pager O "<shell-escape>vertrice-mail -Y<enter>" / { print "macro index,pager O \"<shell-escape>vertrice-mail -Y<enter>\" \"Sync mail\""; next }
+		/^set (status|compose)_format = "(LOCAL ONLY|SENDING DISABLED) / || /^macro compose y .*"sending disabled; keep draft"$/ { next }
+		$0 == "# Local INBOX selected by spoolfile; no folder creation from LIST." { print "# INBOX is made here; the other folders come with the first sync."; next }
+		{ print }' "$account" >"$account.new" && mv "$account.new" "$account" || exit 1
+
+	# Its mail: kept aside once, then an empty INBOX for the first sync.
+	mail=$(field "$addr" Path | tr -d '"') mail=${mail%/}
+	if [ -d "$mail" ] && [ ! -e "$kept/$addr" ]; then
+		mkdir -p "$kept" && mv "$mail" "$kept/$addr" || exit 1
+		echo "migrate: $addr now sends and syncs every folder both ways; its mail so far is kept in $kept/$addr" >&2
+	fi
+	mkdir -p "$mail/INBOX/cur" "$mail/INBOX/new" "$mail/INBOX/tmp" || exit 1
+done
+
+if [ -n "$mbsyncrc" ]; then
+	awk '/^# mw account begin / { on = 1 } /^# mw account end / { on = 0 }
+		on && $0 == "Expunge None" { print "Expunge Both"; next }
+		on && $0 == "Patterns INBOX" { print "Patterns * !\"[Gmail]/All Mail\""; next }
+		on && $0 == "Create Near" { print "Create Both"; next }
+		on && ($0 == "Sync Pull New" || $0 == "Remove None") { next }
+		{ print }' "$mbsyncrc" >"$mbsyncrc.new" && mv "$mbsyncrc.new" "$mbsyncrc" || exit 1
+fi
+rm "$draft"

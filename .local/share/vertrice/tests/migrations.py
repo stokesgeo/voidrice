@@ -190,6 +190,195 @@ class Migrations(unittest.TestCase):
         self.assertEqual((self.home / '.local/share/agents/streams/new.md').read_text(), 'new')
         self.assertNotIn('2026-11-30-agent-home', self.state.read_text())
 
+    # What the one-way mail setup (before sending) wrote for an account, as
+    # its mutt-wizard did: the mbsync block, the review-only draft, the
+    # account's muttrc. {h} is HOME, {a} the address, {imap} its server.
+    OLD_SYNC = '''
+# mw account begin {a}
+
+IMAPStore {a}-remote
+Host {imap}
+Port {port}
+User {a}
+PassCmd "/bin/ksh -c 'set +axv; unset value first; value=$(PASSAGE_DIR=\\"$1\\" PASSAGE_IDENTITIES_FILE=\\"$2\\" passage show \\"$3\\") || {{ unset value; exit 1; }}; first=$(print -r -- \\"$value\\" | {{ IFS= read -r first; print -rn -- \\"$first\\"; }}); unset value; [ -n \\"$first\\" ] || {{ unset first; exit 1; }}; print -rn -- \\"$first\\"; unset first' mw '{h}/.local/share/vertrice-mail-passage/store' '{h}/.local/share/vertrice-mail-passage/identities' '{a}'"
+AuthMechs LOGIN
+SSLType IMAPS
+CertificateFile "{cert}"
+
+MaildirStore {a}-local
+Subfolders Verbatim
+Path "{h}/.local/share/mail/{a}/"
+Inbox "{h}/.local/share/mail/{a}/INBOX"
+
+Channel {a}
+Expunge None
+Far :{a}-remote:
+Near :{a}-local:
+Patterns INBOX
+Sync Pull New
+Create Near
+Remove None
+SyncState *
+MaxMessages 0
+ExpireUnread no
+# End profile
+
+# mw account end {a}
+'''
+    OLD_DRAFT = '''
+# mw account begin {a}
+# SMTP DISABLED: review-only draft, not an active msmtp config.
+account {a}
+host smtp.invalid
+port 465
+tls on
+tls_starttls off
+auth off
+from {a}
+# mw account end {a}
+'''
+    OLD_ACCOUNT = '''# vim: filetype=neomuttrc
+# muttrc file for account {a}
+set realname = "{n}"
+set from = "{a}"
+unset smtp_url smtp_pass smtp_oauth_refresh_command
+set sendmail = "/usr/bin/false"
+alias me "{n}" <{a}>
+set folder = "{h}/.local/share/mail/{a}"
+set header_cache = "{h}/.cache/mutt-wizard/{a}/headers"
+set message_cachedir = "{h}/.cache/mutt-wizard/{a}/bodies"
+set mbox_type = Maildir
+set hostname = "{d}"
+set spoolfile = "+INBOX"
+set postponed = +Drafts
+set trash = +Trash
+set record = +Sent
+# No WKS/direct-msmtp or automatic sync macros in this review delta.
+
+set mailcap_sanitize = yes
+set mailcap_path = "{h}/.config/mutt/mailcap"
+bind index j next-entry
+bind index k previous-entry
+bind index,pager S sync-mailbox
+bind attach <Enter> view-mailcap
+auto_view text/html
+alternative_order text/plain text/html
+macro index,pager O "<shell-escape>vertrice-mail -Y<enter>" "Download new mail; S saves locally"
+set status_format = "LOCAL ONLY - S saves locally; O downloads; SENDING DISABLED | %f %m msgs"
+set compose_format = "SENDING DISABLED - P postpones | %a attachments"
+macro compose y "<enter-command>echo 'Sending disabled; body/attachments retained. P postpones draft.'<enter>" "sending disabled; keep draft"
+mailboxes "{h}/.local/share/mail/{a}/INBOX"
+# Local INBOX selected by spoolfile; no folder creation from LIST.
+'''
+
+    def one_way_mail(self, accounts):
+        """The one-way setup's files for ACCOUNTS: (address, imap, port, cert)."""
+        h = self.home
+        cfg = h / '.config'
+        (cfg / 'mutt/accounts').mkdir(parents=True)
+        (cfg / 'mbsync').mkdir()
+        reader = '# mw shared selector prefix\nbind index,pager i noop\n'
+        sync = draft = ''
+        for i, (a, imap, port, cert) in enumerate(accounts, 1):
+            f = dict(h=h, a=a, imap=imap, port=port, cert=cert, n=a.split('@')[0], d=a.split('@')[1])
+            sync += self.OLD_SYNC.format(**f)
+            draft += self.OLD_DRAFT.format(**f)
+            (cfg / f'mutt/accounts/{a}.muttrc').write_text(self.OLD_ACCOUNT.format(**f))
+            reader += f'\n# mw account begin {a}\n' + (f'source "{cfg}/mutt/accounts/{a}.muttrc"\n' if i == 1 else '')
+            for key in ('Enter', 'Return'):
+                reader += (f'macro index,pager i{i}<{key}> "<sync-mailbox><enter-command>source \\"{cfg}/mutt/accounts/{a}.muttrc\\"'
+                           f'<enter><change-folder>!<enter>;<check-stats>" "switch to {a}"\n')
+            reader += f'# mw account end {a}\n'
+            inbox = h / '.local/share/mail' / a / 'INBOX'
+            for leaf in ('cur', 'new', 'tmp'):
+                (inbox / leaf).mkdir(parents=True)
+            (inbox / 'cur/1:2,S').write_text(f'Subject: kept for {a}\n\nbody\n')
+        (cfg / 'mutt/muttrc').write_text(reader)
+        (cfg / 'mbsync/config').write_text(sync)
+        (cfg / 'mutt/smtp-draft.txt').write_text(draft)
+        state = h / '.local/state/vertrice/mail'
+        state.mkdir(parents=True)
+        return state
+
+    def test_mail_one_way_accounts_send_and_sync_every_folder(self):
+        h = self.home
+        cert = h / 'bridge.pem'
+        subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=127.0.0.1',
+                        '-keyout', str(h / 'bridge.key'), '-out', str(cert)], check=True, capture_output=True)
+        pin = subprocess.run(['openssl', 'x509', '-noout', '-fingerprint', '-sha256', '-in', str(cert)],
+                             check=True, capture_output=True, text=True).stdout.strip().split('=', 1)[1]
+        state = self.one_way_mail([('a@example.org', 'imap.gmail.com', 993, '/etc/ssl/cert.pem'),
+                                   ('p@proton.me', 'localhost', 1143, str(cert)),
+                                   ('c@126.com', 'imap.126.com', 993, '/etc/ssl/cert.pem')])
+        (state / 'a@example.org').write_text('google\n')  # own domain on Google
+        (state / 'p@proton.me').write_text('proton\n')
+        foreign = '# the owner\'s own msmtp account\naccount own\nhost own.example\n'
+        (h / '.config/msmtp').mkdir()
+        (h / '.config/msmtp/config').write_text(foreign)
+        r = self.run_in(MIGRATIONS)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        cfg = h / '.config'
+        self.assertFalse((cfg / 'mutt/smtp-draft.txt').exists())
+        msmtp = (cfg / 'msmtp/config').read_text()
+        self.assertTrue(msmtp.startswith(foreign))
+        # As Vertrice's mutt-wizard writes it: the passage entry PassCmd names.
+        passcmd = ('/bin/ksh -c \'set -o pipefail; PASSAGE_DIR="$1" PASSAGE_IDENTITIES_FILE="$2" passage show "$3" | '
+                   '{{ IFS= read -r l && [ -n "$l" ] && print -rn -- "$l"; }}\' mw '
+                   "'{h}/.local/share/vertrice-mail-passage/store' '{h}/.local/share/vertrice-mail-passage/identities' '{a}'")
+        for a, host, port, tls in [('a@example.org', 'smtp.gmail.com', '465', 'tls_starttls off\n'),
+                                   ('p@proton.me', 'localhost', '1025', f'tls_starttls on\ntls_fingerprint {pin}\n'),
+                                   ('c@126.com', 'smtp.126.com', '587', 'tls_starttls on\n')]:
+            trust = cert if a == 'p@proton.me' else '/etc/ssl/cert.pem'
+            block = (f'\n# mw account begin {a}\naccount {a}\nhost {host}\nport {port}\nfrom {a}\nuser {a}\n'
+                     f'passwordeval "{passcmd.format(h=h, a=a)}"\nauth on\ntls on\ntls_trust_file "{trust}"\n'
+                     f'logfile "{cfg}/msmtp/msmtp.log"\n{tls}\n# mw account end {a}\n')
+            self.assertIn(block, msmtp)
+            account = (cfg / f'mutt/accounts/{a}.muttrc').read_text()
+            self.assertIn(f'set sendmail = "msmtp -a {a}"\n', account)
+            self.assertIn('macro index,pager O "<shell-escape>vertrice-mail -Y<enter>" "Sync mail"\n', account)
+            for gone in ('/usr/bin/false', 'SENDING DISABLED', 'LOCAL ONLY', 'macro compose', 'Local INBOX'):
+                self.assertNotIn(gone, account)
+            # The one-way download is kept whole; an empty INBOX waits for the first sync.
+            kept = h / '.local/share/mail-one-way' / a / 'INBOX/cur/1:2,S'
+            self.assertEqual(kept.read_text(), f'Subject: kept for {a}\n\nbody\n')
+            inbox = h / '.local/share/mail' / a / 'INBOX'
+            self.assertEqual([sorted(p.name for p in inbox.iterdir()), list((inbox / 'cur').iterdir())], [['cur', 'new', 'tmp'], []])
+        sync = (cfg / 'mbsync/config').read_text()
+        self.assertEqual(sync.count('Patterns * !"[Gmail]/All Mail"\nCreate Both\n'), 3)
+        self.assertEqual(sync.count('Expunge Both\n'), 3)
+        for gone in ('Sync Pull New', 'Create Near', 'Remove None', 'Patterns INBOX', 'Expunge None'):
+            self.assertNotIn(gone, sync)
+        self.assertIn('2026-12-05-mail-sending', self.state.read_text())
+        # Vertrice's own mutt-wizard takes the result as its own: it removes
+        # an account through its whole check (needs neomutt, isync, msmtp).
+        if all(os.access(f'/usr/local/bin/{c}', os.X_OK) for c in ('neomutt', 'mbsync', 'msmtp')):
+            (h / '.local/share/vertrice-mail-passage/store').mkdir(parents=True)
+            mw = MIGRATIONS.parent / 'mail/mutt-wizard/runtime/mw'
+            p = subprocess.run(['/bin/ksh', str(mw), '--password-stdin', '-D', 'c@126.com'], input='',
+                               env=dict(self.env, PATH='/bin:/usr/bin:/usr/local/bin', MBSYNCRC=str(cfg / 'mbsync/config')),
+                               capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            self.assertNotIn('c@126.com', (cfg / 'msmtp/config').read_text())
+
+    def test_mail_unknown_sending_server_stops_and_says_where(self):
+        state = self.one_way_mail([('x@nowhere.invalid', 'imap.nowhere.invalid', 993, '/etc/ssl/cert.pem')])
+        r = self.run_in(MIGRATIONS)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(f'no sending server known for x@nowhere.invalid: write it as host:port to {state}/x@nowhere.invalid.smtp', r.stderr)
+        self.assertTrue((self.home / '.config/mutt/smtp-draft.txt').exists(), 'finished without a server')
+        (state / 'x@nowhere.invalid.smtp').write_text('mail.nowhere.invalid:465\n')
+        r = self.run_in(MIGRATIONS)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('host mail.nowhere.invalid\nport 465\n', (self.home / '.config/msmtp/config').read_text())
+
+    def test_mail_unfinished_setup_stops(self):
+        self.one_way_mail([('a@example.org', 'imap.gmail.com', 993, '/etc/ssl/cert.pem')])
+        (self.home / '.config/mutt/.mw-pending').mkdir()
+        r = self.run_in(MIGRATIONS)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('unfinished', r.stderr)
+        self.assertTrue((self.home / '.local/share/mail/a@example.org/INBOX/cur/1:2,S').exists())
+
 
 if __name__ == '__main__':
     unittest.main()

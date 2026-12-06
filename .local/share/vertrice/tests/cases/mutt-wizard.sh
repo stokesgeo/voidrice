@@ -99,3 +99,7 @@ t_mutt_wizard_old_password_resume() { skip 'historical executable not shipped; p
 t_mutt_wizard_old_saved_resume() { skip 'historical executable not shipped; private Git history excluded'; }
 t_mutt_wizard_old_printf_edit() { skip 'historical executable not shipped; private Git history excluded'; }
 t_mutt_wizard_profile_native() { mutt_wizard_case Overlay.test_afterrepair_generated_profile_native; }
+# Sending: neomutt through msmtp, the secret from passage by passwordeval,
+# against a loopback TLS SMTP fixture; ports and the bridge's pinned cert.
+t_mutt_wizard_send() { mutt_wizard_case Overlay.test_neomutt_sends_through_msmtp_with_the_passage_secret; }
+t_mutt_wizard_send_ports() { mutt_wizard_case Overlay.test_sending_port_and_bridge_pin; }

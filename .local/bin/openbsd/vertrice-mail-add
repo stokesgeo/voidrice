@@ -18,8 +18,8 @@ state=${XDG_STATE_HOME:-$HOME/.local/state}/vertrice/mail
 umask 077
 
 # provider: set name, imap, smtp, kind and step from the table (by domain,
-# then by the domain's mail servers), else from autoconfig, else leave
-# imap empty so vertrice-mail asks.
+# then by the domain's mail servers), else from mutt-wizard's table, else
+# from autoconfig, else leave them empty for the owner to give.
 row() { awk -F '\t' -v want="$1" -v col="$2" '
 	/^#/ || NF < 7 { next }
 	{ n = split($col, w, " "); for (i = 1; i <= n; i++) {
@@ -40,6 +40,8 @@ EOF
 		return
 	fi
 	name=other kind=password step=- smtp= imap=
+	line=$(awk -F, -v d="$domain" '$1 == d { print $2 ":" $3 " " $4 ":" $5; exit }' "$share/mutt-wizard/domains.csv")
+	if [ -n "$line" ]; then imap=${line% *} smtp=${line#* }; return; fi
 	xml=$(curl -fsS --max-time 15 "https://autoconfig.thunderbird.net/v1.1/$domain" 2>/dev/null) || return 0
 	imap=$(printf '%s\n' "$xml" | awk '
 		/<incomingServer type="imap">/ { on = 1 } on && /<hostname>/ { gsub(/.*<hostname>|<\/hostname>.*/, ""); h = $0 }
@@ -124,7 +126,7 @@ if configured; then
 fi
 # What it and vertrice-mail need, checked before asking for anything.
 missing=
-for c in mbsync neomutt passage age age-keygen curl python3; do
+for c in mbsync msmtp neomutt passage age age-keygen curl python3; do
 	command -v $c >/dev/null 2>&1 || missing="$missing $c"
 done
 [ -z "$missing" ] || die "install these first:$missing (mbsync is in the isync package, age-keygen in age)"
@@ -149,6 +151,10 @@ if [ ! -s "$recipients" ]; then
 	echo "Made ${made}a passage store for mail at $mailpassage ($key, no passphrase)."
 fi
 echo "$addr: $name mail."
+# What no table knows, the owner gives (vertrice-mail reads only the answers below).
+[ -n "$imap" ] || { printf '%s' 'Its IMAP server, as host:port (like imap.example.com:993): '; read -r imap; }
+[ -n "$smtp" ] || { printf '%s' 'Its SMTP server, as host:port (like smtp.example.com:465): '; read -r smtp; }
+case $imap/$smtp in ?*:[0-9]*/?*:[0-9]*) ;; *) die 'give each server as host:port, like imap.example.com:993' 2 ;; esac
 case $kind in
 app) echo "It needs an app password, not your usual password. Make one here (it may ask you to turn on 2-step sign-in first):"
 	echo "  $step" ;;
@@ -172,11 +178,11 @@ if [ -f "$pending/record" ] && [ ! -e "$pending/committed" ] &&
 '
 fi
 set -- --password-stdin -a "$addr"
-[ -n "$imap" ] && set -- "$@" -i "${imap%:*}" -I "${imap##*:}"
+set -- "$@" -i "${imap%:*}" -I "${imap##*:}" -s "${smtp%:*}" -S "${smtp##*:}"
 [ -n "${SSL_CERT_FILE-}" ] && export SSL_CERT_FILE
 printf '%syes\n%s\nlater\n' "$resume" "$secret" | vertrice-mail "$@"
 status=$?
 secret=
 [ $status -eq 0 ] || die "setup stopped (above). Run 'vertrice mail add $addr' again to pick up where it stopped." $status
 printf '%s\n' "$name" >"$state/$addr"
-echo "Mail works for $addr. Read it: neomutt   All accounts: vertrice mail status"
+echo "Mail works for $addr. Read and send it: neomutt   All accounts: vertrice mail status"

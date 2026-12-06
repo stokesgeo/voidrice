@@ -97,7 +97,7 @@ if name=='mv':
     phase=('delete' if dst.name=='original' and dst.parent.name.startswith('.mw-remove.') else
            'account' if dst.suffix=='.muttrc' and dst.parent.name=='accounts' else
            'sync' if dst==h/'.mbsyncrc' else
-           'draft' if dst==h/'.config/mutt/smtp-draft.txt' else
+           'msmtp' if dst==h/'.config/msmtp/config' else
            'reader' if dst==h/'.config/mutt/muttrc' else '')
     if phase=='delete' and fault=='removed-account-conflict':
         source=Path(sys.argv[-2]); os.rename(source,dst)
@@ -325,6 +325,7 @@ class Overlay(unittest.TestCase):
             for opt in ['-a','-e','-R','-D']:
                 if opt in extra: email=extra[extra.index(opt)+1]; break
         args=[str(self.candidate),'--password-stdin',*(extra or ['-a',email,'-i','imap.example.invalid'])]
+        if '-a' in args and '-s' not in args and '-e' not in args: args+=['-s','smtp.example.invalid']
         if resume and (self.pending/'record').is_file():
             saved=(self.pending/'record').read_text().splitlines()
             if len(saved)>13 and saved[1]==email and not (self.pending/'committed').exists():
@@ -539,7 +540,7 @@ class Overlay(unittest.TestCase):
         self.ok(self.runmw(B))
 
     def test_core_sigkill_after_atomic_lock_link(self):
-        args=[str(self.candidate),'--password-stdin','-a',A,'-i','localhost']
+        args=[str(self.candidate),'--password-stdin','-a',A,'-i','localhost','-s','smtp.example.invalid']
         p=subprocess.Popen(args,env=dict(self.env,FAULT='lock-link-block'),stdin=subprocess.PIPE,
                            stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True)
         try:
@@ -816,7 +817,7 @@ maildir=/synthetic/mail
         calls=credential_calls()
         pid,fd=pty.fork()
         if pid==0:
-            os.execve(str(self.candidate),[str(self.candidate),'-a',email,'-i','imap.example.invalid'],
+            os.execve(str(self.candidate),[str(self.candidate),'-a',email,'-i','imap.example.invalid','-s','smtp.example.invalid'],
                       dict(self.env,FAULT='tls'))
         script=[(b'Use this server?', answer.encode()+b'\n')]
         if edit:
@@ -926,7 +927,7 @@ maildir=/synthetic/mail
         cipher=(self.store/(A+'.age')).read_bytes()
         pid,fd=pty.fork()
         if pid==0:
-            os.execve(str(self.candidate),[str(self.candidate),'-a',A,'-i','imap.example.invalid'],self.env)
+            os.execve(str(self.candidate),[str(self.candidate),'-a',A,'-i','imap.example.invalid','-s','smtp.example.invalid'],self.env)
         transcript=b''; status=None; sent=False; resumed=False; deferred=False
         try:
             end=time.monotonic()+60
@@ -967,7 +968,7 @@ maildir=/synthetic/mail
         # path/no-spaces peer inventory, then interrupt before verification.
         pid,fd=pty.fork()
         if pid==0:
-            os.execve(str(old),[str(old),'-a',A,'-i','imap.example.invalid'],self.env)
+            os.execve(str(old),[str(old),'-a',A,'-i','imap.example.invalid','-s','smtp.example.invalid'],self.env)
         transcript=b''; status=None; interrupted=False; consent=False
         try:
             end=time.monotonic()+60
@@ -1066,18 +1067,107 @@ maildir=/synthetic/mail
         self.ok(self.runmw())
         text=self.read('.config/mutt/accounts/'+A+'.muttrc').decode()
         for expected in ['auto_view text/html','alternative_order text/plain text/html',
-                'macro index,pager O ', 'LOCAL ONLY - S saves locally; O downloads; SENDING DISABLED',
-                'macro compose y "<enter-command>echo \'Sending disabled; body/attachments retained. P postpones draft.\'<enter>"',
-                'set sendmail = "/usr/bin/false"']:
+                'macro index,pager O ', 'set sendmail = "msmtp -a '+A+'"']:
             self.assertIn(expected,text)
+        for gone in ['SENDING DISABLED','Sending disabled','LOCAL ONLY','/usr/bin/false','macro compose']:
+            self.assertNotIn(gone,text)
         # The regular add already runs native parser and effective transport
         # probes. Explicit CLI parse also catches nested quote corruption.
         p=self.native(['neomutt','-n','-F',str(self.home/'.config/mutt/muttrc'),
-                       '-Q','sendmail','-Q','smtp_url','-Q','compose_format','-Q','from'])
-        self.assertEqual(p.stderr,''); self.assertIn('/usr/bin/false',p.stdout)
-        self.assertIn(A,p.stdout); self.assertIn('SENDING DISABLED',p.stdout)
+                       '-Q','sendmail','-Q','smtp_url','-Q','from'])
+        self.assertEqual(p.stderr,'')
+        self.assertIn('set sendmail = "msmtp -a '+A+'"',p.stdout); self.assertIn('set smtp_url = ""',p.stdout)
+        msmtp=self.read('.config/msmtp/config').decode()
+        for expected in ['account '+A,'host smtp.example.invalid','port 465','user '+A,
+                         'tls on','tls_starttls off','tls_trust_file "/etc/ssl/cert.pem"']:
+            self.assertIn(expected+'\n',msmtp)
+        channel=self.read('.mbsyncrc').decode()
+        for expected in ['Patterns * !"[Gmail]/All Mail"','Create Both','Expunge Both']:
+            self.assertIn(expected+'\n',channel)
+        for gone in ['Sync Pull New','Create Near','Patterns INBOX','Expunge None']:
+            self.assertNotIn(gone,channel)
         self.ok(self.runmw(B)); self.ok(self.lifecycle(['-D',A])); self.ok(self.lifecycle(['-D',B]))
         self.assertNotIn(b'auto_view',self.read('.config/mutt/muttrc'))
+        self.assertNotIn(b'account ',self.read('.config/msmtp/config'))
+
+    def test_sending_port_and_bridge_pin(self):
+        # 587 and a bridge's 1025 use STARTTLS; a localhost bridge with its own
+        # certificate (SSL_CERT_FILE) is pinned by fingerprint.
+        self.ok(self.runmw(extra=['-a',A,'-i','imap.example.invalid','-s','smtp.example.invalid','-S','587']))
+        self.assertIn('port 587\n',self.read('.config/msmtp/config').decode())
+        self.assertIn('tls_starttls on\n',self.read('.config/msmtp/config').decode())
+        cert,_=self.fixture_cert()
+        self.env['SSL_CERT_FILE']=str(cert)
+        self.ok(self.runmw(B,extra=['-a',B,'-i','localhost','-I','1143','-s','localhost','-S','1025']))
+        pin=self.native(['openssl','x509','-noout','-fingerprint','-sha256','-in',str(cert)]).stdout.strip().split('=',1)[1]
+        block=self.read('.config/msmtp/config').decode().split('# mw account begin '+B)[1]
+        self.assertIn('host localhost\nport 1025\n',block)
+        self.assertIn('tls_starttls on\ntls_fingerprint '+pin+'\n',block)
+        # -s is refused with -e: the sending server changes by remove and add.
+        self.failed(self.lifecycle(['-e',A,'-s','other.example.invalid']))
+
+    def fixture_cert(self):
+        cert=self.home/'localhost.pem'; key=self.home/'localhost.key'
+        cnf=self.home/'openssl.cnf'
+        cnf.write_text('[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=localhost\n[ext]\nsubjectAltName=DNS:localhost\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,digitalSignature,keyEncipherment,keyCertSign\n')
+        self.native(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1',
+                     '-config',str(cnf),'-keyout',str(key),'-out',str(cert)])
+        return cert,key
+
+    def test_neomutt_sends_through_msmtp_with_the_passage_secret(self):
+        # Real neomutt, msmtp, passage and age against a loopback TLS SMTP
+        # fixture: no provider, no network beyond 127.0.0.1.
+        import base64, socket, ssl, threading
+        cert,key=self.fixture_cert()
+        context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); context.load_cert_chain(cert,key)
+        listener=socket.socket(); listener.bind(('127.0.0.1',0)); listener.listen(5); listener.settimeout(.2)
+        port=str(listener.getsockname()[1]); stop=threading.Event(); seen=[]; errors=[]
+        def serve():
+            while not stop.is_set():
+                try: conn,_=listener.accept()
+                except socket.timeout: continue
+                except OSError: break
+                try:
+                    conn.settimeout(15)
+                    with context.wrap_socket(conn,server_side=True) as tls:
+                        f=tls.makefile('rwb',buffering=0); f.write(b'220 fixture ESMTP\r\n')
+                        while line:=f.readline():
+                            cmd=line.decode().rstrip('\r\n'); verb=cmd.split(' ')[0].upper()
+                            if verb=='EHLO': f.write(b'250-fixture\r\n250 AUTH PLAIN\r\n')
+                            elif verb=='AUTH':
+                                fields=base64.b64decode(cmd.split(' ')[2]).split(b'\0')
+                                seen.append(('auth',fields[1].decode(),fields[2].decode()==SECRET))
+                                f.write(b'235 ok\r\n')
+                            elif verb in ('MAIL','RCPT'): seen.append((verb,cmd)); f.write(b'250 ok\r\n')
+                            elif verb=='DATA':
+                                f.write(b'354 go\r\n'); body=b''
+                                while (l:=f.readline())!=b'.\r\n': body+=l
+                                seen.append(('data',body.decode())); f.write(b'250 queued\r\n')
+                            elif verb=='QUIT': f.write(b'221 bye\r\n'); break
+                            else: f.write(b'502 no\r\n')
+                except Exception as e: errors.append(repr(e))
+                finally: conn.close()
+        worker=threading.Thread(target=serve); worker.start()
+        try:
+            self.env['SSL_CERT_FILE']=str(cert)
+            self.ok(self.runmw(extra=['-a',A,'-i','localhost','-s','localhost','-S',port]))
+            body=self.home/'body'; body.write_text('Synthetic body\n')
+            with body.open() as stdin:
+                p=subprocess.run(['/usr/local/bin/neomutt','-n','-F',str(self.home/'.config/mutt/muttrc'),
+                                  '-e','unset record','-s','Fixture subject','to@example.invalid'],
+                                 stdin=stdin,text=True,capture_output=True,timeout=60,
+                                 env=dict(self.env,PATH=f'{PASSAGE.parent}:/bin:/usr/bin:/usr/local/bin'))
+            self.assertEqual(p.returncode,0,p.stdout+p.stderr+repr(errors))
+        finally:
+            stop.set(); listener.close(); worker.join(20)
+        self.assertEqual(errors,[])
+        self.assertIn(('auth',A,True),seen)
+        self.assertTrue(any(x[1].startswith('MAIL FROM:<'+A+'>') for x in seen if x[0]=='MAIL'),seen)
+        self.assertTrue(any(x[1].startswith('RCPT TO:<to@example.invalid>') for x in seen if x[0]=='RCPT'),seen)
+        data=next(x[1] for x in seen if x[0]=='data')
+        self.assertIn('Subject: Fixture subject',data); self.assertIn('Synthetic body',data)
+        log=self.read('.config/msmtp/msmtp.log').decode()
+        self.assertIn('exitcode=EX_OK',log); self.assertNotIn('Synthetic-MW-Canary',log)
 
     def test_build_and_continuity(self):
         drift=self.home/'drift'; drift.write_text('# drift\n')
@@ -1095,7 +1185,7 @@ maildir=/synthetic/mail
         # Foreign byte sequences remain a prefix, including whitespace/comments.
         foreign={'/.mbsyncrc':b'# foreign sync bytes\t\n',
                  '/.config/mutt/muttrc':b'# foreign reader bytes\t\n',
-                 '/.config/mutt/smtp-draft.txt':b'# foreign draft bytes\t\n'}
+                 '/.config/msmtp/config':b'# foreign msmtp bytes\t\n'}
         # Keep the reader empty except comments; first account must still default.
         for rel,content in foreign.items():
             f=self.home/rel.lstrip('/'); f.parent.mkdir(parents=True,exist_ok=True); f.write_bytes(content)
@@ -1110,7 +1200,7 @@ maildir=/synthetic/mail
         for email in [A,B]:
             self.assertEqual(self.show(email),SECRET+'\n')
             self.assertIn(('Channel '+email).encode(),self.read('.mbsyncrc'))
-            self.assertIn(('account '+email).encode(),self.read('.config/mutt/smtp-draft.txt'))
+            self.assertIn(('account '+email).encode(),self.read('.config/msmtp/config'))
         self.assertFalse(self.pending.exists())
         for email in [A, B]:
             inbox = self.home/'.local/share/mail'/email/'INBOX'
@@ -1120,7 +1210,7 @@ maildir=/synthetic/mail
         merged_probe=self.home/'merged-inherited.muttrc'
         merged_probe.write_text('set smtp_url="smtps://inherited.invalid"\nset smtp_pass="inherited"\nset smtp_oauth_refresh_command="/usr/bin/false"\nsource "'+str(self.home/'.config/mutt/muttrc')+'"\n')
         actual=self.native(['neomutt','-F',str(merged_probe),'-Q','smtp_url','-Q','smtp_pass','-Q','smtp_oauth_refresh_command','-Q','sendmail']).stdout
-        self.assertEqual(actual,'set smtp_url = ""\nset smtp_pass = ""\nset smtp_oauth_refresh_command = ""\nset sendmail = "/usr/bin/false"\n')
+        self.assertEqual(actual,'set smtp_url = ""\nset smtp_pass = ""\nset smtp_oauth_refresh_command = ""\nset sendmail = "msmtp -a '+A+'"\n')
 
     def test_parser_and_write_retry_immediate(self):
         for email,fault in [(A,'parser-once'),(B,'write-once')]:
@@ -1143,7 +1233,7 @@ maildir=/synthetic/mail
 
     def test_marker_failure_restores_A_before_resume_B(self):
         self.ok(self.runmw())
-        prior={p:self.read(p) for p in ['.mbsyncrc','.config/mutt/muttrc','.config/mutt/smtp-draft.txt']}
+        prior={p:self.read(p) for p in ['.mbsyncrc','.config/mutt/muttrc','.config/msmtp/config']}
         self.failed(self.runmw(B,fault='marker',data='yes\n'+SECRET+'\nquit\n'))
         for p,v in prior.items(): self.assertEqual(self.read(p),v)
         self.assertEqual(self.show(B),SECRET+'\n')
@@ -1232,7 +1322,7 @@ maildir=/synthetic/mail
         # harness's 30s per-case watchdog. A->B creation is tested independently.
         account=self.home/'.config/mutt/accounts'/(first+'.muttrc')
         base=account.read_text()
-        shared=[self.home/p for p in ['.mbsyncrc','.config/mutt/muttrc','.config/mutt/smtp-draft.txt']]
+        shared=[self.home/p for p in ['.mbsyncrc','.config/mutt/muttrc','.config/msmtp/config']]
         blocks=[]
         for path in shared:
             text=path.read_text(); start=text.index('# mw account begin '+first)
@@ -1283,8 +1373,9 @@ maildir=/synthetic/mail
         for p,data in self.mail_before.items(): self.assertEqual(p.read_bytes(),data)
         archive=next((self.home/'.config/mutt').glob('.mw-pending.complete.*'))
         record=(archive/'record').read_text().splitlines()
-        self.assertEqual(record[0],'mw-pending-v5')
-        self.assertEqual(record[14:],['mail/'+A,str(mail),hashlib.sha256((mail/'.age-recipients').read_bytes()).hexdigest()])
+        self.assertEqual(record[0],'mw-pending-v6')
+        self.assertEqual(record[14:],['mail/'+A,str(mail),hashlib.sha256((mail/'.age-recipients').read_bytes()).hexdigest(),
+                                      'smtp.example.invalid','465'])
         self.assertFalse(Path(record[7]).exists())
         config=self.read('.mbsyncrc').decode()
         self.assert_bound_passcmd(config,self.store,'mail/'+A)
@@ -1360,7 +1451,7 @@ maildir=/synthetic/mail
 
     def test_namespace_absent_store_not_initialized(self):
         self.store.rename(self.home/'preserved-store')
-        p=subprocess.run([str(self.candidate),'--password-stdin','-a',A,'-i','imap.example.invalid'],
+        p=subprocess.run([str(self.candidate),'--password-stdin','-a',A,'-i','imap.example.invalid','-s','smtp.example.invalid'],
                          input='yes\n'+SECRET+'\n',text=True,env=self.env,capture_output=True,timeout=20)
         self.failed(p)
         self.assertFalse(self.store.exists())
@@ -1411,7 +1502,7 @@ maildir=/synthetic/mail
 
     def configs(self):
         return {p:self.read(p) for p in ['.mbsyncrc','.config/mutt/muttrc',
-                '.config/mutt/smtp-draft.txt','.config/mutt/accounts/'+A+'.muttrc']}
+                '.config/msmtp/config','.config/mutt/accounts/'+A+'.muttrc']}
 
     def lifecycle(self,args,data='yes\n',fault=''):
         return self.runmw(extra=args,data=data,fault=fault)
@@ -1481,7 +1572,7 @@ maildir=/synthetic/mail
         path.write_bytes(path.read_bytes()+suffix)
         before=self.configs()
         calls=self.home/'calls'
-        for args,data in [(['-a','carol@example.invalid','-i','imap.example.invalid'],'yes\n'+SECRET+'\n'),
+        for args,data in [(['-a','carol@example.invalid','-i','imap.example.invalid','-s','smtp.example.invalid'],'yes\n'+SECRET+'\n'),
                           (['-e',B,'-n','New Name'],'yes\n'),
                           (['-R',B],'yes\n'),(['-D',B],'')]:
             with self.subTest(args=args):
@@ -1508,7 +1599,7 @@ maildir=/synthetic/mail
     def test_lifecycle_peer_invalid_edit(self): self.invalid_peer(['-e',B,'-n','New Bob'],'yes\nquit\n')
     def test_lifecycle_peer_invalid_default(self): self.invalid_peer(['-R',B],'yes\nquit\n')
     def test_lifecycle_peer_invalid_remove(self): self.invalid_peer(['-D',B],'quit\n')
-    def test_lifecycle_peer_invalid_add(self): self.invalid_peer(['-a','dave@example.invalid','-i','imap.example.invalid'],'yes\n'+SECRET+'\nquit\n')
+    def test_lifecycle_peer_invalid_add(self): self.invalid_peer(['-a','dave@example.invalid','-i','imap.example.invalid','-s','smtp.example.invalid'],'yes\n'+SECRET+'\nquit\n')
 
     def test_lifecycle_generated_alias_name_edit(self):
         email='a.b+tag@example.invalid'; old='Old.Name - Person_2'; new='New Person-3'
@@ -1740,7 +1831,7 @@ maildir=/synthetic/mail
     def interrupt(self,fault):
         pid,fd=pty.fork()
         if pid==0:
-            os.execve(str(self.candidate),[str(self.candidate),'-a',A,'-i','imap.example.invalid'],dict(self.env,FAULT=fault))
+            os.execve(str(self.candidate),[str(self.candidate),'-a',A,'-i','imap.example.invalid','-s','smtp.example.invalid'],dict(self.env,FAULT=fault))
         transcript=b''; status=None; interrupted=False; sent=False; sent_password=False
         try:
             end=time.monotonic()+60
@@ -1779,7 +1870,7 @@ maildir=/synthetic/mail
             self.assertIn(b'committed; housekeeping/INBOX initialization may be pending',transcript)
             self.assertIn(b'no rollback',transcript)
             self.assertEqual((self.pending/'record').read_text().splitlines()[10],'config-pending')
-            for key in ['muttrc','mbsyncrc','smtp-draft.txt','account']:
+            for key in ['muttrc','mbsyncrc','msmtp','account']:
                 self.assertTrue((self.pending/('published-'+key)).is_file())
                 self.assertFalse((self.pending/('restored-'+key)).exists())
             self.ok(self.runmw(B))
@@ -1900,8 +1991,8 @@ maildir=/synthetic/mail
                 self.assertEqual('config-pending' if fault=='complete-write' else 'complete',(self.pending/'record').read_text().splitlines()[10])
                 self.assertTrue((self.pending/'committed').is_file())
                 self.assertTrue((self.home/'.config/mutt/accounts'/(email+'.muttrc')).is_file())
-                snapshots={k:self.read(k) for k in ['.mbsyncrc','.config/mutt/muttrc','.config/mutt/smtp-draft.txt']}
-                for key in ['muttrc','mbsyncrc','smtp-draft.txt','account']:
+                snapshots={k:self.read(k) for k in ['.mbsyncrc','.config/mutt/muttrc','.config/msmtp/config']}
+                for key in ['muttrc','mbsyncrc','msmtp','account']:
                     self.assertTrue((self.pending/('published-'+key)).is_file())
                     self.assertFalse((self.pending/('restored-'+key)).exists())
                 next_email=B if fault=='complete-write' else 'dave@example.invalid'
@@ -1915,7 +2006,7 @@ maildir=/synthetic/mail
         reader.write_text('# snapshot seed\n')
         pid,fd=pty.fork()
         if pid==0:
-            os.execve(str(self.candidate),[str(self.candidate),'-a',A,'-i','imap.example.invalid'],dict(self.env,FAULT=fault))
+            os.execve(str(self.candidate),[str(self.candidate),'-a',A,'-i','imap.example.invalid','-s','smtp.example.invalid'],dict(self.env,FAULT=fault))
         status=None; interrupted=False
         try:
             end=time.monotonic()+60
@@ -1927,7 +2018,7 @@ maildir=/synthetic/mail
                     self.assertEqual(self.pending.exists(),fault=='init-ready-block')
                     if fault=='init-ready-block':
                         self.assertTrue((self.pending/'record').is_file())
-                        for key in ['muttrc','mbsyncrc','smtp-draft.txt','account']:
+                        for key in ['muttrc','mbsyncrc','msmtp','account']:
                             self.assertTrue((self.pending/('state-'+key)).is_file())
                             self.assertTrue((self.pending/('original-'+key)).is_file())
                     os.write(fd,b'\x03'); interrupted=True
@@ -1977,7 +2068,7 @@ for label,key in [('lower_enter','i1<enter>'),('return','i1<return>'),
         def key_test(self,key=key,menus=menus,command=command): self.selector_key(key,menus,command)
         setattr(Overlay,'test_selector_'+label+'_'+command+'_'+menus.replace('"','').replace("'",'').replace(',','_'),key_test)
 
-for op,phases in [('remove',['delete','sync','draft','reader']),('edit',['account','sync','draft','reader'])]:
+for op,phases in [('remove',['delete','sync','msmtp','reader']),('edit',['account','sync','msmtp','reader'])]:
     for phase in phases:
         for timing in ['before-error','after-error']:
             def failure_test(self,op=op,phase=phase,timing=timing): self.lifecycle_failure(op,phase,timing)
@@ -1987,7 +2078,7 @@ for op,phases in [('remove',['delete','sync','draft','reader']),('edit',['accoun
 
 for label,relative,setting in [('reader','.config/mutt/muttrc',b'set sort = date'),
                                ('sync','.mbsyncrc',b'FSync yes'),
-                               ('draft','.config/mutt/smtp-draft.txt',b'tls on'),
+                               ('msmtp','.config/msmtp/config',b'tls on'),
                                ('account','.config/mutt/accounts/'+B+'.muttrc',b'set sort = date')]:
     for kind,suffix in [('comment',b'# foreign EOF without newline'),('setting',setting)]:
         def eof_test(self,relative=relative,suffix=suffix): self.eof_refusal(relative,suffix)

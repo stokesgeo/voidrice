@@ -18,6 +18,7 @@ msmtprc="${XDG_CONFIG_HOME:-$HOME/.config}/msmtp/config"
 msmtplog="${XDG_CONFIG_HOME:-$HOME/.config}/msmtp/msmtp.log"
 mbsyncrc="${MBSYNCRC:-$HOME/.mbsyncrc}"
 mpoprc="${XDG_CONFIG_HOME:-$HOME/.config}/mpop/config"
+live_msmtprc=$msmtprc
 # Mail's own passage store and identity (no passphrase, for unattended sync),
 # never the main store that PASSAGE_DIR names.
 mailpassage="${VERTRICE_MAIL_PASSAGE:-${XDG_DATA_HOME:-$HOME/.local/share}/vertrice-mail-passage}"
@@ -61,11 +62,19 @@ getaccounts() {
 list() { getaccounts && [ -n "$accounts" ] && echo "$accounts" || exit 1 ;}
 
 prepmsmtp() {
-	# Preserve the generator's place in getprofiles, but write no active transport.
-	# No passwordeval or WKS bypass. This deliberately inert draft is not sourced.
-	printf '%s\n' '# SMTP DISABLED: review-only draft, not an active msmtp config.' \
-	    "account $fulladdr" 'host smtp.invalid' 'port 465' 'tls on' \
-	    'tls_starttls off' 'auth off' "from $fulladdr" >> "$msmtprc"
+	mw_command=$(mw_passcmd passwordeval) || return 1
+	print -r -- "account $fulladdr
+host $smtp
+port ${sport:-465}
+from $fulladdr
+user $login
+$mw_command
+auth ${auth:-on}
+tls on
+tls_trust_file \"$sslcert\"
+logfile \"$msmtplog\"
+${tlsline:-tls_starttls off}
+" >> "$msmtprc"
 }
 
 prepmbsync() { mkdir -p "${mbsyncrc%/*}"
@@ -86,13 +95,11 @@ Path \"$maildir/$fulladdr/\"
 Inbox \"$maildir/$fulladdr/INBOX\"
 
 Channel $fulladdr
-Expunge None
+Expunge Both
 Far :$fulladdr-remote:
 Near :$fulladdr-local:
-Patterns INBOX
-Sync Pull New
-Create Near
-Remove None
+Patterns * !\"[Gmail]/All Mail\"
+Create Both
 SyncState *
 MaxMessages 0
 ExpireUnread no
@@ -108,7 +115,7 @@ prepmutt() {
 set realname = $mw_qname
 set from = \"$fulladdr\"
 unset smtp_url smtp_pass smtp_oauth_refresh_command
-set sendmail = \"/usr/bin/false\"
+set sendmail = \"msmtp -a $fulladdr\"
 alias me $mw_qname <$fulladdr>
 set folder = \"$folder\"
 set header_cache = \"$cachedir/$fulladdr/headers\"
@@ -119,7 +126,7 @@ set spoolfile = \"+INBOX\"
 set postponed = "+Drafts"
 set trash = "+Trash"
 set record = "+Sent"
-# No WKS/direct-msmtp or automatic sync macros in this review delta.
+# No GPG WKS publishing macros (gpg-wks-client) or automatic sync macros.
 " > "$accdir/$fulladdr.muttrc" || return 1
 
 	# Shared static settings travel with every account source, so removing the
@@ -130,11 +137,7 @@ set record = "+Sent"
 	    'bind index k previous-entry' 'bind index,pager S sync-mailbox' \
 	    'bind attach <Enter> view-mailcap' \
 	    'auto_view text/html' 'alternative_order text/plain text/html' \
-	    'macro index,pager O "<shell-escape>vertrice-mail -Y<enter>" "Download new mail; S saves locally"' \
-	    'set status_format = "LOCAL ONLY - S saves locally; O downloads; SENDING DISABLED | %f %m msgs"' \
-	    'set compose_format = "SENDING DISABLED - P postpones | %a attachments"' >> "$accdir/$fulladdr.muttrc" || return 1
-	mw_macro="<enter-command>echo 'Sending disabled; body/attachments retained. P postpones draft.'<enter>"
-	printf 'macro compose y %s "sending disabled; keep draft"\n' "$(mw_neoq "$mw_macro")" >> "$accdir/$fulladdr.muttrc" || return 1
+	    'macro index,pager O "<shell-escape>vertrice-mail -Y<enter>" "Sync mail"' >> "$accdir/$fulladdr.muttrc" || return 1
 	# The first account stays default. Later accounts append only their selector.
 	if [ "$mw_first" = yes ]; then
 		printf 'source "%s/%s.muttrc"\n' "$live_accdir" "$fulladdr" >> "$muttrc" || return 1
@@ -155,11 +158,10 @@ getprofiles() {
 	mw_first=yes
 	for mw_f in "$accdir"/*.muttrc; do [ ! -f "$mw_f" ] || mw_first=no; done
 	live_muttrc=$muttrc; live_accdir=$accdir; live_mbsyncrc=$mbsyncrc
-	live_draft=${muttrc%/*}/smtp-draft.txt
 	accdir=$mw_pending/accounts; muttrc=$mw_pending/muttrc
-	mbsyncrc=$mw_pending/mbsyncrc; msmtprc=$mw_pending/smtp-draft.txt
+	mbsyncrc=$mw_pending/mbsyncrc; msmtprc=$mw_pending/msmtp
 	mkdir -p "$accdir" || return 1
-	for mw_key in muttrc mbsyncrc smtp-draft.txt; do
+	for mw_key in muttrc mbsyncrc msmtp; do
 		cp "$mw_pending/original-$mw_key" "$mw_pending/$mw_key" || return 1
 		if [ "$mw_key" = muttrc ] && [ "$mw_first" = yes ] &&
 		    ! grep -Fqx '# mw shared selector prefix' "$muttrc"; then
@@ -169,15 +171,34 @@ getprofiles() {
 	done
 	folder="$maildir/$fulladdr"
 	prepmbsync && prepmsmtp && prepmutt || return 1
-	for mw_key in muttrc mbsyncrc smtp-draft.txt; do
+	for mw_key in muttrc mbsyncrc msmtp; do
 		printf '# mw account end %s\n' "$fulladdr" >> "$mw_pending/$mw_key" || return 1
 	done
 }
 
 parsedomains() {
-	serverinfo=$(awk -F, -v d="${fulladdr#*@}" '$1==d {print $2 ":" $3; n++} END {if(n!=1) exit 1}' "$muttshare/domains.csv") || serverinfo=
-	[ -n "$serverinfo" ] || return 0
-	imap=${imap:-${serverinfo%:*}}; iport=${iport:-${serverinfo##*:}}
+	serverinfo=$(awk -F, -v d="${fulladdr#*@}" '$1==d {print; n++} END {if(n!=1) exit 1}' "$muttshare/domains.csv") || serverinfo=
+	IFS=, read -r service imapsugg iportsugg smtpsugg sportsugg <<EOF
+$serverinfo
+EOF
+	imap=${imap:-$imapsugg}; iport=${iport:-$iportsugg}
+	smtp=${smtp:-$smtpsugg}; sport=${sport:-$sportsugg}
+}
+# The sending server: -s/-S, else domains.csv, else asked. As upstream, 587
+# (and 25, and a bridge's 1025) use STARTTLS, others TLS from the start.
+mw_smtp() {
+	[ -n "$smtp" ] || parsedomains
+	[ -n "$smtp" ] || mw_prompt 'SMTP hostname:' smtp || return 1
+	sport=${sport:-465}
+	case "$smtp" in -*|.*|*..*|*.|*[!a-zA-Z0-9.-]*) mw_fail 'invalid SMTP hostname'; return 1;; esac
+	mw_port_valid "$sport" || { mw_fail 'SMTP port must be 1..65535'; return 1; }
+	case "$sport" in 587|25|1025) tlsline='tls_starttls on';; *) tlsline='tls_starttls off';; esac
+	# A local bridge's own certificate (SSL_CERT_FILE) names 127.0.0.1, not
+	# localhost: trust it by its fingerprint, as upstream's -p does.
+	[ "$smtp" = localhost ] && [ -n "${SSL_CERT_FILE:-}" ] || return 0
+	mw_pin=$(openssl x509 -noout -fingerprint -sha256 -in "$sslcert") || { mw_fail 'cannot read the certificate in SSL_CERT_FILE'; return 1; }
+	tlsline="$tlsline
+tls_fingerprint ${mw_pin#*=}"
 }
 
 delete() { mw_operation=remove; mw_lifecycle; }
@@ -191,6 +212,7 @@ askinfo() {
 	[ -n "$imap" ] || parsedomains
 	[ -n "$imap" ] || mw_prompt 'IMAP hostname:' imap || return 1
 	iport=${iport:-993}; login=${login:-$fulladdr}
+	if [ "$mw_operation" = add ]; then mw_smtp || return 1; fi
 	realname=${realname:-${fulladdr%%@*}}; hostname=${fulladdr#*@}
 	mw_atom "$login" || return 1
 	mw_text "$realname" || { mw_fail 'real name contains control characters'; return 1; }
@@ -362,7 +384,7 @@ getboxes() {
 			    /^\* LIST \([^()]*\) (NIL|"[^"\\]*") ("([^"\\]|\\["\\])*"|[^(){}"\\[:space:]]+)$/ {next}
 			    {bad=1} END {exit bad}'; then
 				unset info
-				toappend='# Local INBOX selected by spoolfile; no folder creation from LIST.'
+				toappend='# INBOX is made here; the other folders come with the first sync.'
 				mw_savecredential
 				return $?
 			fi
@@ -432,7 +454,7 @@ mw_finalize_attempt() {
 	printf '%s\n' 'committed; reader last; validated credential retained' > "$mw_pending/commit-ready" || return 1
 	mw_publish_account &&
 	mw_publish "$mbsyncrc" "$live_mbsyncrc" &&
-	mw_publish "$msmtprc" "$live_draft" &&
+	mw_publish "$msmtprc" "$live_msmtprc" &&
 	mw_intact && mw_reader_safe "$muttrc" && mw_transport "$muttrc" &&
 	mw_publish "$muttrc" "$live_muttrc" && mw_intact &&
 	mv "$mw_pending/commit-ready" "$mw_pending/committed" || return 1
@@ -446,11 +468,11 @@ mw_finalize_attempt() {
 	case "$mw_operation" in add|edit) mw_discard_stage || mw_fail 'Account committed; credential stage retained because cleanup could not be verified';; esac
 	mw_pending=
 	case "$mw_operation" in
-	add) mw_fail 'account added; local INBOX initialized; sending disabled'
+	add) mw_fail 'account added; local INBOX initialized'
 		mw_first_inbox;;
-	edit) mw_fail 'account updated; messages retained; sending disabled';;
-	default) mw_fail 'default account selected; messages retained; sending disabled';;
-	remove) mw_fail 'account configuration removed; passage, Maildirs and caches retained; sending disabled';;
+	edit) mw_fail 'account updated; messages retained';;
+	default) mw_fail 'default account selected; messages retained';;
+	remove) mw_fail 'account configuration removed; passage, Maildirs and caches retained';;
 	esac
 	return 0
 }
@@ -475,7 +497,7 @@ mw_sync() {
 	   mw_syncpath=${mw_syncpath%/*}/mailsync ;;
 	esac
 	[ -f "$mw_syncpath" ] && [ ! -L "$mw_syncpath" ] && [ -x "$mw_syncpath" ] &&
-	    [ "$(/bin/sha256 -q "$mw_syncpath")" = 3e605b9cfaf4becb1c04767367a984cca4abd45cfa998214efba8bfd307621ff ] || {
+	    [ "$(/bin/sha256 -q "$mw_syncpath")" = c4aca296138e09a7fc74b0efa9c4f0dce0d1f0b70bd952c819ef491430527ce2 ] || {
 		mw_fail 'reviewed sibling mailsync missing or mismatched; build/install coherent owned bundle; refusing PATH fallback'
 		return 1
 	}
@@ -489,10 +511,10 @@ mw_first_inbox() {
 	muttrc=$live_muttrc; accdir=$live_accdir; mbsyncrc=$live_mbsyncrc
 	mw_syncaccount=$fulladdr
 	printf '\nSTEP 4 OF 4: Download and open %s\n' "$fulladdr" >&2
-	printf '%s\n' 'Your account is configured. Downloading INBOX now; sending remains disabled.' >&2
+	printf '%s\n' 'Your account is configured. Downloading every folder now; the first time takes a while.' >&2
 	while :; do
 		if mw_sync <&3; then
-			printf '%s\n' 'Download finished. Opening the selected inbox in NeoMutt.' 'In NeoMutt: Enter reads a message; q goes back or exits; O downloads new mail.' >&2
+			printf '%s\n' 'Download finished. Opening the selected inbox in NeoMutt.' 'In NeoMutt: Enter reads a message; m writes one; q goes back or exits; O syncs mail.' >&2
 			neomutt -F "$live_muttrc" -e "source $(mw_neoq "$live_accdir/$fulladdr.muttrc")" -f "$maildir/$fulladdr/INBOX" <&3 && return 0
 			mw_fail 'Account remains configured; NeoMutt could not open the selected inbox.'
 		else
@@ -522,24 +544,24 @@ setact() { if [ -n "${action+x}" ] && [ "$action" != "$1" ]; then
 
 mwinfo() { cat << EOF
 mw: mutt-wizard for OpenBSD; manage local IMAP account configuration
-  -a email [-i IMAP-host] [-I TLS-port] [-u login] [-n name]  Add an account.
+  -a email [-i IMAP-host] [-I TLS-port] [-s SMTP-host] [-S port] [-u login] [-n name]  Add an account.
   -e email [-i IMAP-host] [-I TLS-port] [-u login] [-n name]  Edit, retaining passage.
   -R email  Select the default account; selectors stay unchanged.
   -d  Pick an email for confirmed configuration removal.
   -D email  Remove account configuration without confirmation.
   -l  List configured account email addresses.
-  -y email  Manually download new INBOX mail for one account.
-  -Y  Manually download new INBOX mail for all accounts.
+  -y email  Sync mail for one account.
+  -Y  Sync mail for all accounts.
   -h  Show this help (exits 1, as in the original command).
 Removal preserves all passage entries, messages, Maildirs and caches; -X purge unsupported.
 Entries are in mail's own passage store ($mailpassage),
 as mail/email when mail/.age-recipients exists, else email.
-PassCmd binds that store, its identity and the full reference. Validated credentials are retained,
+PassCmd and msmtp's passwordeval bind that store, its identity and the full reference. Validated credentials are retained,
 but are NOT automatically Git staged/committed (unlike usual passage insert).
 Password replacement is offered in-flow after authentication failure; incomplete
 recovery is retained, completed temporary stages are cleaned. No identity rename.
-Sending disabled. Add downloads the selected account and opens its NeoMutt INBOX.
-Sync uses PullNew only: no flag updates, deletion propagation or expunge.
+NeoMutt sends through msmtp. Add downloads every folder of the account and opens its NeoMutt INBOX.
+Sync is two-way for every folder (Gmail's All Mail excepted), as upstream.
 POP, automatic sync/cron (-t/-T), numeric reorder (-r) and -x are unsupported.
 --password-stdin as FIRST option is for synthetic fixtures only; normal passwords
 use the terminal.
@@ -615,7 +637,7 @@ mw_lifecycle() {
 mw_managed() {
 	# Every block must name an existing account, and every account exactly one
 	# block per shared file. Do not adopt orphan/foreign managed-looking bytes.
-	set -- "$muttrc" "$mbsyncrc" "${muttrc%/*}/smtp-draft.txt"
+	set -- "$muttrc" "$mbsyncrc" "$live_msmtprc"
 	for mw_file in "$accdir"/*.muttrc; do
 		[ -f "$mw_file" ] || continue
 		mw_email=${mw_file##*/}; mw_email=${mw_email%.muttrc}
@@ -643,9 +665,8 @@ mw_lifecycle_profiles() {
 	mw_originals || return 1
 	mw_reader_safe "$muttrc" && mw_transport "$muttrc" || return 1
 	live_muttrc=$muttrc; live_accdir=$accdir; live_mbsyncrc=$mbsyncrc
-	live_draft=${muttrc%/*}/smtp-draft.txt
 	accdir=$mw_pending/accounts; muttrc=$mw_pending/muttrc
-	mbsyncrc=$mw_pending/mbsyncrc; msmtprc=$mw_pending/smtp-draft.txt
+	mbsyncrc=$mw_pending/mbsyncrc; msmtprc=$mw_pending/msmtp
 	mkdir -p "$accdir" || return 1
 	mw_next=
 	for mw_file in "$live_accdir"/*.muttrc; do
@@ -659,9 +680,11 @@ mw_lifecycle_profiles() {
 		default) mw_newdefault=$fulladdr;;
 		remove) if grep -Fqx "source \"$live_accdir/$fulladdr.muttrc\"" "$mw_pending/original-muttrc"; then mw_newdefault=$mw_next; fi;;
 	esac
-	if [ "$mw_operation" = edit ]; then mw_passcmd > "$mw_pending/passcmd" || return 1; fi
-	for mw_key in muttrc mbsyncrc smtp-draft.txt; do
-		awk -v cmdfile="$mw_pending/passcmd" -v e="$fulladdr" -v op="$mw_operation" -v key="$mw_key" \
+	if [ "$mw_operation" = edit ]; then
+		mw_passcmd > "$mw_pending/passcmd" && mw_passcmd passwordeval > "$mw_pending/passwordeval" || return 1
+	fi
+	for mw_key in muttrc mbsyncrc msmtp; do
+		awk -v cmdfile="$mw_pending/passcmd" -v evalfile="$mw_pending/passwordeval" -v e="$fulladdr" -v op="$mw_operation" -v key="$mw_key" \
 		    -v d="$mw_newdefault" -v a="$live_accdir" -v h="$imap" -v u="$login" -v port="$iport" '
 		$0=="# mw account begin " e {target=1}
 		/^# mw account begin / {inside=substr($0,20)}
@@ -673,6 +696,8 @@ mw_lifecycle_profiles() {
 			if(op=="edit" && key=="mbsyncrc" && target && $1=="Port") {print "Port " port; next}
 			if(op=="edit" && key=="mbsyncrc" && target && $1=="User") {print "User " u; next}
 			if(op=="edit" && key=="mbsyncrc" && target && $1=="PassCmd") {if((getline cmd < cmdfile)!=1) exit 1; close(cmdfile); print cmd; next}
+			if(op=="edit" && key=="msmtp" && target && $1=="user") {print "user " u; next}
+			if(op=="edit" && key=="msmtp" && target && $1=="passwordeval") {if((getline cmd < evalfile)!=1) exit 1; close(evalfile); print cmd; next}
 			print
 			if(key=="muttrc" && d!="" && $0=="# mw account begin " d) print "source \"" a "/" d ".muttrc\""
 		}
@@ -832,6 +857,7 @@ mw_endpoint() {
 		*) if mw_atom "$login"; then
 			mw_endpoint_valid || return 1
 			printf '\nSTEP 1 OF 4: Confirm your mail account\nServer: imaps://%s:%s; login: %s\nTLS is checked at sign-in, before authentication.\n'  "$imap" "$iport" "$login"
+			[ "$mw_operation" != add ] || printf 'Sending: %s:%s\n' "$smtp" "$sport"
 			mw_prompt 'Use this server? [Y/n/edit] (Enter continues; n stops; edit changes details)'  mw_confirm || { mw_abandon_clean; return 1; }
 			case "$mw_confirm" in
 				''|[yY]|[yY][eE][sS]) return 0;;
@@ -853,7 +879,14 @@ unset GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_PREFIX GIT_NAMESPACE
 mw_passcmd() {
 	# No newline in isync syntax: ksh can extract the first line by read.
 	mw_cmd='/bin/ksh -c '\''set +axv; unset value first; value=$(PASSAGE_DIR="$1" PASSAGE_IDENTITIES_FILE="$2" passage show "$3") || { unset value; exit 1; }; first=$(print -r -- "$value" | { IFS= read -r first; print -rn -- "$first"; }); unset value; [ -n "$first" ] || { unset first; exit 1; }; print -rn -- "$first"; unset first'\'' mw '
-	mw_cmd="$mw_cmd$(mw_shquote "$PASSAGE_DIR") $(mw_shquote "$PASSAGE_IDENTITIES_FILE") $(mw_shquote "$mw_ref")"
+	mw_args="$(mw_shquote "$PASSAGE_DIR") $(mw_shquote "$PASSAGE_IDENTITIES_FILE") $(mw_shquote "$mw_ref")"
+	mw_cmd="$mw_cmd$mw_args"
+	# msmtp's passwordeval: the same, shorter (msmtp reads lines of at most
+	# 500 bytes) and unescaped (msmtp strips only the outer quotes).
+	if [ "${1:-}" = passwordeval ]; then
+		printf '%s\n' "passwordeval \"/bin/ksh -c 'set -o pipefail; PASSAGE_DIR=\"\$1\" PASSAGE_IDENTITIES_FILE=\"\$2\" passage show \"\$3\" | { IFS= read -r l && [ -n \"\$l\" ] && print -rn -- \"\$l\"; }' mw $mw_args\""
+		return
+	fi
 	printf 'PassCmd "%s"\n' "$(print -rn -- "$mw_cmd" | sed 's/\\/\\\\/g; s/"/\\"/g')"
 }
 mw_shquote() { printf "'%s'" "$(print -rn -- "$1" | sed "s/'/'\\\\''/g")"; }
@@ -912,16 +945,16 @@ mw_fingerprint() {
 mw_target_for() {
 	case "$1" in
 		muttrc) mw_dest=$muttrc;; mbsyncrc) mw_dest=$mbsyncrc;;
-		smtp-draft.txt) mw_dest=${muttrc%/*}/smtp-draft.txt;;
+		msmtp) mw_dest=$live_msmtprc;;
 		account) mw_dest=$accdir/$fulladdr.muttrc;; *) return 1;;
 	esac
 }
 mw_record() {
 	mw_phase=$1
 	# Fixed-order data, never sourced. Values have no newline; all paths checked.
-	printf '%s\n' 'mw-pending-v5' "$fulladdr" "$imap" "$iport" "$login" "$realname" \
+	printf '%s\n' 'mw-pending-v6' "$fulladdr" "$imap" "$iport" "$login" "$realname" \
 	    "$PASSAGE_DIR" "$mw_credstage" "$mw_stageid" "$mw_stagehash" "$mw_phase" "$binding" "$mw_existing" "$mw_operation" \
-	    "${mw_ref:--}" "${mw_policy:--}" "${mw_policyhash:--}" \
+	    "${mw_ref:--}" "${mw_policy:--}" "${mw_policyhash:--}" "${smtp:--}" "${sport:--}" \
 	    > "$mw_pending/record-ready" && mv "$mw_pending/record-ready" "$mw_pending/record"
 }
 mw_load() {
@@ -935,9 +968,13 @@ mw_load() {
 			if [ "$mw_version" = mw-pending-v2 ]; then mw_savedop=add;
 			else IFS= read -r mw_savedop; fi
 		} && {
-			if [ "$mw_version" = mw-pending-v5 ]; then
+			if [ "$mw_version" = mw-pending-v5 ] || [ "$mw_version" = mw-pending-v6 ]; then
 				IFS= read -r mw_savedref && IFS= read -r mw_savedpolicy &&
-				    IFS= read -r mw_savedhash &&
+				    IFS= read -r mw_savedhash && {
+				        mw_savedsmtp=-; mw_savedsport=-
+				        [ "$mw_version" = mw-pending-v5 ] ||
+				            { IFS= read -r mw_savedsmtp && IFS= read -r mw_savedsport; }
+				    } &&
 				    { [ "${1:-}" = archive-policy ] || {
 				        [ "$mw_savedref" = "${mw_ref:--}" ] && [ "$mw_savedpolicy" = "${mw_policy:--}" ] &&
 				        [ "$mw_savedhash" = "${mw_policyhash:--}" ];
@@ -947,7 +984,7 @@ mw_load() {
 			fi
 		} && ! IFS= read -r mw_extra
 	} < "$mw_pending/record" || return 1
-	case "$mw_version" in mw-pending-v2|mw-pending-v3|mw-pending-v5) ;; *) return 1;; esac
+	case "$mw_version" in mw-pending-v2|mw-pending-v3|mw-pending-v5|mw-pending-v6) ;; *) return 1;; esac
 	[ "$mw_savedop" = "$mw_operation" ] && [ "$mw_email" = "$fulladdr" ] &&
 	    [ "$mw_store" = "$PASSAGE_DIR" ] || return 1
 	mw_atom "$mw_login" && mw_atom "$mw_imap" && mw_port_valid "$mw_port" || return 1
@@ -956,6 +993,10 @@ mw_load() {
 	case "$mw_digits" in ''|0*|*[!0-9]*) return 1;; esac
 	case "$mw_phase" in collecting|verified-staged|credential-saved|config-pending|complete) ;; *) return 1;; esac
 	imap=$mw_imap; iport=$mw_port; login=$mw_login; realname=$mw_name
+	if [ "${mw_savedsmtp:--}" != - ]; then
+		smtp=$mw_savedsmtp; sport=$mw_savedsport
+		[ "$mw_savedop" != add ] || mw_smtp || return 1
+	fi
 	if [ "${1:-}" = archive-policy ]; then
 		# Archive-only validation: the archived policy metadata must still match
 		# its recorded hashes, not the newly selected live recipient policy.
@@ -1054,20 +1095,20 @@ mw_acquire() {
 }
 mw_begin() {
 	for mw_f in "$muttrc" "$mbsyncrc" "$accdir" "$msmtprc" "$mpoprc" \
-	    "${muttrc%/*}/smtp-draft.txt" "$cachedir" "$maildir" \
+	    "$cachedir" "$maildir" \
 	    "$PASSAGE_DIR/$mw_ref.age" "$PASSAGE_DIR/.age-recipients"; do
 		mw_path "$mw_f" || { mw_fail "unsafe path: $mw_f"; return 1; }
 	done
 	# These small line-oriented merges support complete lines only. Refuse
 	# before any journal/credential work instead of normalizing foreign EOF.
-	for mw_f in "$muttrc" "$mbsyncrc" "${muttrc%/*}/smtp-draft.txt" "$accdir"/*.muttrc; do
+	for mw_f in "$muttrc" "$mbsyncrc" "$live_msmtprc" "$accdir"/*.muttrc; do
 		[ -e "$mw_f" ] || [ -L "$mw_f" ] || continue
 		mw_path "$mw_f" && [ -f "$mw_f" ] || return 1
 		if [ -s "$mw_f" ] && [ "$(tail -c 1 "$mw_f" | od -An -tu1 | tr -d '[:space:]')" -ne 10 ]; then
 			mw_fail "unsupported missing final newline; nothing edited: $mw_f"; return 1
 		fi
 	done
-	mkdir -p "${muttrc%/*}" "$accdir" "${mbsyncrc%/*}" || return 1
+	mkdir -p "${muttrc%/*}" "$accdir" "${mbsyncrc%/*}" "${msmtprc%/*}" || return 1
 	mw_pending=${muttrc%/*}/.mw-pending
 	mw_path "$mw_pending" || return 1
 	mw_lock=${muttrc%/*}/.mw-active
@@ -1082,7 +1123,7 @@ mw_begin() {
 		mw_requested=$fulladdr
 		fulladdr=$(awk 'NR==2 {print}' "$mw_pending/record")
 		mw_atom "$fulladdr" && [ "$(awk 'NR==7 {print}' "$mw_pending/record")" = "$PASSAGE_DIR" ] || return 1
-		for mw_key in muttrc mbsyncrc smtp-draft.txt account; do
+		for mw_key in muttrc mbsyncrc msmtp account; do
 			mw_target_for "$mw_key" && [ -f "$mw_pending/published-$mw_key" ] &&
 			    [ "$(mw_fingerprint "$mw_dest")" = "$(awk '{print}' "$mw_pending/published-$mw_key")" ] || return 1
 		done
@@ -1108,6 +1149,7 @@ mw_begin() {
 			case "$mw_choice" in resume|leaveaside) ;; *) return 1;; esac
 			mw_requestedemail=$fulladdr; mw_requestedop=$mw_operation
 			mw_requestedimap=$imap; mw_requestedport=$iport; mw_requestedlogin=$login; mw_requestedname=$realname
+			mw_requestedsmtp=$smtp; mw_requestedsport=$sport; mw_requestedtls=$tlsline
 			fulladdr=$mw_savedemail; mw_operation=$mw_savedoperation
 			case "$mw_operation" in add|edit) mw_select_policy || return 1;; remove|default) unset mw_ref mw_policy mw_policyhash;; *) return 1;; esac
 			if ! mw_load; then
@@ -1120,6 +1162,7 @@ mw_begin() {
 				mv "$mw_pending" "${mw_pending}.aside.$fulladdr.$$" || return 1
 				fulladdr=$mw_requestedemail; mw_operation=$mw_requestedop
 				imap=$mw_requestedimap; iport=$mw_requestedport; login=$mw_requestedlogin; realname=$mw_requestedname
+				smtp=$mw_requestedsmtp; sport=$mw_requestedsport; tlsline=$mw_requestedtls
 				mw_existing=-; mw_stagehash=-; binding=
 				case "$mw_operation" in add|edit) mw_select_policy || return 1;; esac
 				# Reenter the ordinary initializer while retaining our active lock.
@@ -1168,7 +1211,7 @@ mw_begin() {
 	else
 		if [ "$mw_operation" = add ]; then
 			[ ! -e "$accdir/$fulladdr.muttrc" ] || {
-				printf 'Account already configured: %s\nRead mail: neomutt\nDownload this inbox: mw -y %s\nChange its app password or settings: mw -e %s\n' "$fulladdr" "$fulladdr" "$fulladdr" >&2
+				printf 'Account already configured: %s\nRead mail: neomutt\nSync it: mw -y %s\nChange its app password or settings: mw -e %s\n' "$fulladdr" "$fulladdr" "$fulladdr" >&2
 				return 1
 			}
 		else
@@ -1184,14 +1227,14 @@ mw_begin() {
 			[ -e "$mw_account" ] || [ -L "$mw_account" ] || continue
 			mw_path "$mw_account" && [ -f "$mw_account" ] || return 1
 			mw_email=${mw_account##*/}; mw_email=${mw_email%.muttrc}
-			for mw_f in "$muttrc" "$mbsyncrc" "${muttrc%/*}/smtp-draft.txt"; do
+			for mw_f in "$muttrc" "$mbsyncrc" "$live_msmtprc"; do
 				[ -f "$mw_f" ] && awk -v e="$mw_email" '
 				$0=="# mw account begin " e {b++} $0=="# mw account end " e {n++}
 				END {exit b!=1 || n!=1}' "$mw_f" || { mw_fail 'legacy/ambiguous account requires review'; return 1; }
 			done
 		done
 		# Exact markers only. Legacy account definitions require manual review.
-		for mw_f in "$muttrc" "$mbsyncrc" "${muttrc%/*}/smtp-draft.txt"; do
+		for mw_f in "$muttrc" "$mbsyncrc" "$live_msmtprc"; do
 			if [ -f "$mw_f" ]; then
 				awk -v e="$fulladdr" -v op="$mw_operation" '
 				op=="add" && ($0=="# mw account begin " e || $0=="# mw account end " e) {bad=1}
@@ -1237,7 +1280,7 @@ mw_begin() {
 			printf '%s\n%s\n' "$mw_file" "$mw_peerstate" >> "$mw_pending/peers" || return 1
 		done
 		mw_record collecting || return 1
-		for mw_key in muttrc mbsyncrc smtp-draft.txt account; do
+		for mw_key in muttrc mbsyncrc msmtp account; do
 			mw_target_for "$mw_key" || return 1
 			mw_fingerprint "$mw_dest" > "$mw_pending/state-$mw_key" || return 1
 			if [ -f "$mw_dest" ]; then cp -p "$mw_dest" "$mw_pending/original-$mw_key";
@@ -1272,7 +1315,7 @@ mw_peers_intact() {
 	fi
 }
 mw_originals() {
-	for mw_key in muttrc mbsyncrc smtp-draft.txt account; do
+	for mw_key in muttrc mbsyncrc msmtp account; do
 		mw_target_for "$mw_key" || return 1
 		mw_now=$(mw_fingerprint "$mw_dest") || return 1
 		[ "$mw_now" = "$(awk '{print}' "$mw_pending/state-$mw_key")" ] || return 1
@@ -1283,7 +1326,7 @@ mw_publish() {
 	mw_stage=$1; mw_target=$2
 	case "$mw_target" in
 		"$live_muttrc") mw_key=muttrc;; "$live_mbsyncrc") mw_key=mbsyncrc;;
-		"$live_draft") mw_key=smtp-draft.txt;; "$live_accdir/$fulladdr.muttrc") mw_key=account;; *) return 1;;
+		"$live_msmtprc") mw_key=msmtp;; "$live_accdir/$fulladdr.muttrc") mw_key=account;; *) return 1;;
 	esac
 	mw_now=$(mw_fingerprint "$mw_target") &&
 	    [ "$mw_now" = "$(awk '{print}' "$mw_pending/state-$mw_key")" ] || return 1
@@ -1295,9 +1338,9 @@ mw_publish() {
 	[ "$(mw_fingerprint "$mw_target")" = "$mw_now" ] && mv "$mw_replace" "$mw_target"
 }
 mw_intact() {
-	for mw_key in account mbsyncrc smtp-draft.txt muttrc; do
+	for mw_key in account mbsyncrc msmtp muttrc; do
 		case "$mw_key" in account) mw_f=$live_accdir/$fulladdr.muttrc;; mbsyncrc) mw_f=$live_mbsyncrc;;
-		    smtp-draft.txt) mw_f=$live_draft;; muttrc) mw_f=$live_muttrc;; esac
+		    msmtp) mw_f=$live_msmtprc;; muttrc) mw_f=$live_muttrc;; esac
 		if [ -f "$mw_pending/published-$mw_key" ]; then mw_state=$mw_pending/published-$mw_key;
 		else mw_state=$mw_pending/state-$mw_key; fi
 		[ "$(mw_fingerprint "$mw_f")" = "$(awk '{print}' "$mw_state")" ] || return 1
@@ -1307,7 +1350,7 @@ mw_intact() {
 mw_rollback() {
 	[ ! -f "$mw_pending/committed" ] || { mw_fail 'committed; rollback forbidden'; return 1; }
 	mw_conflict=no
-	for mw_key in muttrc smtp-draft.txt mbsyncrc account; do
+	for mw_key in muttrc msmtp mbsyncrc account; do
 		[ -f "$mw_pending/published-$mw_key" ] || continue
 		mw_target_for "$mw_key" || return 1
 		mw_now=$(mw_fingerprint "$mw_dest") || { mw_conflict=yes; continue; }
@@ -1469,7 +1512,8 @@ mw_reader_safe() {
 }
 mw_transport() {
 	# Seed inherited state, then evaluate the ACTUAL merged reader in order.
-	# Check all disabling values, not merely parser success or false sendmail.
+	# An account sends as itself through msmtp, never by smtp_url; the reader
+	# through its default account, or not at all once the last one is gone.
 	# Canonical mailboxes cannot parse before postcommit Maildir creation.
 	# Project only those exact registrations to a synthetic parser Maildir;
 	# keep all settings (especially transport) and source order unchanged.
@@ -1515,10 +1559,18 @@ mw_transport() {
 		mw_effective=$(neomutt -F "$mw_pending/effective.muttrc" -Q smtp_url -Q smtp_pass \
 		    -Q smtp_oauth_refresh_command -Q sendmail </dev/null) || return 1
 	fi
-	[ "$mw_effective" = 'set smtp_url = ""
+	mw_unset='set smtp_url = ""
 set smtp_pass = ""
-set smtp_oauth_refresh_command = ""
-set sendmail = "/usr/bin/false"' ] || { mw_fail 'effective reader transport conflict; foreign settings preserved'; return 1; }
+set smtp_oauth_refresh_command = ""'
+	if [ "${2:-}" = account ]; then
+		mw_self=${1##*/}
+		[ "$mw_effective" = "$mw_unset
+set sendmail = \"msmtp -a ${mw_self%.muttrc}\"" ]
+	else
+		case "$mw_effective" in "$mw_unset
+set sendmail = \"/usr/bin/false\""|"$mw_unset
+set sendmail = \"msmtp -a "*\") ;; *) false;; esac
+	fi || { mw_fail 'effective reader transport conflict; foreign settings preserved'; return 1; }
 }
 mw_validate() {
 	mw_reader_safe "$muttrc" || return 1
@@ -1546,18 +1598,19 @@ mw_validate() {
 	    '{if ($0==old) print new; else print}' "$muttrc" > "$mw_pending/merged.muttrc" || return 1
 	mw_reader_safe "$mw_pending/merged.muttrc" &&
 	mw_transport "$mw_pending/merged.muttrc" || return 1
-	# Probe a surviving local store/draft only. Last removal has no accounts.
+	# Probe a surviving local store/account only. Last removal has none.
+	# msmtp --pretend runs passwordeval: its parser copy has none.
 	mw_probe=$fulladdr
 	if [ "$mw_operation" = remove ]; then mw_probe=$mw_next; fi
+	sed '/^passwordeval /d' "$msmtprc" > "$mw_pending/parser.msmtp" || return 1
 	if [ -n "$mw_probe" ]; then
 		mbsync -c "$mw_pending/parser.mbsync" --list-stores "$mw_probe-local" </dev/null >/dev/null &&
-		msmtp --file="$msmtprc" --account="$mw_probe" --pretend recipient@example.invalid </dev/null >/dev/null
+		msmtp --file="$mw_pending/parser.msmtp" --account="$mw_probe" --pretend recipient@example.invalid </dev/null >/dev/null
 	else
 		# Native parsers still see the complete empty/foreign merged files;
 		# only parser copies gain a disposable, local-only probe account.
 		printf '\nMaildirStore mw-empty-probe\nPath "%s/parser-mail/"\nInbox "%s/parser-mail/INBOX"\n' \
 		    "$mw_pending" "$mw_pending" >> "$mw_pending/parser.mbsync" || return 1
-		cp "$msmtprc" "$mw_pending/parser.msmtp" &&
 		printf '\naccount mw-empty-probe\nhost smtp.invalid\nauth off\n' >> "$mw_pending/parser.msmtp" &&
 		mbsync -c "$mw_pending/parser.mbsync" --list-stores mw-empty-probe </dev/null >/dev/null &&
 		msmtp --file="$mw_pending/parser.msmtp" --account=mw-empty-probe --pretend recipient@example.invalid </dev/null >/dev/null
@@ -1582,7 +1635,8 @@ while getopts "rfpPXlhodTYD:e:R:y:i:I:s:S:u:a:n:x:m:t:" o; do case "${o}" in
 	a) setact add && mw_identity "$OPTARG" || exit 1 ;;
 	i) setact add || exit 1 ; imap="$OPTARG" ;;
 	I) setact add || exit 1 ; iport="$OPTARG" ;;
-	s|S) mw_fail 'SMTP activation deferred'; exit 1 ;;
+	s) setact add || exit 1 ; smtp="$OPTARG" ;;
+	S) setact add || exit 1 ; sport="$OPTARG" ;;
 	u) setact add || exit 1 ; login="$OPTARG" ;;
 	n) setact add || exit 1 ; realname="$OPTARG" ;;
 	m|o|P|f|x|X|p) mw_fail 'unsupported unsafe/deferred mode (-x/-X never accepted)'; exit 1 ;;
@@ -1592,6 +1646,8 @@ while getopts "rfpPXlhodTYD:e:R:y:i:I:s:S:u:a:n:x:m:t:" o; do case "${o}" in
 esac done
 shift $((OPTIND - 1))
 [ "$#" = 0 ] || { mw_fail 'unexpected operand'; exit 1; }
+[ "$mw_operation" = add ] || [ -z "$smtp$sport" ] ||
+    { mw_fail '-s and -S go with -a; to change the sending server, remove the account (-D) and add it again'; exit 1; }
 
 case "$action" in
 	list) list ;;

@@ -33,13 +33,13 @@ for component in $components; do
  mw)
   base=$assets/originals/mw; patchname=local-imap.patch
   expected=9603e131b9ef798d930bb03c86dd9b0101f6fbbd8d47d9ce51aac13893cd907a
-  patchhash=4977c5c69075ea7eb5e612c073e353c83d318788380a8018ed1af4e2cbe42242
-  result=9af454a2567f1ea821d4cb2cb9529987d0a6d485990a8966ee495d0d00e4330d;;
+  patchhash=1831d2fa98b28a3d462e52f4844a525a988b85a0e54fed07ba760b5bcc07dfa9
+  result=6f90eaeaadb01b5316270601ad361faa13c3a4ea5924cce9bbdfd69d3c4e0f9d;;
  mailsync)
   base=$assets/originals/mailsync; patchname=mailsync.patch
   expected=197872ab89532771595a2cfc0e7b569ed777ee522063493ed36b405b2b24ccaf
-  patchhash=9b867a724b95f8c29035438292befd077a3a76526588214a06b8c6a278417de2
-  result=3e605b9cfaf4becb1c04767367a984cca4abd45cfa998214efba8bfd307621ff;;
+  patchhash=78416a96b4e82c20918bb49a382311f2767bb456fffd07fe92322f1b1976ebe3
+  result=c4aca296138e09a7fc74b0efa9c4f0dce0d1f0b70bd952c819ef491430527ce2;;
  openfile)
   base=$assets/originals/openfile; patchname=openfile.patch
   expected=a4a5a82c0da54827096a8e1d649e5e5c385fbc28704118ba98dd5c948b72a432

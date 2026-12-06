@@ -59,7 +59,7 @@ $account
 "*) continue;; esac
     completed="$completed$account
 "
-    printf 'mailsync: %s: downloading new mail...\n' "$account" >&2
+    printf 'mailsync: %s: syncing...\n' "$account" >&2
     # Native PassCmd alone retrieves credentials. Classify its/native output in
     # memory, never store or repeat arbitrary diagnostics (which may be secret).
     # The final wrapper record overrides any earlier matching native text.
@@ -79,7 +79,7 @@ $account
             if (line ~ /unknown option|unknown keyword|unknown store|unknown channel|unrecognized option|syntax error/) config=1
         }
         END {
-            if (result == 0) { print "download completed"; exit 0 }
+            if (result == 0) { print "sync completed"; exit 0 }
             if (unlock) print "credential unlock failed/cancelled; check the mail passage identity and retry mw -Y"
             else if (auth) print "authentication rejected; check account login/credential with mw"
             else if (tls) print "TLS verification/handshake failed; check hostname, trust and clock (do not disable verification)"

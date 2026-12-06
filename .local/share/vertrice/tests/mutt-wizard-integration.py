@@ -109,10 +109,10 @@ class Plumbing(runtime.Runtime):
         for token in ('mutt-wizard for OpenBSD', '-a email', '-e email',
                       '-R email', '-d ', '-D email', '-l ', '-y email', '-Y ',
                       'Removal preserves all passage entries, messages, Maildirs and caches',
-                      '-X purge unsupported', 'Sending disabled', 'PullNew only',
+                      '-X purge unsupported', 'NeoMutt sends through msmtp', 'two-way for every folder', '-s SMTP-host',
                       'POP, automatic sync/cron (-t/-T)', 'exits 1'):
             self.assertIn(token, text)
-        for stale in ('port review delta', 'NO ADOPTION', 'incomplete lifecycle'):
+        for stale in ('port review delta', 'NO ADOPTION', 'incomplete lifecycle', 'Sending disabled', 'PullNew'):
             self.assertNotIn(stale, text)
         self.assertFalse((self.home / '.config').exists())
         self.assertFalse(self.calls.exists())
@@ -321,54 +321,50 @@ prepmutt
             self.assertNotIn(canary, p.stderr)
         self.assert_clean_pass_child(capture)
 
-    def test_integration_native_maildir_pullnew(self):
+    def test_integration_native_maildir_two_way(self):
         config = self.generate()
         far = self.root / 'far'
-        for leaf in ('cur', 'new', 'tmp'):
-            (far / 'INBOX' / leaf).mkdir(parents=True)
+        for box in ('INBOX', 'Sent', '[Gmail]/All Mail'):
+            for leaf in ('cur', 'new', 'tmp'):
+                (far / box / leaf).mkdir(parents=True)
         message = b'From: synthetic@example.invalid\nTo: fixture@example.invalid\nSubject: synthetic integration\nMessage-ID: <fixture-1@example.invalid>\n\nSynthetic only.\n'
-        source = far / 'INBOX/cur/fixture:2,S'
-        source.write_bytes(message)
+        (far / 'INBOX/cur/fixture:2,S').write_bytes(message)
+        (far / 'Sent/cur/sent:2,S').write_bytes(message.replace(b'fixture-1', b'sent-1'))
+        (far / '[Gmail]/All Mail/cur/all:2,S').write_bytes(message.replace(b'fixture-1', b'all-1'))
         # Native Maildir far side replaces ONLY transport. Generated near side,
         # channel and all sync policy lines are used verbatim by real mbsync.
         config = re.sub(r'IMAPStore .*?\n\nMaildirStore',
                         f'MaildirStore fixture@example.invalid-remote\nPath {far}/\nInbox {far}/INBOX\nSubfolders Verbatim\n\nMaildirStore',
                         config, count=1, flags=re.S)
         self.cfg.write_text(config)
-        near = self.home / 'mail/fixture@example.invalid/INBOX'
-        near.parent.mkdir(parents=True)  # normal postcommit account root
-        self.assertFalse(near.exists())
+        account = self.home / 'mail/fixture@example.invalid'
+        near = account / 'INBOX'
+        account.mkdir(parents=True)  # normal postcommit account root
         self.assertEqual(self.manual_sync().returncode, 0)
         files = lambda d: sorted(p for leaf in ('new', 'cur') for p in (d / leaf).iterdir())
+        strip = lambda p: re.sub(br'X-TUID: .*\n', b'', p.read_bytes())
+        # Every folder comes down, as upstream, except Gmail's All Mail.
         downloaded = files(near)
-        self.assertEqual(len(downloaded), 1)
-        self.assertEqual(re.sub(br'X-TUID: .*\n', b'', downloaded[0].read_bytes()), message)
-        # Native Maildir far transport assigns UID filenames and X-TUID.
-        source = files(far / 'INBOX')[0]
-        self.assertTrue(source.name.endswith(':2,S'))
-        self.assertEqual(re.sub(br'X-TUID: .*\n', b'', source.read_bytes()), message)
-        # Near flag/deletion changes and new near mail must never push.
-        moved = downloaded[0].with_name(downloaded[0].name.split(':')[0] + ':2,FT')
-        downloaded[0].rename(moved)
-        # Far deletion flag is neither pulled nor expunged under this policy.
-        flagged = source.with_name(source.name[:-1] + 'ST')
-        source.rename(flagged)
-        source = flagged
-        (near / 'new/near-only').write_bytes(message.replace(b'fixture-1', b'near-only'))
+        self.assertEqual([strip(p) for p in downloaded], [message])
+        self.assertEqual(len(files(account / 'Sent')), 1)
+        self.assertFalse((account / '[Gmail]').exists())
+        # Two-way: a near flag goes up, near mail (a sent copy) goes up.
+        flagged = downloaded[0].with_name(downloaded[0].name.split(':')[0] + ':2,FS')
+        downloaded[0].rename(flagged)
+        (account / 'Sent/cur/near-sent:2,S').write_bytes(message.replace(b'fixture-1', b'near-sent'))
         self.assertEqual(self.manual_sync().returncode, 0)
-        self.assertEqual(files(far / 'INBOX'), [source])
-        self.assertTrue(moved.exists())  # PullNew does not copy remote flag updates
-        moved.unlink()
+        self.assertTrue(files(far / 'INBOX')[0].name.endswith(':2,FS'))
+        self.assertTrue(any(b'near-sent' in p.read_bytes() for p in files(far / 'Sent')))
+        # Deleting near (trashed, then expunged) deletes far; far deletion
+        # removes the near copy.
+        flagged.rename(flagged.with_name(flagged.name.split(':')[0] + ':2,FST'))
         self.assertEqual(self.manual_sync().returncode, 0)
-        self.assertTrue(source.exists())  # near deletion not pushed/expunged
-        # Remote deletion must not remove an already downloaded near message.
-        source2 = far / 'INBOX/new/fixture-two'
-        source2.write_bytes(message.replace(b'fixture-1', b'fixture-2'))
+        self.assertEqual(files(far / 'INBOX'), [])
+        self.assertEqual(files(near), [])
+        far_sent = next(p for p in files(far / 'Sent') if b'sent-1' in p.read_bytes())
+        far_sent.unlink()
         self.assertEqual(self.manual_sync().returncode, 0)
-        second = next(p for p in files(near) if b'fixture-2' in p.read_bytes())
-        next(p for p in files(far / 'INBOX') if b'fixture-2' in p.read_bytes()).unlink()
-        self.assertEqual(self.manual_sync().returncode, 0)
-        self.assertTrue(second.exists())
+        self.assertFalse(any(b'sent-1' in p.read_bytes() for p in files(account / 'Sent')))
         # Native child failure must propagate through the real wrapper.
         self.cfg.write_text(config.replace(str(far), str(self.root / 'missing-far')))
         self.assertNotEqual(self.manual_sync().returncode, 0)
@@ -568,7 +564,7 @@ class Profile(legacy.Overlay):
         self.assertIn('set mailcap_sanitize = yes', self.read('.config/mutt/accounts/' + legacy.A + '.muttrc').decode())
         self.assertNotIn('/usr/local/share/mutt-wizard/mailcap', shared.read_text())
         probe = ['-e', 'macro index X "<enter-command>set ?from<enter>"']
-        transcript = tty(self, probe, [(b'', b'0 msgs'),
+        transcript = tty(self, probe, [(b'', b'[Msgs:0'),
                           (b'X', legacy.A.encode()), (b'i2\r', b'Reading '),
                           (b'X', legacy.B.encode()), (b'i1\n', b'Reading '),
                           (b'X', legacy.A.encode())], env)

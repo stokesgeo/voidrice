@@ -57,7 +57,7 @@ STORE = '.local/share/vertrice-mail-passage'
 
 def prerequisites(bin, home):
     """The commands vertrice mail add checks for, as stand-ins, and mail's passage store."""
-    for name in ('mbsync', 'neomutt', 'passage', 'age'):
+    for name in ('mbsync', 'msmtp', 'neomutt', 'passage', 'age'):
         (bin / name).write_text('#!/bin/sh\nexit 1\n')
         (bin / name).chmod(0o755)
     (bin / 'age-keygen').write_text(AGE_KEYGEN)
@@ -84,6 +84,8 @@ class MailAdd(unittest.TestCase):
         for d in (self.home / '.local/share/openbsd/mail', self.home / '.local/bin/openbsd', self.state, self.bin):
             d.mkdir(parents=True)
         shutil.copy(REPO / '.local/share/openbsd/mail/providers', self.home / '.local/share/openbsd/mail/providers')
+        (self.home / '.local/share/openbsd/mail/mutt-wizard').mkdir()
+        shutil.copy(REPO / '.local/share/openbsd/mail/mutt-wizard/domains.csv', self.home / '.local/share/openbsd/mail/mutt-wizard')
         install(self.home)
         for name, body in (('vertrice-mail', FORK), ('xclip', XCLIP), ('dig', DIG), ('curl', CURL)):
             (self.bin / name).write_text(body)
@@ -108,13 +110,14 @@ class MailAdd(unittest.TestCase):
         p = self.add('Someone@Gmail.com')
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn('https://myaccount.google.com/apppasswords', p.stdout)
-        self.assertEqual(self.read('fork-args').split(), ['--password-stdin', '-a', 'someone@gmail.com', '-i', 'imap.gmail.com', '-I', '993'])
+        self.assertEqual(self.read('fork-args').split(), ['--password-stdin', '-a', 'someone@gmail.com', '-i', 'imap.gmail.com', '-I', '993',
+                                                          '-s', 'smtp.gmail.com', '-S', '465'])
         self.assertEqual(self.read('fork-stdin'), f'yes\n{SECRET}\nlater\n')
         self.assertNotIn(SECRET, self.read('fork-args'))
         self.assertIn('url = "smtps://smtp.gmail.com:465"', self.read('curl-config'))
         self.assertEqual(self.read('xclip'), 'cleared\n', 'clipboard cleared after reading')
         self.assertEqual((self.home / '.local/state/vertrice/mail/someone@gmail.com').read_text(), 'google\n')
-        self.assertIn('Mail works for someone@gmail.com', p.stdout)
+        self.assertIn('Mail works for someone@gmail.com. Read and send it', p.stdout)
         self.assertNotIn(SECRET, p.stdout + p.stderr)
 
     def test_icloud_starttls(self):
@@ -268,13 +271,24 @@ class MailAdd(unittest.TestCase):
             '<port>587</port></outgoingServer></emailProvider></clientConfig>\n'.replace('><', '>\n<'))
         p = self.add('me@example.net')
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn('-i imap.example.net -I 993', self.read('fork-args'))
+        self.assertIn('-i imap.example.net -I 993 -s smtp.example.net -S 587', self.read('fork-args'))
         self.assertIn('account password', p.stdout)
 
-    def test_unknown_provider_lets_the_fork_ask(self):
-        p = self.add('me@nowhere.invalid')
+    def test_mutt_wizard_table(self):
+        p = self.add('me@126.com')
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertEqual(self.read('fork-args').split(), ['--password-stdin', '-a', 'me@nowhere.invalid'])
+        self.assertIn('-i imap.126.com -I 993 -s smtp.126.com -S 587', self.read('fork-args'))
+
+    def test_unknown_provider_asks_for_its_servers(self):
+        # Asked here, not by the fork: the fork reads only the answers piped to it.
+        p = self.add('me@nowhere.invalid', answers='imap.nowhere.invalid:993\nsmtp.nowhere.invalid:465\n\n')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.read('fork-args').split(), ['--password-stdin', '-a', 'me@nowhere.invalid', '-i', 'imap.nowhere.invalid',
+                                                          '-I', '993', '-s', 'smtp.nowhere.invalid', '-S', '465'])
+        self.assertEqual(self.read('fork-stdin'), f'yes\n{SECRET}\nlater\n')
+        p = self.add('me@nowhere.invalid', answers='imap.nowhere.invalid\n\n')
+        self.assertEqual(p.returncode, 2)
+        self.assertIn('host:port', p.stderr)
 
     def test_outlook_prepares_pizauth_once(self):
         for _ in range(2):
@@ -289,7 +303,8 @@ class MailAdd(unittest.TestCase):
         p = self.add('me@proton.me')
         self.assertIn('Bridge', p.stdout)
         self.assertIn('proton-cert.pem', p.stdout)
-        self.assertIn('-i localhost -I 1143', self.read('fork-args'))
+        # The fork wants a name (isync needs one for TLS), not 127.0.0.1.
+        self.assertIn('-i localhost -I 1143 -s localhost -S 1025', self.read('fork-args'))
 
     def test_typed_when_no_clipboard(self):
         p = self.add('someone@gmail.com', answers='t\ntyped secret\n', env={'DISPLAY': ''})

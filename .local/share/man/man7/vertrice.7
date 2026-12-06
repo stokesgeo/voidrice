@@ -585,7 +585,7 @@ It checks the sending login, then
 checks the reading login over TLS, keeps the secret in mail's own passage
 store,
 .Pa ~/.local/share/vertrice-mail-passage ,
-writes the account and downloads the inbox.
+writes the account and downloads every folder.
 With no key there yet, it makes one, post-quantum when
 .Xr age 1
 can, with no passphrase so that cron can download mail unattended; it
@@ -593,7 +593,15 @@ guards mail only, never your main store.
 Run it again to finish a setup that stopped.
 .Ic vertrice mail status
 shows each account, its mail and its last download.
-Once an account exists, cron downloads new mail every 15 minutes.
+Once an account exists, cron syncs every folder both ways every 15 minutes
+.Pq Gmail's All Mail excepted ,
+as mutt-wizard does: what you delete here goes from the server too.
+.Xr neomutt 1
+sends through
+.Xr msmtp 1 ,
+which reads the secret from the same passage store;
+.Pa ~/.config/msmtp/config
+holds the accounts.
 Google, iCloud, Yahoo, AOL and Fastmail need an app password; mailbox.org
 takes the account password; Proton needs its Bridge; Outlook signs in
 through the browser with
@@ -601,7 +609,6 @@ through the browser with
 which the mail setup cannot use yet; Tuta has no IMAP.
 .Pa ~/.local/share/openbsd/mail/accounts.md
 says what each provider needs from you.
-Sending stays off for now.
 .Ss Reminders
 Reminders go in
 .Pa ~/.calendar/calendar ,

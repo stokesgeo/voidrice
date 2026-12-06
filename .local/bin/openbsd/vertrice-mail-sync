@@ -1,9 +1,9 @@
 #!/bin/sh
-# vertrice:summary=Download new mail for every account (sending is off)
+# vertrice:summary=Sync every folder of every mail account with its server
 # vertrice:args=[CHANNEL...]
 
-# vertrice-mail-sync: download new mail for every account, or the named ones
-# (mutt-wizard's mailsync). Sending is off. The passage beside this reads the
+# vertrice-mail-sync: sync every folder, both ways, for every account or the
+# named ones (mutt-wizard's mailsync). The passage beside this reads the
 # secrets, also from cron, whose PATH lacks this directory.
 PATH=$(dirname "$0"):$PATH
 exec /bin/sh "$(dirname "$0")/../../share/openbsd/mail/mutt-wizard/runtime/mailsync" "$@"
