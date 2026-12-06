@@ -678,10 +678,10 @@ saves,
 quits and
 .Ic \&?
 opens help.
-.Ic T
-writes the sheet colon-separated; for CSV to send, answer its file prompt with
-.Ql "| tr : , >sheet.csv"
-(numbers come out as shown; a colon or comma in text splits a column).
+.Ic officeexport
+(see
+.Sx Foreign documents )
+writes sheets out as XLSX, ODS or CSV to send.
 Agents can send commands on stdin to
 .Ic sc -q Ar sheet.sc :
 .Ic let
@@ -763,6 +763,39 @@ and
 .Ic :docreview
 run on the focused file, not the selection; both wait for a key and open
 nothing.
+.Pp
+To send one back,
+.Ic officeexport Ar source file.xlsx
+(or
+.Pa .ods
+or
+.Pa .csv )
+writes sc sheets out.
+The source is one sc file or a directory of them, such as an import: its
+sheets in number order, each named from its file name without the number.
+sc reads each sheet, so cells go out with sc's values, to 15 digits (an ERROR
+as 0); simple formulas, the same kinds the import keeps, go out as formulas
+with those values, the rest as values; text stays text.
+CSV takes one sheet.
+.Ic docexport Ar source file.docx
+(or
+.Pa .odt )
+writes Markdown out with Pandoc: the source is a Markdown file or an import
+directory (its
+.Pa document.md ) ,
+with pictures found beside it.
+From
+.Pa <stem>.import
+or
+.Pa <stem>.review ,
+the original
+.Pa <stem>.docx
+or
+.Pa .odt
+beside it lends its styles, page and headers, and a review's insertions,
+deletions and comments go out as tracked changes and comments.
+Neither writes over a file.
+Slides do not go back out; sent only shows them.
 .Pp
 LibreOffice is not in the
 .Ox

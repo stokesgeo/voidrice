@@ -299,3 +299,79 @@ line.DOCX'
 	[ -s err ] || fail "native failure hidden"
 	[ ! -e bad.import ] || fail "native failure output retained"
 }
+
+# docexport: Markdown back out as DOCX or ODT.
+de() { "$VT_SH" "$REPO/.local/bin/openbsd/docexport" "$@"; }
+
+t_docimport_export_args() {
+	cat >"$T/bin/pandoc" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$@" >"$T/args"
+pwd >"$T/cwd"
+for a; do case $a in --output=*) printf 'partial\n' >"${a#--output=}" ;; esac; done
+if [ "${DE_FAIL:-0}" = 1 ]; then
+	printf 'fixture failure\n' >&2
+	exit 9
+fi
+EOF
+	chmod +x "$T/bin/pandoc"
+	stem="$T/- a '\" [x]*"
+	mkdir "$stem.import"
+	: >"$stem.import/document.md"
+	printf 'original\n' >"$stem.DOCX"
+	de "$stem.import" reply.docx >out 2>err || fail "export: $(cat err)"
+	eq "prints the file" "$T/reply.docx" "$(cat out)"
+	eq "runs beside the Markdown" "$stem.import" "$(cat "$T/cwd")"
+	printf '%s\n' --from=markdown-smart --to=docx "--reference-doc=$stem.DOCX" \
+	    "--output=$T/reply.docx" -- document.md >want
+	cmp -s want "$T/args" || fail "arguments: $(cat "$T/args")"
+	eq "original untouched" original "$(cat "$stem.DOCX")"
+	de "$stem.import/document.md" "$T/reply.ODT" >out 2>err || fail "odt: $(cat err)"
+	grep -qx -- --to=odt "$T/args" || fail "odt writer"
+	if grep -q -- --reference-doc "$T/args"; then fail "reference of another format"; fi
+	mkdir notes
+	: >notes/n.md
+	printf 'other\n' >notes.docx
+	de notes/n.md n.docx >out 2>err || fail "plain Markdown: $(cat err)"
+	if grep -q -- --reference-doc "$T/args"; then fail "reference outside an import"; fi
+	grep -qx -- n.md "$T/args" || fail "names the Markdown"
+	if de "$stem.import" reply.docx >out 2>err; then fail "wrote over a file"; fi
+	has "says why" 'exists' "$(cat err)"
+	eq "existing file kept" partial "$(cat reply.docx)"
+	if DE_FAIL=1 de "$stem.import" failed.docx >out 2>err; then fail "ignored a failure"; fi
+	has "failure shown" 'fixture failure' "$(cat err)"
+	[ ! -e failed.docx ] || fail "partial file kept"
+	eq "failure prints no file" '' "$(cat out)"
+	for args in '' "$T/notes" "notes/n.md a.pdf" "nowhere.md a.docx" "notes/n.md a.docx b"; do
+		if de $args >out 2>err; then fail "accepted: $args"; fi
+	done
+}
+
+t_docimport_export_native() {
+	command -v pandoc >/dev/null 2>&1 || skip "no native Pandoc"
+	command -v python3 >/dev/null 2>&1 || skip "no Python for fixtures"
+	python3 "$REPO/.local/share/vertrice/tests/fixtures/docimport.py" "$T/fixtures" >/dev/null || fail "fixtures"
+	cp "$T/fixtures/foreign.docx" "$T/letter.docx"
+	docimp "$T/letter.docx" >/dev/null && docimp --review "$T/letter.docx" >/dev/null || fail "import"
+	de "$T/letter.import" "$T/reply.docx" >out 2>err || fail "docx: $(cat err)"
+	text=$(pandoc --from=docx --to=plain "$T/reply.docx")
+	for want in 'Fixture heading' 'café Ω 中文 —' 'First bullet' 'alpha'; do has "docx text" "$want" "$text"; done
+	python3 - "$T/reply.docx" <<'EOF' || fail "docx styles or picture"
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+assert b'ForeignBody' in z.read('word/styles.xml'), 'original styles not used'
+assert any(n.startswith('word/media/') and n.endswith('.png') for n in z.namelist()), 'picture missing'
+EOF
+	de "$T/letter.review" "$T/reviewed.docx" >out 2>err || fail "review: $(cat err)"
+	text=$(pandoc --from=docx --track-changes=all --to=markdown "$T/reviewed.docx" | tr '\n' ' ')
+	for want in 'new phrase' 'old phrase' 'Fixture comment' insertion deletion; do
+		has "review marks go out" "$want" "$text"
+	done
+	cmp -s "$T/fixtures/foreign.docx" "$T/letter.docx" || fail "original changed"
+	cp "$T/fixtures/foreign.odt" "$T/talk.odt"
+	docimp "$T/talk.odt" >/dev/null || fail "odt import"
+	de "$T/talk.import" "$T/reply.odt" >out 2>err || fail "odt: $(cat err)"
+	text=$(pandoc --from=odt --to=plain "$T/reply.odt")
+	for want in 'Fixture heading' 'café Ω 中文 —' 'First bullet'; do has "odt text" "$want" "$text"; done
+	cmp -s "$T/fixtures/foreign.odt" "$T/talk.odt" || fail "odt original changed"
+}

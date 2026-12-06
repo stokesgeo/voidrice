@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""officeexport SOURCE FILE.xlsx|.ods|.csv: write sc sheets out to send.
+
+SOURCE is an sc file or a directory of them, such as an officeimport's
+<stem>.import (1-NAME.sc, 2-NAME.sc, ... in that order; NAME names the
+sheet). sc itself reads each sheet: cells keep its values, and simple
+formulas (cell arithmetic, @sum/@avg/@min/@max of a range) go out as
+formulas with those values. CSV takes one sheet, values only.
+An existing FILE is refused. Prints the file made."""
+import csv, os, re, subprocess, sys
+from xml.sax.saxutils import escape, quoteattr
+from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED
+
+
+def die(msg, code=1):
+    print('officeexport: ' + msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def colnum(letters):
+    n = 0
+    for ch in letters:
+        n = n * 26 + ord(ch) - 64
+    return n - 1
+
+
+def colname(n):
+    s = ''
+    n += 1
+    while n:
+        n, r = divmod(n - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+CELL = re.compile(r'(let|leftstring|rightstring|label) ([A-Z]{1,2})(\d+) = (.*)')
+NUMBER = re.compile(r'-?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?', re.I)
+REF = r'\$?[A-Z]{1,2}\$?\d+'
+SIMPLE = re.compile(r'(?:@(?:sum|avg|min|max)\(%s:%s\)|%s|\d+\.?\d*(?:e[-+]?\d+)?|[-+*/() ])+' % (REF, REF, REF))
+FUNCS = {'sum': 'SUM', 'avg': 'AVERAGE', 'min': 'MIN', 'max': 'MAX'}
+
+
+def piped(path, values):
+    """sc's own listing of a sheet's cells: -P as saved, -v -P evaluated."""
+    try:
+        run = subprocess.run(['sc'] + ['-v'] * values + ['-P', '%', path], stdin=subprocess.DEVNULL,
+                             capture_output=True, text=True)
+    except OSError as e:
+        die('cannot run sc: ' + e.strerror)
+    bad = [l for l in run.stderr.splitlines() if 'syntax error:' in l or 'Unintelligible word:' in l]
+    if run.returncode or bad:
+        die('sc cannot read %s: %s' % (path, (bad or [run.stderr.strip()])[0]))
+    return [CELL.fullmatch(l) for l in run.stdout.splitlines()]
+
+
+def formula(expr):
+    """An sc expression as an A1 formula (no '='), or None when not simple."""
+    if NUMBER.fullmatch(expr) or not SIMPLE.fullmatch(expr):
+        return None
+    expr = re.sub(r'(\$?)([A-Z]{1,2})(\$?)(\d+)', lambda m: m.group(1) + m.group(2) + m.group(3) + str(int(m.group(4)) + 1), expr)
+    return re.sub(r'@(sum|avg|min|max)\(', lambda m: FUNCS[m.group(1)] + '(', expr)
+
+
+def text(quoted):
+    return re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', quoted[1:-1].replace('\\"', '"'))
+
+
+def sheet(path):
+    """{(row, col): (value, formula-or-None)}; value a number string or ('text',)."""
+    cells = {}
+    for m in piped(path, True):
+        if m:
+            kind, col, row, v = m.groups()
+            key = (int(row), colnum(col))
+            if kind == 'let':
+                cells[key] = (v, None)
+            elif key not in cells:
+                cells[key] = ((text(v),), None)
+    for m in piped(path, False):
+        if m and m.group(1) == 'let':
+            key = (int(m.group(3)), colnum(m.group(2)))
+            if key in cells and not isinstance(cells[key][0], tuple):
+                cells[key] = (cells[key][0], formula(m.group(4)))
+    return cells
+
+
+def sources(src):
+    if os.path.isfile(src):
+        paths = [src]
+    elif os.path.isdir(src):
+        paths = sorted((os.path.join(src, n) for n in os.listdir(src) if n.endswith('.sc')),
+                       key=lambda p: (int(re.match(r'\d*', os.path.basename(p)).group() or 0), p))
+    else:
+        die('not a file or directory: ' + src)
+    if not paths:
+        die('no .sc files in ' + src)
+    names, out = set(), []
+    for p in paths:
+        name = re.sub(r'^\d+-', '', os.path.basename(p)[:-3] if p.endswith('.sc') else os.path.basename(p))
+        name = re.sub(r'[][:*?/\\]', '_', name)[:31] or 'Sheet'
+        base, i = name, 1
+        while name.lower() in names:
+            i += 1
+            name = base[:28] + '_%d' % i
+        names.add(name.lower())
+        out.append((name, p))
+    return out
+
+
+def rows(cells):
+    """Rows in order: (row, [(col, value, formula)]) with cells by column."""
+    by = {}
+    for (r, c), (v, f) in cells.items():
+        by.setdefault(r, []).append((c, v, f))
+    return [(r, sorted(by[r])) for r in sorted(by)]
+
+
+S = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+PR = 'http://schemas.openxmlformats.org/package/2006/relationships'
+CT = 'application/vnd.openxmlformats-officedocument.spreadsheetml.'
+
+
+def xlsx_sheet(cells, strings):
+    out = ['<worksheet xmlns="%s"><sheetData>' % S]
+    for r, line in rows(cells):
+        out.append('<row r="%d">' % (r + 1))
+        for c, v, f in line:
+            ref = colname(c) + str(r + 1)
+            if isinstance(v, tuple):
+                out.append('<c r="%s" t="s"><v>%d</v></c>' % (ref, strings.setdefault(v[0], len(strings))))
+            else:
+                out.append('<c r="%s">%s<v>%s</v></c>' % (ref, '<f>%s</f>' % escape(f) if f else '', v))
+        out.append('</row>')
+    return ''.join(out) + '</sheetData></worksheet>'
+
+
+def xlsx(z, book):
+    n = range(1, len(book) + 1)
+    z.writestr('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+               '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+               '<Default Extension="xml" ContentType="application/xml"/>'
+               '<Override PartName="/xl/workbook.xml" ContentType="%ssheet.main+xml"/>' % CT +
+               '<Override PartName="/xl/sharedStrings.xml" ContentType="%ssharedStrings+xml"/>' % CT +
+               ''.join('<Override PartName="/xl/worksheets/sheet%d.xml" ContentType="%sworksheet+xml"/>' % (i, CT) for i in n) +
+               '</Types>')
+    z.writestr('_rels/.rels', '<Relationships xmlns="%s"><Relationship Id="rId1" Type="%s/officeDocument" '
+               'Target="xl/workbook.xml"/></Relationships>' % (PR, R))
+    z.writestr('xl/_rels/workbook.xml.rels', '<Relationships xmlns="%s">' % PR + ''.join(
+        '<Relationship Id="rId%d" Type="%s/worksheet" Target="worksheets/sheet%d.xml"/>' % (i, R, i) for i in n) +
+        '<Relationship Id="rId0" Type="%s/sharedStrings" Target="sharedStrings.xml"/></Relationships>' % R)
+    # Other programs recalculate on open; the values are sc's for those that do not.
+    z.writestr('xl/workbook.xml', '<workbook xmlns="%s" xmlns:r="%s"><sheets>' % (S, R) + ''.join(
+        '<sheet name=%s sheetId="%d" r:id="rId%d"/>' % (quoteattr(name), i, i) for i, (name, _) in zip(n, book)) +
+        '</sheets><calcPr fullCalcOnLoad="1"/></workbook>')
+    strings = {}  # as Excel writes them: some readers know no inline strings
+    for i, (_, cells) in zip(n, book):
+        z.writestr('xl/worksheets/sheet%d.xml' % i, xlsx_sheet(cells, strings))
+    z.writestr('xl/sharedStrings.xml', '<sst xmlns="%s">' % S + ''.join(
+        '<si><t xml:space="preserve">%s</t></si>' % escape(t) for t in strings) + '</sst>')
+
+
+ODF = ('xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+       'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" '
+       'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2"')
+
+
+def odf_text(s):
+    """Text for a paragraph: ODF keeps one space of a run unless told."""
+    s = re.sub(r'^ +| {2,}', lambda m: ' ' * (m.start() > 0) + '<text:s text:c="%d"/>' % (len(m.group()) - (m.start() > 0)), escape(s))
+    return s.replace('\t', '<text:tab/>')
+
+
+def ods_cell(v, f):
+    if isinstance(v, tuple):
+        return '<table:table-cell office:value-type="string"><text:p>%s</text:p></table:table-cell>' % odf_text(v[0])
+    if f:
+        f = ' table:formula=%s' % quoteattr('of:=' + re.sub(r'(%s)(?::(%s))?' % (REF, REF),
+                                            lambda m: '[.%s%s]' % (m.group(1), ':.' + m.group(2) if m.group(2) else ''), f))
+    return '<table:table-cell office:value-type="float" office:value="%s"%s><text:p>%s</text:p></table:table-cell>' % (v, f or '', v)
+
+
+def ods(z, book):
+    z.writestr('mimetype', 'application/vnd.oasis.opendocument.spreadsheet', compress_type=ZIP_STORED)
+    z.writestr('META-INF/manifest.xml', '<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" '
+               'manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:version="1.2" '
+               'manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/>'
+               '<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>')
+    out = ['<office:document-content %s><office:body><office:spreadsheet>' % ODF]
+    for name, cells in book:
+        out.append('<table:table table:name=%s>' % quoteattr(name))
+        last = -1
+        for r, line in rows(cells):
+            if r - last > 1:
+                out.append('<table:table-row table:number-rows-repeated="%d"><table:table-cell/></table:table-row>' % (r - last - 1))
+            out.append('<table:table-row>')
+            col = 0
+            for c, v, f in line:
+                if c > col:
+                    out.append('<table:table-cell table:number-columns-repeated="%d"/>' % (c - col))
+                out.append(ods_cell(v, f))
+                col = c + 1
+            out.append('</table:table-row>')
+            last = r
+        out.append('<table:table-row><table:table-cell/></table:table-row>' if last < 0 else '')
+        out.append('</table:table>')
+    z.writestr('content.xml', ''.join(out) + '</office:spreadsheet></office:body></office:document-content>')
+
+
+def main():
+    if len(sys.argv) != 3 or any(a.startswith('-') for a in sys.argv[1:]):
+        die('usage: officeexport sheet.sc|directory file.xlsx|.ods|.csv', 2)
+    src, dst = sys.argv[1], os.path.abspath(sys.argv[2])
+    ext = os.path.splitext(dst)[1][1:].lower()
+    if ext not in ('xlsx', 'ods', 'csv'):
+        die('expected an xlsx, ods or csv filename to write', 2)
+    if os.path.lexists(dst):
+        die('%s exists; name another file' % dst)
+    book = [(name, sheet(path)) for name, path in sources(src)]
+    if ext == 'csv' and len(book) != 1:
+        die('CSV holds one sheet; name one .sc file')
+    try:
+        if ext == 'csv':
+            cells = book[0][1]
+            grid = [[''] * (max(c for _, c in cells) + 1) for _ in range(max(r for r, _ in cells) + 1)] if cells else []
+            for (r, c), (v, _) in cells.items():
+                grid[r][c] = v[0] if isinstance(v, tuple) else v
+            with open(dst, 'x', newline='', encoding='utf-8') as f:
+                csv.writer(f).writerows(grid)
+        else:
+            with ZipFile(dst, 'x', ZIP_DEFLATED) as z:
+                (xlsx if ext == 'xlsx' else ods)(z, book)
+    except FileExistsError:
+        die('%s exists; name another file' % dst)
+    except BaseException as e:
+        if os.path.exists(dst):
+            os.unlink(dst)
+        die('cannot write %s: %s' % (dst, e))
+    print(dst)
+
+
+main()

@@ -168,6 +168,99 @@ t_officeimport_lf() {
 	[ ! -e "$T/sc" ] || fail "opened sc on another import"
 }
 
+# officeexport: sc sheets back out to send. sc reads them, so these are native.
+oe() { python3 -B "$REPO/.local/bin/openbsd/officeexport" "$@"; }
+
+oe_ready() {
+	command -v sc >/dev/null 2>&1 || skip "no sc"
+	oi_fixtures
+}
+
+# A part of a package, as text.
+oe_part() {
+	python3 -c 'import sys, zipfile; sys.stdout.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]).decode())' "$1" "$2"
+}
+
+t_officeimport_export_xlsx() {
+	oe_ready
+	oi "$T/fx/book.xlsx" >/dev/null || fail "import"
+	oe "$T/fx/book.import" "$T/sent.xlsx" >out 2>err || fail "xlsx: $(cat err)"
+	eq "prints the file" "$T/sent.xlsx" "$(cat out)"
+	book=$(oe_part "$T/sent.xlsx" xl/workbook.xml)
+	has "first sheet named from its file" 'name="Budget_2026" sheetId="1"' "$book"
+	has "second sheet" 'name="Notes" sheetId="2"' "$book"
+	has "others recalculate on open" 'fullCalcOnLoad="1"' "$book"
+	sheet=$(oe_part "$T/sent.xlsx" xl/worksheets/sheet1.xml)
+	has "sum goes out as a formula with sc's value" '<c r="B4"><f>SUM(B2:B3)</f><v>1197.5</v></c>' "$sheet"
+	has "arithmetic formula" '<c r="C4"><f>$B$2*2+B3</f><v>2398</v></c>' "$sheet"
+	has "plain value" '<c r="B2"><v>1200.5</v></c>' "$sheet"
+	has "text through shared strings" '<si><t xml:space="preserve">Rent "flat"</t></si>' \
+	    "$(oe_part "$T/sent.xlsx" xl/sharedStrings.xml)"
+	# Read back by the importer: the same cells as the first import.
+	for s in 1-Budget_2026 2-Notes; do oi_cells "$T/fx/book.import/$s.sc" >"$T/want-$s"; done
+	oi "$T/sent.xlsx" >/dev/null || fail "reimport"
+	for s in 1-Budget_2026 2-Notes; do
+		oi_cells "$T/sent.import/$s.sc" >got
+		cmp -s "$T/want-$s" got || fail "round trip $s: $(diff "$T/want-$s" got)"
+	done
+	# A change made in sc goes out with the values sc works out again.
+	printf 'let B1 = 1000\nput "%s"\n' "$T/fx/book.import/1-Budget_2026.sc" |
+	    sc -q "$T/fx/book.import/1-Budget_2026.sc" >/dev/null 2>&1 || fail "sc edit"
+	oe "$T/fx/book.import" "$T/again.xlsx" >/dev/null 2>err || fail "after edit: $(cat err)"
+	has "recalculated sum" '<f>SUM(B2:B3)</f><v>997</v>' "$(oe_part "$T/again.xlsx" xl/worksheets/sheet1.xml)"
+	command -v pandoc >/dev/null 2>&1 || return 0
+	text=$(pandoc --from=xlsx --to=plain "$T/sent.xlsx") || fail "pandoc reads it"
+	has "independent reader: text" 'café Ω' "$text"
+	has "independent reader: value" '1197.5' "$text"
+}
+
+t_officeimport_export_ods_csv() {
+	oe_ready
+	oi "$T/fx/table.ods" >/dev/null || fail "import"
+	oe "$T/fx/table.import" "$T/sent.ods" >out 2>err || fail "ods: $(cat err)"
+	content=$(oe_part "$T/sent.ods" content.xml)
+	has "ods sum" 'office:value="12" table:formula="of:=SUM([.B1:.D1])"' "$content"
+	has "ods arithmetic" 'office:value="7" table:formula="of:=[.B1]+[.C1]"' "$content"
+	has "spaces kept" 'a <text:s text:c="1"/>b' "$content"
+	eq "mimetype first, stored" mimetype "$(python3 -c 'import sys, zipfile
+i = zipfile.ZipFile(sys.argv[1]).infolist()[0]
+print(i.filename if i.compress_type == zipfile.ZIP_STORED else "deflated")' "$T/sent.ods")"
+	oi_cells "$T/fx/table.import/1-Sheet1.sc" >want
+	mv "$T/sent.ods" "$T/back.ods"
+	oi "$T/back.ods" >/dev/null || fail "reimport"
+	oi_cells "$T/back.import/1-Sheet1.sc" >got
+	cmp -s want got || fail "ods round trip: $(diff want got)"
+	oe "$T/fx/table.import/1-Sheet1.sc" "$T/sent.CSV" >out 2>err || fail "csv: $(cat err)"
+	printf 'Name,2,5,5,7,12\r\n,,,,,\r\n,,,,,\r\n2026-01-02,a  b,,,,\r\n' >want
+	cmp -s want "$T/sent.CSV" || fail "csv values: $(cat "$T/sent.CSV")"
+	oi "$T/fx/book.xlsx" >/dev/null || fail "import book"
+	if oe "$T/fx/book.import" "$T/two.csv" >out 2>err; then fail "csv of two sheets"; fi
+	has "csv takes one sheet" 'one sheet' "$(cat err)"
+	[ ! -e "$T/two.csv" ] || fail "csv written anyway"
+}
+
+t_officeimport_export_refusals() {
+	oe_ready
+	oi "$T/fx/table.ods" >/dev/null || fail "import"
+	printf 'keep\n' >"$T/have.xlsx"
+	if oe "$T/fx/table.import" "$T/have.xlsx" >out 2>err; then fail "wrote over a file"; fi
+	eq "file kept" keep "$(cat "$T/have.xlsx")"
+	has "says why" 'exists' "$(cat err)"
+	ln -s nowhere "$T/link.ods"
+	if oe "$T/fx/table.import" "$T/link.ods" >out 2>err; then fail "followed a dangling link"; fi
+	[ ! -e "$T/nowhere" ] || fail "wrote through the link"
+	printf 'let A0 = (\n' >"$T/bad.sc"
+	if oe "$T/bad.sc" "$T/bad.xlsx" >out 2>err; then fail "accepted a sheet sc cannot read"; fi
+	has "sc's complaint shown" 'bad.sc' "$(cat err)"
+	[ ! -e "$T/bad.xlsx" ] || fail "partial file kept"
+	mkdir "$T/empty"
+	if oe "$T/empty" "$T/e.xlsx" >out 2>err; then fail "accepted no sheets"; fi
+	for args in '' 'a.sc' "$T/fx/table.import a.pdf" "$T/fx/table.import a.docx" \
+	    "--help x.xlsx" "nowhere.sc x.xlsx"; do
+		if oe $args >out 2>err; then fail "accepted: $args"; fi
+	done
+}
+
 # lf previews office files as text: Pandoc reads four, odt2txt the other OpenDocument.
 t_officeimport_preview() {
 	printf '#!/bin/sh\nprintf "%%s\\n" "$OI_MIME"\n' >"$T/bin/mimetype"

@@ -1,0 +1,49 @@
+#!/bin/sh
+
+# docexport SOURCE FILE.docx|FILE.odt: write Markdown out as a document with
+# pandoc. SOURCE is a Markdown file or a docimport directory (its document.md);
+# pictures are found beside it. From <stem>.import or <stem>.review, the
+# original <stem>.docx or .odt lends its styles, page and headers.
+set -eu
+
+if [ "$#" -ne 2 ]; then
+	printf 'usage: docexport file.md|directory file.docx|file.odt\n' >&2
+	exit 2
+fi
+src=$1
+case $2 in
+/*) dst=$2 ;;
+*) dst=$PWD/$2 ;;
+esac
+case $dst in
+*.[dD][oO][cC][xX]) to=docx ext='[dD][oO][cC][xX]' ;;
+*.[oO][dD][tT]) to=odt ext='[oO][dD][tT]' ;;
+*) printf 'docexport: expected a DOCX or ODT filename to write\n' >&2; exit 2 ;;
+esac
+[ -d "$src" ] && src=${src%/}/document.md
+[ -f "$src" ] && [ -r "$src" ] || {
+	printf 'docexport: not a readable file: %s\n' "$src" >&2
+	exit 1
+}
+if [ -e "$dst" ] || [ -L "$dst" ]; then
+	printf 'docexport: %s exists; name another file\n' "$dst" >&2
+	exit 1
+fi
+command -v pandoc >/dev/null 2>&1 || {
+	printf 'docexport: pandoc is required\n' >&2
+	exit 1
+}
+dir=$(cd -- "$(dirname -- "$src")" && pwd)
+set --
+case $dir in
+*.import|*.review) for ref in "${dir%.*}".$ext; do
+	[ -f "$ref" ] && set -- --reference-doc="$ref"
+done ;;
+esac
+trap 'rm -f -- "$dst"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+(cd -- "$dir" && pandoc --from=markdown-smart --to="$to" "$@" \
+    --output="$dst" -- "${src##*/}") || exit 1
+trap - EXIT INT TERM
+printf '%s\n' "$dst"
