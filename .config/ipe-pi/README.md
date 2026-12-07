@@ -18,8 +18,8 @@ ordinary nvim but the leader (`,`) and `,o` for spelling.
   backup lane on idle, a timer and leaving, never saving the page itself.
 - The status line: file, the keys being learned now, line and column.
 
-Every action is a verb of `:Ipe` (Tab completes; `:Ipe` alone opens the
-guide) and a key after the leader:
+Every action is a verb of `:Ipe` (or `:ipe`; Tab completes; `:Ipe` alone opens
+the guide) and a key after the leader:
 
 | Key | `:Ipe` | Does |
 |---|---|---|

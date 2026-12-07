@@ -203,11 +203,17 @@ try {
   check(await remote("tostring((require('ipe.pi').friction('  ')))"), 'nil');
   // One command with verbs, and a key per verb under the leader.
   check(JSON.parse(await remote("vim.json.encode(vim.fn.getcompletion('Ipe s', 'cmdline'))")), ['seat', 'sites']);
+  await remote("vim.api.nvim_input(':ipe note lowercase<CR>')");
+  for (let i = 0; (await fs.readdir(path.join(dir, 'data/ipe-pi/friction'))).length < 2; i++) {
+    if (i > 100) throw new Error(':ipe did not become :Ipe');
+    await new Promise(r => setTimeout(r, 30));
+  }
+  checks++;
   check(JSON.parse(await remote("vim.json.encode(vim.fn.sort(vim.fn.getcompletion('Ipe seat ', 'cmdline')))")), ['companion', 'scene']);
   assert.match(await remote("select(2, pcall(vim.cmd, 'Ipe nope'))"), /no verb nope/); checks++;
   await remote("vim.cmd('Ipe note from the command')");
   const notes = await fs.readdir(path.join(dir, 'data/ipe-pi/friction'));
-  check(notes.length, 2);
+  check(notes.length, 3);
   check(JSON.parse(await remote("vim.json.encode(vim.tbl_map(function(k) return vim.fn.maparg(',' .. k, 'n', false, true).desc end, {'p','m','s','n','?','b','o'}))")),
     ['Pi pane, with this line', 'mechanic pane', 'prose sites: show or clear', 'note to the mechanic', 'IPE guide', 'back up now', 'Spelling']);
   check(await remote("vim.fn.maparg(',p', 'x', false, true).desc"), 'Pi pane, with the selected lines');

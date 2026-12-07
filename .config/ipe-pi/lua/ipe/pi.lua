@@ -351,6 +351,10 @@ function M.setup(opts)
       if line:match('^%S+%s+seat%s') then return M.seats() end
       return vim.tbl_filter(function(v) return v:sub(1, #lead) == lead end, vim.fn.sort(vim.tbl_keys(M.verbs)))
     end })
+  -- Commands must start with a capital; typing :ipe gets :Ipe.
+  vim.keymap.set('ca', 'ipe', function()
+    return vim.fn.getcmdtype() == ':' and vim.fn.getcmdline() == 'ipe' and 'Ipe' or 'ipe'
+  end, { expr = true })
   local key = function(lhs, verb, desc) vim.keymap.set('n', '<leader>' .. lhs, M.verbs[verb], { desc = desc }) end
   key('p', 'pi', 'Pi pane, with this line')
   key('m', 'mechanic', 'mechanic pane')
