@@ -81,6 +81,7 @@ local function dispatch(q)
   if q.identity ~= M.id then refuse('editor identity mismatch') end
   local editor = primary()
   if q.action == 'read' then return state(editor) end
+  if q.action == 'mark' then return M.mark(q.path and target(q.path) or editor, q.marks) end
   local b = target(q.path)
   if q.revision ~= revision(b) then refuse('revision mismatch; reread live buffer') end
   if q.action == 'diff' then
@@ -236,11 +237,16 @@ function M.seats()
   end
   return vim.tbl_keys(names)
 end
--- The writing Pi: Pi's tools and extensions, with no context files, skills or
--- coding prompt; the writing brief and the seat are its whole frame.
+-- The writing Pi: Pi's tools and extensions, with no context files or coding
+-- prompt; its frame is the writing brief and the seat, and its skills are the
+-- IPE's and the project's (.ipe/skills) only, each a name and a line until used.
 function M.use_seat(name)
-  M.command = { 'pi', '--no-context-files', '--no-skills', '--system-prompt',
-    vim.fn.stdpath('config') .. '/writing.md', '--append-system-prompt', M.seat_file(name) }
+  local cfg = vim.fn.stdpath('config')
+  M.command = { 'pi', '--no-context-files', '--no-skills', '--system-prompt', cfg .. '/writing.md',
+    '--append-system-prompt', M.seat_file(name) }
+  for _, dir in ipairs({ cfg .. '/skills', M.root .. '/.ipe/skills' }) do
+    if uv.fs_stat(dir) then vim.list_extend(M.command, { '--skill', dir }) end
+  end
   M.seat = name
 end
 function M.switch_seat(name)
@@ -251,6 +257,22 @@ function M.switch_seat(name)
     if M.pane.win and api.nvim_win_is_valid(M.pane.win) then api.nvim_win_close(M.pane.win, true) end
   end
   return reveal(M)
+end
+-- Pi's marks: notes in the page's margin, which move with the text and never
+-- change it. A new set replaces the last; none clears them.
+local marks_ns = api.nvim_create_namespace('ipe-pi-marks')
+function M.mark(b, marks)
+  marks = marks or {}
+  if type(marks) ~= 'table' or #marks > 200 then refuse('0..200 marks required') end
+  local count, found = api.nvim_buf_line_count(b), {}
+  for _, m in ipairs(marks) do
+    if type(m.line) ~= 'number' or m.line < 1 or m.line > count or m.line % 1 ~= 0
+      or type(m.message) ~= 'string' or not m.message:match('%S') then refuse('invalid mark') end
+    found[#found + 1] = { lnum = m.line - 1, col = 0, severity = vim.diagnostic.severity.INFO, source = 'pi', message = m.message }
+  end
+  vim.diagnostic.reset(marks_ns, b)
+  vim.diagnostic.set(marks_ns, b, found)
+  return { marked = #found, revision = revision(b) }
 end
 -- prose's sites in the page, as hints; again to clear them.
 local prose_ns = api.nvim_create_namespace('ipe-prose')
@@ -291,30 +313,54 @@ function M.setup(opts)
   local data = vim.fn.stdpath('data')
   M.friction_dir, M.log = data .. '/friction', data .. '/edits.jsonl'
   M.env = function()
-    return { NVIM = vim.v.servername, IPE_PI_ID = M.id, IPE_FRICTION = M.friction_dir }
+    return { NVIM = vim.v.servername, IPE_PI_ID = M.id, IPE_FRICTION = M.friction_dir,
+      IPE_GUIDE_LESSONS = data .. '/guide-lessons' }
   end
   if opts.command then M.command = opts.command else M.use_seat(opts.seat or vim.env.IPE_PI_SEAT or 'companion') end
   -- The mechanic works on the setup from home, with no access to the page.
   M.mechanic = { cwd = vim.env.HOME, command = { 'pi', '--append-system-prompt', vim.fn.stdpath('config') .. '/mechanic.md' },
-    env = function() return { IPE_FRICTION = M.friction_dir, IPE_LOG = M.log, IPE_PI_ROOT = M.root } end }
+    env = function() return { IPE_FRICTION = M.friction_dir, IPE_LOG = M.log, IPE_PI_ROOT = M.root,
+      IPE_GUIDE = data .. '/guide.json', IPE_GUIDE_LESSONS = data .. '/guide-lessons' } end }
   -- The log never stands in the way of a write.
   api.nvim_create_autocmd('BufWritePost', { callback = function(ev)
     local ok, err = pcall(M.written, ev.buf)
     if not ok then vim.notify('IPE edit log: ' .. tostring(err), vim.log.levels.WARN) end
   end })
-  api.nvim_create_user_command('IpePi', function() M.capture(false); M.toggle() end, {})
-  api.nvim_create_user_command('IpeSeat', function(c) M.switch_seat(c.args) end,
-    { nargs = 1, complete = function() return M.seats() end })
-  api.nvim_create_user_command('IpeMechanic', function() toggle(M.mechanic) end, {})
-  vim.keymap.set('n', '<leader>pp', function() M.capture(false); M.toggle() end, { desc = 'IPE Pi pane' })
-  vim.keymap.set('n', '<leader>pm', function() toggle(M.mechanic) end, { desc = 'IPE mechanic pane' })
-  vim.keymap.set('n', '<leader>pa', function() M.prose() end, { desc = 'IPE prose sites' })
-  vim.keymap.set('n', '<leader>pf', function()
-    vim.ui.input({ prompt = 'Friction: ' }, function(text) M.friction(text) end)
-  end, { desc = 'IPE friction note' })
-  vim.keymap.set('x', '<leader>pp', function()
+  -- One command, :Ipe VERB, and one key per verb under the leader.
+  local function note(text)
+    if text then M.friction(text) else vim.ui.input({ prompt = 'Note to the mechanic: ' }, function(s) M.friction(s) end) end
+  end
+  local d = require('durability')
+  M.verbs = {
+    pi = function() M.capture(false); M.toggle() end,
+    mechanic = function() toggle(M.mechanic) end,
+    seat = function(arg) M.switch_seat(arg) end,
+    sites = function() M.prose() end,
+    note = function(arg) note(arg ~= '' and arg or nil) end,
+    backup = function() vim.notify(('IPE: %d buffer(s) backed up under %s'):format(d.snapshot_all('command'), d.dir)) end,
+    ['backup-path'] = function() local snap, log = d.paths(0); vim.notify(('IPE backup: %s\n            log: %s'):format(snap, log)) end,
+    guide = function() require('ipe.guide').open() end,
+  }
+  api.nvim_create_user_command('Ipe', function(c)
+    local verb, arg = c.args:match('^(%S*)%s*(.-)$')
+    local f = M.verbs[verb ~= '' and verb or 'guide']
+    if not f then refuse('no verb ' .. verb .. '; :Ipe guide lists them') end
+    f(arg)
+  end, { nargs = '*', desc = 'IPE: pi, mechanic, seat NAME, sites, note TEXT, backup, backup-path, guide',
+    complete = function(lead, line)
+      if line:match('^%S+%s+seat%s') then return M.seats() end
+      return vim.tbl_filter(function(v) return v:sub(1, #lead) == lead end, vim.fn.sort(vim.tbl_keys(M.verbs)))
+    end })
+  local key = function(lhs, verb, desc) vim.keymap.set('n', '<leader>' .. lhs, M.verbs[verb], { desc = desc }) end
+  key('p', 'pi', 'Pi pane, with this line')
+  key('m', 'mechanic', 'mechanic pane')
+  key('s', 'sites', 'prose sites: show or clear')
+  key('n', 'note', 'note to the mechanic')
+  key('?', 'guide', 'IPE guide')
+  key('b', 'backup', 'back up now')
+  vim.keymap.set('x', '<leader>p', function()
     M.capture(true); vim.cmd('normal! ' .. string.char(27)); M.reveal()
-  end, { desc = 'IPE Pi whole-line selection' })
+  end, { desc = 'Pi pane, with the selected lines' })
   if vim.env.IPE_PI_AUTOSTART == '1' then
     api.nvim_create_autocmd('VimEnter', { once = true, callback = function() M.capture(false); M.reveal() end })
   end

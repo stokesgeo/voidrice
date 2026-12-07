@@ -58,8 +58,8 @@ reopening. Review first-use plugin downloads before allowing execution.
 Compilers and build tools can execute project code; TeX cleanup is explicit,
 not an editor-exit action.
 
-For live writing, run `ipe-pi FILE` from the intended work root. `,pp` toggles the
-retained Pi pane. Pi reads unsaved text through `ipe_editor`; a requested edit
+For live writing, run `ipe-pi FILE` from the intended work root. `,p` toggles the
+retained Pi pane; `,?` is the key guide. Pi reads unsaved text through `ipe_editor`; a requested edit
 must respect the buffer revision and does not imply a disk save. Undo and save
 explicitly, then reopen the disposable file. See `~/.config/ipe-pi/README.md`
 for transport, backup and recovery limitations. Snapshots do not replace

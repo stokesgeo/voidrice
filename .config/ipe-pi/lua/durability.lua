@@ -174,14 +174,7 @@ function M.setup()
   M.timer = uv.new_timer()
   M.timer:start(M.PERIOD_MS, M.PERIOD_MS, vim.schedule_wrap(function() M.snapshot_all("timer") end))
 
-  vim.api.nvim_create_user_command("IpeBackup", function()
-    local n = M.snapshot_all("command")
-    vim.notify(("durability: %d buffer(s) snapshotted under %s"):format(n, M.dir))
-  end, { desc = "durability: snapshot every modified buffer to the backup lane now" })
-  vim.api.nvim_create_user_command("IpeBackupPath", function()
-    local snap, log = M.paths(0)
-    vim.notify(("durability: snap %s\n            log  %s"):format(snap, log))
-  end, { desc = "durability: where this buffer's backup snapshot and log live" })
+  -- :Ipe backup and :Ipe backup-path (ipe/pi.lua) are its commands.
 end
 
 return M

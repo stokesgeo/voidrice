@@ -4,34 +4,81 @@ Isolated terminal Neovim seat (`NVIM_APPNAME=ipe-pi`). `ipe-pi FILE` opens
 the page and Pi together; run from the intended work root. Ordinary nvim
 is unchanged. No plugins, npm additions, Mac launchers or hub services.
 
-## Writing pane, seats and mechanic
+## The editor
+
+`init.lua` makes a separate Neovim for prose; it shares nothing with the
+ordinary nvim but the leader (`,`) and `,o` for spelling.
+
+- Soft wrap at word ends (`wrap`, `linebreak`, `breakindent`), no line
+  numbers: a paragraph is one long line. `j`/`k` move by screen line; with a
+  count (`3j`) by real lines.
+- Spelling in US English, off until `,o`; `K` looks the word up with `dict`.
+- Safety: persistent undo and swap on; no autowrite, modelines or exrc (a
+  page cannot run code). `durability.lua` snapshots modified pages to a
+  backup lane on idle, a timer and leaving, never saving the page itself.
+- The status line: file, the keys being learned now, line and column.
+
+Every action is a verb of `:Ipe` (Tab completes; `:Ipe` alone opens the
+guide) and a key after the leader:
+
+| Key | `:Ipe` | Does |
+|---|---|---|
+| `,p` | `pi` | Pi pane, with the current line (visual: the selected lines) |
+| `,s` | `sites` | `prose` sites in the page as hints; again clears. `]d`/`[d` step |
+| `,n` | `note [TEXT]` | a note to the mechanic: what got in the way |
+| `,m` | `mechanic` | the mechanic's pane |
+| `,b` | `backup` | snapshot modified pages now; `:Ipe backup-path` shows where |
+| `,?` | `guide` | the key guide |
+| `,o` | | spelling on/off |
+| | `seat NAME` | restart the Pi pane in another seat |
+
+## The key guide
+
+`lua/ipe/guide.lua` teaches Neovim for writing, from `i`/`u`/`w` through
+sentence and paragraph objects (`cis`, `dap`) to spelling and the IPE's keys.
+It watches the keys you type (counts only, never text): a lesson is yours
+after 12 uses on two days, or when you press Enter on it in the guide (Enter
+again: learning again). The first three open lessons show in the status
+line. A slow habit (`llllll`, `jjjjjj`, `xxxxx`, backspacing a word) moves the
+lesson that replaces it to the front, with one hint at most every five
+minutes. Lessons you or Pi add (`KEYS<TAB>what`, one per line in
+`~/.local/share/ipe-pi/guide-lessons`) come first. State:
+`~/.local/share/ipe-pi/guide.json`.
+
+## Writing pane, seats, skills and mechanic
 
 The writing Pi runs as `pi --no-context-files --no-skills --system-prompt
-writing.md --append-system-prompt SEAT`: Pi's tools and Vertrice's
-extensions, but no AGENTS.md (the shared one included), skill list or coding
-prompt. `writing.md` is the standing brief (context kept small, wide reading
-handed to subagents, the live-buffer rules); a seat is one page saying what
-this sitting is for and how its loop runs. `ipe-pi -s NAME` picks one
-(default `companion`) from the project's `.ipe/seats/NAME.md`, then
-`seats/NAME.md` here; `:IpeSeat NAME` restarts the pane in another. Private
-seats belong in the project, never here.
+writing.md --append-system-prompt SEAT --skill skills [--skill .ipe/skills]`:
+Pi's tools and Vertrice's extensions, but no AGENTS.md (the shared one
+included), discovered skills or coding prompt. `writing.md` is the standing
+brief (context kept small, wide reading handed to subagents, the live-buffer
+rules); a seat is one page saying what this sitting is for and how its loop
+runs. `ipe-pi -s NAME` picks one (default `companion`) from the project's
+`.ipe/seats/NAME.md`, then `seats/NAME.md` here; `:Ipe seat NAME` restarts
+the pane in another. Private seats belong in the project, never here.
 
-`,pf` writes a friction note to `~/.local/share/ipe-pi/friction`; the writing
-Pi writes there too (`$IPE_FRICTION`). Each edit Pi applies is marked in the
+Skills are the agent's side of the tools, each only a name and a line in
+context until Pi uses it: `prose` (measure drafts, mark sites, make targets),
+`ipe-seats` (write a seat for a new loop), `ipe-keys` (answer "how do I..."
+with keys and add the lesson to the guide). Writing skills go beside them, as
+`skills/NAME/SKILL.md`, or in the project's `.ipe/skills/` when private; both
+load explicitly, nothing else does. Pi's `ipe_editor` action `mark` puts
+notes in the page's margin at lines: they move with the text, change nothing,
+and the next set replaces them.
+
+`,n` writes a note to `~/.local/share/ipe-pi/friction`; the writing Pi
+writes there too (`$IPE_FRICTION`). Each edit Pi applies is marked in the
 buffer; when the buffer is written, one JSON line per edit goes to
 `~/.local/share/ipe-pi/edits.jsonl`: seat, model, the text before, what Pi
 proposed and what the writer kept. A failed log line warns and never stops
-the write. `,pm` (`:IpeMechanic`) shows the mechanic: a second, ordinary Pi in
-home with `mechanic.md`, the inbox and the log, and no editor identity, so
-it cannot touch the page.
-
-`,o` toggles spelling; `K` looks a word up in `dict`.
+the write. `,m` shows the mechanic: a second, ordinary Pi in home with
+`mechanic.md`, the notes, the log and the guide's counts, and no editor
+identity, so it cannot touch the page.
 
 ## Connection
 
-`,pp` captures the current whole line (visual mode: selected whole lines)
-and reveals/hides the retained Pi terminal. `:IpePi` does the same in normal
-mode. Closing the editor window invalidates the seat; no fallback editor
+`,p` captures the current whole line (visual mode: selected whole lines)
+and reveals/hides the retained Pi terminal. Closing the editor window invalidates the seat; no fallback editor
 is discovered. A hidden live terminal is reused; an exited one is restarted.
 
 Pi's `ipe_editor` reads live lines, revision, cursor, syntactic heading and
@@ -54,8 +101,8 @@ scene rows above the whole-line `[EDIT]` marker refuse. The marker itself
 is editable, matching existing IPE semantics; this is not persistent access
 control. Initial locked frontmatter without a marker locks every row.
 
-`:IpeBackup` and the idle/timer/leave backup lane never save working files.
-`:IpeBackupPath` names the snapshot and append-only diff log. Open a snapshot
+`:Ipe backup` and the idle/timer/leave backup lane never save working files.
+`:Ipe backup-path` names the snapshot and append-only diff log. Open a snapshot
 in another buffer to review/recover, then deliberately write the chosen
 working file. There is no automatic restore or overwrite. Private launcher
 umask protects newly created backups; existing destination permissions are

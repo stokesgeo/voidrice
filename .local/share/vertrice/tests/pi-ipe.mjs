@@ -181,11 +181,15 @@ try {
   check(frame.slice(0, 4), ['pi', '--no-context-files', '--no-skills', '--system-prompt']);
   check(frame[4], path.join(source, '.config/ipe-pi/writing.md'));
   check(frame[6], path.join(source, '.config/ipe-pi/seats/companion.md'));
+  check(frame.slice(7), ['--skill', path.join(source, '.config/ipe-pi/skills')]); // skills: the IPE's only
   await fs.mkdir(path.join(dir, '.ipe/seats'), { recursive: true });
   await fs.writeFile(path.join(dir, '.ipe/seats/companion.md'), 'project companion\n');
   await fs.writeFile(path.join(dir, '.ipe/seats/scene.md'), 'scene\n');
+  await fs.mkdir(path.join(dir, '.ipe/skills'), { recursive: true });
   await remote("require('ipe.pi').use_seat('companion')");
-  check((await command())[6], path.join(root, '.ipe/seats/companion.md'));
+  frame = await command();
+  check(frame[6], path.join(root, '.ipe/seats/companion.md'));
+  check(frame.slice(7), ['--skill', path.join(source, '.config/ipe-pi/skills'), '--skill', path.join(root, '.ipe/skills')]);
   check(JSON.parse(await remote("vim.json.encode(vim.fn.sort(require('ipe.pi').seats()))")), ['companion', 'scene']);
   assert.match(await remote("select(2, pcall(require('ipe.pi').use_seat, 'nope'))"), /no seat named nope/); checks++;
   assert.match(await remote("select(2, pcall(require('ipe.pi').use_seat, '../x'))"), /seat names are/); checks++;
@@ -197,6 +201,54 @@ try {
   assert.match(noteText, /^the pane hid my cursor\n/); checks++;
   assert.match(noteText, /Seat: companion/); checks++;
   check(await remote("tostring((require('ipe.pi').friction('  ')))"), 'nil');
+  // One command with verbs, and a key per verb under the leader.
+  check(JSON.parse(await remote("vim.json.encode(vim.fn.getcompletion('Ipe s', 'cmdline'))")), ['seat', 'sites']);
+  check(JSON.parse(await remote("vim.json.encode(vim.fn.sort(vim.fn.getcompletion('Ipe seat ', 'cmdline')))")), ['companion', 'scene']);
+  assert.match(await remote("select(2, pcall(vim.cmd, 'Ipe nope'))"), /no verb nope/); checks++;
+  await remote("vim.cmd('Ipe note from the command')");
+  const notes = await fs.readdir(path.join(dir, 'data/ipe-pi/friction'));
+  check(notes.length, 2);
+  check(JSON.parse(await remote("vim.json.encode(vim.tbl_map(function(k) return vim.fn.maparg(',' .. k, 'n', false, true).desc end, {'p','m','s','n','?','b','o'}))")),
+    ['Pi pane, with this line', 'mechanic pane', 'prose sites: show or clear', 'note to the mechanic', 'IPE guide', 'back up now', 'Spelling']);
+  check(await remote("vim.fn.maparg(',p', 'x', false, true).desc"), 'Pi pane, with the selected lines');
+  check(JSON.parse(await remote("vim.json.encode(vim.tbl_filter(function(c) return c:match('^Ipe') end, vim.tbl_keys(vim.api.nvim_get_commands({}))))")), ['Ipe']);
+  // Pi's marks: margin notes that change nothing; a new set replaces the last.
+  await remote("vim.api.nvim_buf_set_lines(0,0,-1,true,{'one','two','three'})");
+  s = await call({ action: 'read' });
+  check((await call({ action: 'mark', marks: [{ line: 1, message: 'flat verb' }, { line: 3, message: 'echoes line 1' }] })).marked, 2);
+  const piMarks = "vim.json.encode(vim.tbl_map(function(d) return {d.lnum, d.message, d.source} end, vim.diagnostic.get(0, {namespace = vim.api.nvim_get_namespaces()['ipe-pi-marks']})))";
+  check(JSON.parse(await remote(piMarks)), [[0, 'flat verb', 'pi'], [2, 'echoes line 1', 'pi']]);
+  check((await call({ action: 'read' })).revision, s.revision); // marks never change the text
+  await call({ action: 'mark', path: file, marks: [{ line: 2, message: 'only this' }] });
+  check(JSON.parse(await remote(piMarks)), [[1, 'only this', 'pi']]);
+  await rejects(() => call({ action: 'mark', marks: [{ line: 9, message: 'past the end' }] }), /invalid mark/);
+  await call({ action: 'mark', marks: [] });
+  check(JSON.parse(await remote(piMarks)), []);
+  // The key guide counts typed keys: ciw once (not i or w), a run of l moves
+  // w to the front with a hint; Enter-style toggles mark known, then learning again.
+  await remote("vim.api.nvim_buf_set_lines(0,0,-1,true,{'one two three four five six seven eight'}); vim.api.nvim_win_set_cursor(0,{1,0})");
+  await remote("vim.api.nvim_input('ciwX<Esc>llllll')");
+  const lesson = async k => JSON.parse(await remote(`vim.json.encode(require('ipe.guide').data.lessons[${JSON.stringify(k)}])`));
+  for (let i = 0; (await lesson('ciw')).n !== 1 || !(await lesson('w')).nudged; i++) {
+    if (i > 100) throw new Error('guide did not count ciw');
+    await new Promise(r => setTimeout(r, 30));
+  }
+  check([(await lesson('i')).n, (await lesson('w')).n], [0, 0]);
+  assert.match(await remote("require('ipe.guide').status()"), /^learning w {2}/); checks++;
+  await remote("require('ipe.guide').know('ciw')");
+  check((await lesson('ciw')).known, true);
+  await remote("require('ipe.guide').know('ciw')");
+  check([(await lesson('ciw')).known, (await lesson('ciw')).n], [false, 0]);
+  const saved = JSON.parse(await fs.readFile(path.join(dir, 'data/ipe-pi/guide.json'), 'utf8'));
+  check(saved.lessons.ciw.known, false);
+  // A lesson Pi or the writer added comes first; the writing Pi knows the file.
+  const added = await remote("require('ipe.pi').env().IPE_GUIDE_LESSONS");
+  check(added, path.join(dir, 'data/ipe-pi/guide-lessons'));
+  await fs.writeFile(added, 'gx\topen the link under the cursor\n');
+  const guideBuf = await remote("require('ipe.guide').open()");
+  check(await remote("require('ipe.guide').all()[1].keys"), 'gx');
+  assert.match(await remote(`table.concat(vim.api.nvim_buf_get_lines(${guideBuf},0,-1,true),' | ')`), /Learning now.*gx +open the link/); checks++;
+  await remote("vim.cmd('close')");
   // prose's sites show in the page as hints (byte columns), and clear on the second press.
   await remote("vim.api.nvim_buf_set_lines(0,0,-1,true,{'It turned — like a kite.'})");
   check(await remote("require('ipe.pi').prose()"), '2');
@@ -220,7 +272,7 @@ try {
   const lines = (await fs.readFile(path.join(dir, 'data/ipe-pi/edits.jsonl'), 'utf8')).trim().split('\n');
   check(JSON.parse(lines.at(-1)).kept, 'Three, mine'); // a second write logs nothing new
   // The mechanic pane: from home, with the inbox and log, and no access to the page.
-  await remote(`require('ipe.pi').mechanic.command = {'/bin/sh', '-c', '[ -n "$IPE_PI_ID" ] && echo LEAK; echo "MECH $IPE_FRICTION $IPE_LOG $(pwd)"; sleep 30'}; vim.cmd('IpeMechanic')`);
+  await remote(`require('ipe.pi').mechanic.command = {'/bin/sh', '-c', '[ -n "$IPE_PI_ID" ] && echo LEAK; echo "MECH $IPE_FRICTION $IPE_LOG $(pwd)"; sleep 30'}; vim.cmd('Ipe mechanic')`);
   let mech = '';
   for (let i = 0; !mech.includes('MECH'); i++) {
     if (i > 200) throw new Error('mechanic pane printed nothing');

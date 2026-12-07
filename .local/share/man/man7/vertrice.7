@@ -474,45 +474,60 @@ Its whole frame is a short writing brief and the seat, a page saying what
 the sitting is for: the project's
 .Pa .ipe/seats
 first, then
-.Pa ~/.config/ipe-pi/seats ;
-.Ic :IpeSeat Ar seat
-restarts the pane in another.
-In the editor,
-.Ic ,pp
-shows or hides that terminal and captures the current whole line;
-visual mode captures selected whole lines.
+.Pa ~/.config/ipe-pi/seats .
+Its skills are the IPE's and the project's
+.Pa .ipe/skills ,
+each costing a line until used.
 Pi reads the live unsaved page, not a disk copy.
 Revision-checked edits do not save;
 .Ic :w
 or an explicitly requested save writes the working file.
-.Ic ,o
-toggles spelling and
+Pi can also mark lines with notes in the margin, which change nothing.
+.Pp
+The page is soft-wrapped prose:
+.Ic j
+and
+.Ic k
+move by screen line, the status line shows the keys being learned, and
 .Ic K
 looks a word up.
-.Pp
-.Ic ,pa
-marks the page with
+Every IPE action is a verb of
+.Ic :Ipe
+and a key after the leader
+.Ic \&, :
+.Bl -tag -width 14n -compact
+.It Ic ,p Ns No / Ic pi
+Pi pane, with the current line or the selected lines
+.It Ic ,s Ns No / Ic sites
 .Ic prose
-sites: long sentences, dashes, comparisons with like, adverbs, filter words
-and repeats.
+sites in the page (long sentences, dashes, like-comparisons, adverbs, filter
+words, repeats); again to clear;
+.Ic ]d
+steps through them and Pi's marks
+.It Ic ,n Ns No / Ic note
+a note to the mechanic: what got in the way
+.It Ic ,m Ns No / Ic mechanic
+the mechanic, a second Pi that improves the setup from those notes and the
+edit log (each edit Pi applied, once written, with what you kept of it)
+.It Ic ,o
+spelling
+.It Ic ,b Ns No / Ic backup
+snapshot modified named buffers without saving them;
+.Ic :Ipe backup-path
+shows where
+.It Ic ,? Ns No / Ic guide
+the key guide: what you are learning, what is next and what you know,
+counted from the keys you use
+.It Ic :Ipe seat Ar name
+restart the pane in another seat
+.El
+.Pp
 .Ic prose Cm target
 measures a writer's own prose into targets, and
 .Ic prose Cm check
 holds a passage against them; the writing Pi checks its drafts against the
 project's
 .Pa .ipe/targets.json .
-.Pp
-.Ic ,pf
-writes a friction note: what got in the way.
-.Ic ,pm
-shows the mechanic, a second Pi that works on the setup itself from those
-notes and from the edit log, which records each edit Pi applied, once
-written, with what you kept of it.
-.Pp
-.Ic :IpeBackup
-snapshots modified named buffers without saving the working files;
-.Ic :IpeBackupPath
-shows the recovery paths.
 Snapshots normalize to LF plus a final newline and are not exact-format
 backups; unnamed editing and recovery are not supported by the Pi binding.
 See

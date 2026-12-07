@@ -85,7 +85,7 @@
     <g font-size="25" fill="#eee8da">
       <text x="80" y="797">In your work folder:</text>
       <text x="80" y="843">ipe-pi FILE</text>
-      <text x="80" y="889">,pp  line / selection + Pi pane</text>
+      <text x="80" y="889">,p   line / selection + Pi  ,? guide</text>
       <text x="80" y="935">:w   explicitly save the page</text>
       <text x="690" y="797">Super+drag       move</text>
       <text x="690" y="843">Super+right-drag resize</text>
