@@ -137,11 +137,13 @@ def baseline(src):
 
 
 def partial(src, patch, strip):
-    """Apply what applies; each hunk that does not is left beside its file as .rej."""
+    """Apply what applies exactly (no fuzz: a hunk that only nearly fits would
+    change upstream's new code unseen); each hunk that does not is left beside
+    its file as .rej."""
     if re.search(r'^diff --git ', patch.read_text(), re.M):
         cmd = ['git', '-C', str(src), 'apply', f'-p{strip}', '--reject', str(patch)]
     else:
-        cmd = ['patch', f'-p{strip}', '-f', '-s', '-i', str(patch)]
+        cmd = ['patch', f'-p{strip}', '-F0', '-f', '-s', '-i', str(patch)]
     subprocess.run(cmd, cwd=src, stdin=subprocess.DEVNULL, capture_output=True)
 
 
@@ -167,8 +169,11 @@ def carry(name, tag, src, patch, failure, checks, scratch, strip):
     account = done.stdout.strip()
     if done.returncode:
         raise Refused(f'Pi failed ({done.returncode}): {done.stderr.strip()[-300:]}', account)
-    for leftover in [*src.rglob('*.rej'), *src.rglob('*.orig')]:
-        leftover.unlink()
+    # The rejects and backups the partial apply made; never upstream's own files.
+    made = git(src, 'ls-files', '-z', '--others').stdout.split('\0')
+    for leftover in made:
+        if leftover.endswith(('.rej', '.orig')):
+            (src / leftover).unlink()
     git(src, 'add', '-A')
     # The patch keeps its form: -p0 paths have no a/ and b/.
     new = git(src, 'diff', '--cached', *(['--no-prefix'] if strip == 0 else []), 'HEAD').stdout

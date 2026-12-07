@@ -54,6 +54,7 @@ class Repair(unittest.TestCase):
         release.mkdir()
         (release / 'a.c').write_text('int a;\nint x = 1;\n')
         (release / 'b.c').write_text('int b;\nlong y = 1;\n')
+        (release / 'config.h.orig').write_text('upstream ships this\n')  # not a leftover
         (self.state / 'wanted').write_text('int b;\nlong y = 2;\n')
         self.patch = self.home / 'assets/node.patch'
         self.patch.write_text(OLD)
@@ -87,6 +88,7 @@ class Repair(unittest.TestCase):
         self.assertIn('--- b.c\n+++ b.c\n', new)
         self.assertNotIn('b/b.c', new)
         self.assertNotIn('.rej', new)
+        self.assertNotIn('config.h.orig', new, "upstream's own .orig is not removed")
         report = (self.home / '.local/state/vertrice/reports/node-v9.md').read_text()
         self.assertIn("**Model:** Pi's default", report)
         self.assertIn('Carried the hunk', report)
