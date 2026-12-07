@@ -225,6 +225,15 @@ class Setup(unittest.TestCase):
         self.assertEqual((self.assets / 'crush.patch').read_text(), 'patch\n')
         self.assertFalse(self.leftovers(), 'work left behind')
 
+    def test_patch_option_takes_a_relative_path(self):
+        (self.home / 'candidate.patch').write_text('candidate\n')
+        r = subprocess.run([sys.executable, str(SETUP), '--tag', 'v1.0.0', '--patch', 'candidate.patch'],
+                           env=self.env, cwd=self.home, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        applied = [l for l in self.log.read_text().splitlines() if ' apply ' in l]
+        self.assertTrue(applied and applied[0].endswith(f' apply {self.home}/candidate.patch'), applied)
+        self.assertEqual(self.selected()['patch_sha256'], hashlib.sha256(b'candidate\n').hexdigest())
+
     def test_release_age(self):
         newest = runpy.run_path(str(SETUP))['newest_release']
         now = datetime.datetime(2026, 11, 29, tzinfo=datetime.timezone.utc)

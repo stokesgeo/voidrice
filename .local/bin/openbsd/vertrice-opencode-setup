@@ -571,7 +571,7 @@ def main(argv):
     # --patch FILE: build with FILE instead, and no repair (vertrice-patch-repair's proof).
     patch, repairs = assets / 'opencode.patch', True
     if argv[2:3] == ['--patch'] and len(argv) == 4:
-        patch, repairs, argv = Path(argv[3]), False, argv[:2]
+        patch, repairs, argv = Path(argv[3]).resolve(), False, argv[:2]
     try:
         adopt()
     except (OSError, ValueError) as error:

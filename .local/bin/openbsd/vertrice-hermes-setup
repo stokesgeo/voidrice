@@ -223,7 +223,7 @@ def setup(argv):
     # --patch FILE: build with FILE instead, and no repair (vertrice-patch-repair's proof).
     patch, repairs = assets / 'hermes.patch', True
     if argv[2:3] == ['--patch'] and len(argv) == 4:
-        patch, repairs, argv = Path(argv[3]), False, argv[:2]
+        patch, repairs, argv = Path(argv[3]).resolve(), False, argv[:2]
     if argv[:1] == ['--tag'] and len(argv) == 2:
         tags = [argv[1]]
     elif not argv:
