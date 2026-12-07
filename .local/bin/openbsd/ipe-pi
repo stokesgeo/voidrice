@@ -1,8 +1,19 @@
 #!/bin/sh
-# Dedicated editor and native Pi terminal; no discovery or existing-editor mutation.
+# ipe-pi [-s seat] [file...]: the IPE, a dedicated Neovim with the writing Pi
+# in a pane, seated with seat (default companion: the project's .ipe/seats,
+# then ~/.config/ipe-pi/seats). Run it from the work's root. No discovery or
+# existing-editor mutation.
 set -eu
 umask 077
+seat=companion
+# Only a leading -s is ours; everything else is Neovim's.
+if [ "${1-}" = -s ]; then
+	[ $# -ge 2 ] || { echo 'usage: ipe-pi [-s seat] [file...]' >&2; exit 2; }
+	seat=$2
+	shift 2
+fi
 export NVIM_APPNAME=ipe-pi
 export IPE_PI_AUTOSTART=1
 export IPE_PI_ROOT="$PWD"
+export IPE_PI_SEAT="$seat"
 exec nvim "$@"

@@ -468,8 +468,15 @@ the list is not.
 .Pp
 Super+a opens Pi.
 From the intended work directory,
-.Ic ipe-pi Ar file
-opens the page with a retained Pi terminal beside it.
+.Ic ipe-pi Oo Fl s Ar seat Oc Ar file
+opens the page with a retained writing Pi beside it.
+Its whole frame is a short writing brief and the seat, a page saying what
+the sitting is for: the project's
+.Pa .ipe/seats
+first, then
+.Pa ~/.config/ipe-pi/seats ;
+.Ic :IpeSeat Ar seat
+restarts the pane in another.
 In the editor,
 .Ic ,pp
 shows or hides that terminal and captures the current whole line;
@@ -478,6 +485,17 @@ Pi reads the live unsaved page, not a disk copy.
 Revision-checked edits do not save;
 .Ic :w
 or an explicitly requested save writes the working file.
+.Ic ,o
+toggles spelling and
+.Ic K
+looks a word up.
+.Pp
+.Ic ,pf
+writes a friction note: what got in the way.
+.Ic ,pm
+shows the mechanic, a second Pi that works on the setup itself from those
+notes and from the edit log, which records each edit Pi applied, once
+written, with what you kept of it.
 .Pp
 .Ic :IpeBackup
 snapshots modified named buffers without saving the working files;

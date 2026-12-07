@@ -15,8 +15,10 @@ export default function (pi: ExtensionAPI) {
       }, { additionalProperties: false }), { minItems: 1, maxItems: 128 })),
     }, { additionalProperties: false }),
     executionMode: 'sequential',
-    async execute(_id, params, signal) {
-      try { const result = await editorRequest(params, signal); return { content: [{ type: 'text', text: JSON.stringify(result) }], details: result }; }
+    async execute(_id, params, signal, _update, ctx) {
+      // The model rides along so the IPE's edit log can say whose edit the writer kept.
+      const model = ctx?.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined;
+      try { const result = await editorRequest({ ...params, model }, signal); return { content: [{ type: 'text', text: JSON.stringify(result) }], details: result }; }
       catch (error) { return { content: [{ type: 'text', text: error.message }], details: { error: error.message }, isError: true }; }
     },
   });

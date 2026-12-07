@@ -10,5 +10,14 @@ vim.o.termguicolors = false
 vim.o.undofile = true
 vim.o.swapfile = true
 vim.o.fixendofline = false
+-- Prose: soft wrap at word ends, no line numbers; ,o toggles spelling and K
+-- looks a word up in the dictionary (vertrice-dict-setup).
+vim.o.wrap = true
+vim.o.linebreak = true
+vim.o.breakindent = true
+vim.o.number = false
+vim.o.spelllang = 'en_us'
+vim.o.keywordprg = 'dict'
+vim.keymap.set('n', '<leader>o', function() vim.wo.spell = not vim.wo.spell end, { desc = 'Spelling' })
 require('durability').setup()
 require('ipe.pi').setup()

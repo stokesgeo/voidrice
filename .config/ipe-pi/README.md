@@ -4,6 +4,31 @@ Isolated terminal Neovim seat (`NVIM_APPNAME=ipe-pi`). `ipe-pi FILE` opens
 the page and Pi together; run from the intended work root. Ordinary nvim
 is unchanged. No plugins, npm additions, Mac launchers or hub services.
 
+## Writing pane, seats and mechanic
+
+The writing Pi runs as `pi --no-context-files --no-skills --system-prompt
+writing.md --append-system-prompt SEAT`: Pi's tools and Vertrice's
+extensions, but no AGENTS.md (the shared one included), skill list or coding
+prompt. `writing.md` is the standing brief (context kept small, wide reading
+handed to subagents, the live-buffer rules); a seat is one page saying what
+this sitting is for and how its loop runs. `ipe-pi -s NAME` picks one
+(default `companion`) from the project's `.ipe/seats/NAME.md`, then
+`seats/NAME.md` here; `:IpeSeat NAME` restarts the pane in another. Private
+seats belong in the project, never here.
+
+`,pf` writes a friction note to `~/.local/share/ipe-pi/friction`; the writing
+Pi writes there too (`$IPE_FRICTION`). Each edit Pi applies is marked in the
+buffer; when the buffer is written, one JSON line per edit goes to
+`~/.local/share/ipe-pi/edits.jsonl`: seat, model, the text before, what Pi
+proposed and what the writer kept. A failed log line warns and never stops
+the write. `,pm` (`:IpeMechanic`) shows the mechanic: a second, ordinary Pi in
+home with `mechanic.md`, the inbox and the log, and no editor identity, so
+it cannot touch the page.
+
+`,o` toggles spelling; `K` looks a word up in `dict`.
+
+## Connection
+
 `,pp` captures the current whole line (visual mode: selected whole lines)
 and reveals/hides the retained Pi terminal. `:IpePi` does the same in normal
 mode. Closing the editor window invalidates the seat; no fallback editor

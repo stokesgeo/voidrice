@@ -1,7 +1,8 @@
 // Reads the owner's ~/.agents/AGENTS.md once per process and appends it to the
 // prompt. Cheap file checks only: a regular file, not a symlink, owned by this
 // user, at most 128 KiB, valid UTF-8. Path and SHA-256 are shown on request
-// (/shared-home), not in every prompt.
+// (/shared-home), not in every prompt. It is a context file like any other:
+// with --no-context-files (the IPE's writing pane) it stays out.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -46,6 +47,7 @@ export default function sharedInstructions(pi) {
   });
   pi.on('session_start', (_event, ctx) => { capture(ctx); });
   pi.on('before_agent_start', (event, ctx) => {
+    if (event.systemPromptOptions?.contextFiles?.length === 0) return;
     const data = capture(ctx);
     if (data.status !== 'loaded') return;
     return { systemPrompt: event.systemPrompt + '\n\nOwner instructions from ~/.agents/AGENTS.md:\n' + data.text };

@@ -1,7 +1,10 @@
 -- Pi transport/presentation around the unchanged IPE transaction core and
--- locally corrected backup core.
-local M = { pane = nil, selection = nil }
+-- locally corrected backup core. Two panes: the writing Pi (M.pane, started
+-- from M.command with this sitting's seat) and the mechanic (M.mechanic),
+-- which improves the setup from friction notes and the edit log.
+local M = { pane = nil, selection = nil, tracked = {} }
 local api, uv = vim.api, vim.uv
+local ns = api.nvim_create_namespace('ipe-pi-edits')
 local function refuse(s) error('IPE Pi: ' .. s, 0) end
 local function canonical(p)
   local absolute = vim.fs.normalize(vim.fn.fnamemodify(p, ':p'))
@@ -128,7 +131,49 @@ local function dispatch(q)
   end)
   vim.fn.delete(request)
   if not ok then error(result, 0) end
+  M.track(b, q.operations, q.model)
   return { result = result, revision = revision(b), saved = false }
+end
+-- Mark each applied edit where it now lies (the core applies them in line
+-- order without overlap), so a later write can log what the writer kept.
+function M.track(b, operations, model)
+  local ordered = vim.deepcopy(operations)
+  table.sort(ordered, function(x, y) return x.start < y.start end)
+  local shift = 0
+  for _, op in ipairs(ordered) do
+    local after = op.after == '' and {} or vim.split(op.after, '\n', { plain = true })
+    local row = op.start - 1 + shift
+    local last = #after > 0 and after[#after] or ''
+    local id = api.nvim_buf_set_extmark(b, ns, row, 0, { right_gravity = false, end_right_gravity = true,
+      end_row = row + math.max(#after - 1, 0), end_col = #after > 0 and #last or 0, strict = false })
+    M.tracked[b] = M.tracked[b] or {}
+    table.insert(M.tracked[b], { id = id, before = op.before, proposed = op.after, model = model,
+      seat = M.seat, time = os.date('!%Y-%m-%dT%H:%M:%SZ') })
+    shift = shift + #after - #vim.split(op.before, '\n', { plain = true })
+  end
+end
+function M.written(b)
+  local edits = M.tracked[b]
+  if not edits then return end
+  M.tracked[b] = nil
+  vim.fn.mkdir(vim.fs.dirname(M.log), 'p', 448)
+  local f = assert(io.open(M.log, 'a'))
+  for _, e in ipairs(edits) do
+    local m = api.nvim_buf_get_extmark_by_id(b, ns, e.id, { details = true })
+    local kept = ''
+    if m[1] then  -- an undo can leave a mark past its line's end: clamp it to the text
+      local er = math.min(m[3].end_row, api.nvim_buf_line_count(b) - 1)
+      local ec = math.min(m[3].end_col, #api.nvim_buf_get_lines(b, er, er + 1, true)[1])
+      local sr = math.min(m[1], er)
+      local sc = math.min(m[2], #api.nvim_buf_get_lines(b, sr, sr + 1, true)[1])
+      if sr == er then sc = math.min(sc, ec) end
+      kept = table.concat(api.nvim_buf_get_text(b, sr, sc, er, ec, {}), '\n')
+    end
+    api.nvim_buf_del_extmark(b, ns, e.id)
+    f:write(vim.json.encode({ time = e.time, written = os.date('!%Y-%m-%dT%H:%M:%SZ'), seat = e.seat,
+      model = e.model, path = api.nvim_buf_get_name(b), before = e.before, proposed = e.proposed, kept = kept }) .. '\n')
+  end
+  f:close()
 end
 function M.rpc(encoded)
   local ok, result = pcall(function()
@@ -137,17 +182,17 @@ function M.rpc(encoded)
   end)
   return vim.json.encode(ok and { ok = true, result = result } or { ok = false, error = tostring(result) })
 end
-function M.alive()
-  return M.pane and api.nvim_buf_is_valid(M.pane.buf) and vim.fn.jobwait({ M.pane.job }, 0)[1] == -1 or false
+local function alive(s)
+  return s.pane and api.nvim_buf_is_valid(s.pane.buf) and vim.fn.jobwait({ s.pane.job }, 0)[1] == -1 or false
 end
-function M.reveal()
+local function reveal(s)
   primary()
-  if M.pane and M.pane.win and api.nvim_win_is_valid(M.pane.win) and M.alive() then
-    api.nvim_set_current_win(M.pane.win); return 'shown'
+  if s.pane and s.pane.win and api.nvim_win_is_valid(s.pane.win) and alive(s) then
+    api.nvim_set_current_win(s.pane.win); return 'shown'
   end
-  if M.pane and not M.alive() then
-    if api.nvim_buf_is_valid(M.pane.buf) then api.nvim_buf_delete(M.pane.buf, { force = true }) end
-    M.pane = nil
+  if s.pane and not alive(s) then
+    if api.nvim_buf_is_valid(s.pane.buf) then api.nvim_buf_delete(s.pane.buf, { force = true }) end
+    s.pane = nil
   end
   api.nvim_set_current_win(M.win)
   local right = vim.o.columns / vim.o.lines > 2.8
@@ -155,22 +200,66 @@ function M.reveal()
   local w = api.nvim_get_current_win()
   if right then api.nvim_win_set_width(w, math.max(1, math.floor(vim.o.columns * 0.4)))
   else api.nvim_win_set_height(w, math.max(1, math.floor(vim.o.lines * 0.4))) end
-  if M.pane then api.nvim_win_set_buf(w, M.pane.buf); M.pane.win = w; return 'shown' end
+  if s.pane then api.nvim_win_set_buf(w, s.pane.buf); s.pane.win = w; return 'shown' end
   local b = api.nvim_create_buf(false, true)
   api.nvim_win_set_buf(w, b)
-  local job = vim.fn.jobstart(M.command, { term = true, cwd = M.root,
-    env = { NVIM = vim.v.servername, IPE_PI_ID = M.id } })
+  local job = vim.fn.jobstart(s.command, { term = true, cwd = s.cwd or M.root, env = s.env() })
   if job <= 0 then api.nvim_win_close(w, true); refuse('Pi process failed to start') end
-  M.pane = { buf = b, job = job, win = w }
+  s.pane = { buf = b, job = job, win = w }
   vim.bo[b].bufhidden = 'hide'
   vim.cmd('startinsert')
   return 'opened'
 end
-function M.toggle()
-  if M.pane and M.pane.win and api.nvim_win_is_valid(M.pane.win) and M.alive() then
-    api.nvim_win_close(M.pane.win, true); api.nvim_set_current_win(M.win); return 'hidden'
+local function toggle(s)
+  if s.pane and s.pane.win and api.nvim_win_is_valid(s.pane.win) and alive(s) then
+    api.nvim_win_close(s.pane.win, true); api.nvim_set_current_win(M.win); return 'hidden'
   end
-  return M.reveal()
+  return reveal(s)
+end
+function M.alive() return alive(M) end
+function M.reveal() return reveal(M) end
+function M.toggle() return toggle(M) end
+-- Seats: the project's .ipe/seats first, then the ones Vertrice ships.
+function M.seat_file(name)
+  if type(name) ~= 'string' or not name:match('^[%w_-]+$') then refuse('seat names are letters, digits, - and _') end
+  for _, dir in ipairs({ M.root .. '/.ipe/seats', vim.fn.stdpath('config') .. '/seats' }) do
+    if uv.fs_stat(dir .. '/' .. name .. '.md') then return dir .. '/' .. name .. '.md' end
+  end
+  refuse('no seat named ' .. name)
+end
+function M.seats()
+  local names = {}
+  for _, dir in ipairs({ M.root .. '/.ipe/seats', vim.fn.stdpath('config') .. '/seats' }) do
+    for name in (uv.fs_stat(dir) and vim.fs.dir(dir) or function() end) do
+      if name:match('%.md$') then names[name:gsub('%.md$', '')] = true end
+    end
+  end
+  return vim.tbl_keys(names)
+end
+-- The writing Pi: Pi's tools and extensions, with no context files, skills or
+-- coding prompt; the writing brief and the seat are its whole frame.
+function M.use_seat(name)
+  M.command = { 'pi', '--no-context-files', '--no-skills', '--system-prompt',
+    vim.fn.stdpath('config') .. '/writing.md', '--append-system-prompt', M.seat_file(name) }
+  M.seat = name
+end
+function M.switch_seat(name)
+  M.use_seat(name)
+  if alive(M) then
+    vim.fn.jobstop(M.pane.job)
+    vim.fn.jobwait({ M.pane.job }, 2000)
+    if M.pane.win and api.nvim_win_is_valid(M.pane.win) then api.nvim_win_close(M.pane.win, true) end
+  end
+  return reveal(M)
+end
+function M.friction(text)
+  if type(text) ~= 'string' or not text:match('%S') then return end
+  vim.fn.mkdir(M.friction_dir, 'p', 448)
+  local b = api.nvim_win_get_buf(M.win)
+  local where = api.nvim_buf_get_name(b) .. ':' .. api.nvim_win_get_cursor(M.win)[1]
+  local file = M.friction_dir .. '/' .. os.date('%Y%m%d-%H%M%S') .. '-' .. uv.hrtime() % 100000 .. '.md'
+  vim.fn.writefile({ text, '', 'From: the writer', 'Seat: ' .. tostring(M.seat), 'At: ' .. where }, file)
+  return file
 end
 function M.setup(opts)
   if M.id then return end
@@ -179,9 +268,29 @@ function M.setup(opts)
   if M.root == '' then refuse('filesystem root is not a seat root') end
   M.id = vim.fn.sha256(uv.random(32))
   M.win = api.nvim_get_current_win()
-  M.command = opts.command or { 'pi' }
+  local data = vim.fn.stdpath('data')
+  M.friction_dir, M.log = data .. '/friction', data .. '/edits.jsonl'
+  M.env = function()
+    return { NVIM = vim.v.servername, IPE_PI_ID = M.id, IPE_FRICTION = M.friction_dir }
+  end
+  if opts.command then M.command = opts.command else M.use_seat(opts.seat or vim.env.IPE_PI_SEAT or 'companion') end
+  -- The mechanic works on the setup from home, with no access to the page.
+  M.mechanic = { cwd = vim.env.HOME, command = { 'pi', '--append-system-prompt', vim.fn.stdpath('config') .. '/mechanic.md' },
+    env = function() return { IPE_FRICTION = M.friction_dir, IPE_LOG = M.log, IPE_PI_ROOT = M.root } end }
+  -- The log never stands in the way of a write.
+  api.nvim_create_autocmd('BufWritePost', { callback = function(ev)
+    local ok, err = pcall(M.written, ev.buf)
+    if not ok then vim.notify('IPE edit log: ' .. tostring(err), vim.log.levels.WARN) end
+  end })
   api.nvim_create_user_command('IpePi', function() M.capture(false); M.toggle() end, {})
+  api.nvim_create_user_command('IpeSeat', function(c) M.switch_seat(c.args) end,
+    { nargs = 1, complete = function() return M.seats() end })
+  api.nvim_create_user_command('IpeMechanic', function() toggle(M.mechanic) end, {})
   vim.keymap.set('n', '<leader>pp', function() M.capture(false); M.toggle() end, { desc = 'IPE Pi pane' })
+  vim.keymap.set('n', '<leader>pm', function() toggle(M.mechanic) end, { desc = 'IPE mechanic pane' })
+  vim.keymap.set('n', '<leader>pf', function()
+    vim.ui.input({ prompt = 'Friction: ' }, function(text) M.friction(text) end)
+  end, { desc = 'IPE friction note' })
   vim.keymap.set('x', '<leader>pp', function()
     M.capture(true); vim.cmd('normal! ' .. string.char(27)); M.reveal()
   end, { desc = 'IPE Pi whole-line selection' })

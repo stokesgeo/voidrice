@@ -172,6 +172,58 @@ try {
       console.log('PASS actual Pi extension read/apply/read/separate-save/read with deterministic local provider; no real-model claim');
     } finally { await new Promise(resolve => server.close(resolve)); }
   }
+  // Seats: the writing Pi's whole frame is the writing brief plus the seat,
+  // with no context files or skills; the project's seats come first.
+  const root = await fs.realpath(dir);
+  const command = async () => JSON.parse(await remote("vim.json.encode(require('ipe.pi').command)"));
+  await remote("require('ipe.pi').use_seat('companion')"); // the native flow above replaced the command
+  let frame = await command();
+  check(frame.slice(0, 4), ['pi', '--no-context-files', '--no-skills', '--system-prompt']);
+  check(frame[4], path.join(source, '.config/ipe-pi/writing.md'));
+  check(frame[6], path.join(source, '.config/ipe-pi/seats/companion.md'));
+  await fs.mkdir(path.join(dir, '.ipe/seats'), { recursive: true });
+  await fs.writeFile(path.join(dir, '.ipe/seats/companion.md'), 'project companion\n');
+  await fs.writeFile(path.join(dir, '.ipe/seats/scene.md'), 'scene\n');
+  await remote("require('ipe.pi').use_seat('companion')");
+  check((await command())[6], path.join(root, '.ipe/seats/companion.md'));
+  check(JSON.parse(await remote("vim.json.encode(vim.fn.sort(require('ipe.pi').seats()))")), ['companion', 'scene']);
+  assert.match(await remote("select(2, pcall(require('ipe.pi').use_seat, 'nope'))"), /no seat named nope/); checks++;
+  assert.match(await remote("select(2, pcall(require('ipe.pi').use_seat, '../x'))"), /seat names are/); checks++;
+  check(await remote("require('ipe.pi').seat"), 'companion');
+  // A friction note lands in the mechanic's inbox with where it came from.
+  const note = await remote("require('ipe.pi').friction('the pane hid my cursor')");
+  check(path.dirname(note), path.join(dir, 'data/ipe-pi/friction'));
+  const noteText = await fs.readFile(note, 'utf8');
+  assert.match(noteText, /^the pane hid my cursor\n/); checks++;
+  assert.match(noteText, /Seat: companion/); checks++;
+  check(await remote("tostring((require('ipe.pi').friction('  ')))"), 'nil');
+  // The edit log: on write, each applied edit with what the writer kept. The
+  // first edit adds a line, so the second is found one line further down.
+  await remote("vim.api.nvim_buf_set_lines(0,0,-1,true,{'one','two','three'})");
+  s = await call({ action: 'read' });
+  await call({ action: 'apply', path: file, revision: s.revision, model: 'fixture/m', operations: [
+    { start: 1, before: 'one', after: 'ONE\nONE more' }, { start: 3, before: 'three', after: 'THREE' }] });
+  await remote("vim.api.nvim_buf_set_text(0, 3, 0, 3, 5, {'Three, mine'}); vim.cmd('silent write')");
+  const logged = (await fs.readFile(path.join(dir, 'data/ipe-pi/edits.jsonl'), 'utf8')).trim().split('\n').map(x => JSON.parse(x)).slice(-2);
+  check(logged.map(e => [e.before, e.proposed, e.kept, e.model, e.seat]), [
+    ['one', 'ONE\nONE more', 'ONE\nONE more', 'fixture/m', 'companion'],
+    ['three', 'THREE', 'Three, mine', 'fixture/m', 'companion']]);
+  await remote("vim.cmd('silent write')");
+  check((await fs.readFile(path.join(dir, 'data/ipe-pi/edits.jsonl'), 'utf8')).trim().split('\n').length >= 2, true);
+  const lines = (await fs.readFile(path.join(dir, 'data/ipe-pi/edits.jsonl'), 'utf8')).trim().split('\n');
+  check(JSON.parse(lines.at(-1)).kept, 'Three, mine'); // a second write logs nothing new
+  // The mechanic pane: from home, with the inbox and log, and no access to the page.
+  await remote(`require('ipe.pi').mechanic.command = {'/bin/sh', '-c', '[ -n "$IPE_PI_ID" ] && echo LEAK; echo "MECH $IPE_FRICTION $IPE_LOG $(pwd)"; sleep 30'}; vim.cmd('IpeMechanic')`);
+  let mech = '';
+  for (let i = 0; !mech.includes('MECH'); i++) {
+    if (i > 200) throw new Error('mechanic pane printed nothing');
+    await new Promise(r => setTimeout(r, 30));
+    mech = await remote("table.concat(vim.api.nvim_buf_get_lines(require('ipe.pi').mechanic.pane.buf,0,-1,true),'')");
+  }
+  check(mech.includes('LEAK'), false);
+  assert(mech.replace(/\s/g, '').includes(`MECH${path.join(dir, 'data/ipe-pi/friction')}${path.join(dir, 'data/ipe-pi/edits.jsonl')}${process.env.HOME}`), mech); checks++;
+  check(await remote("tostring(require('ipe.pi').alive())"), 'false'); // the writer's pane is separate
+  await remote("local m = require('ipe.pi').mechanic; vim.fn.jobstop(m.pane.job); vim.api.nvim_win_close(m.pane.win, true); vim.api.nvim_set_current_win(require('ipe.pi').win)");
   await remote("vim.api.nvim_buf_set_lines(0, 0, -1, true, {'---', 'state: locked', '---', 'protected', '[EDIT]', 'editable'})");
   s = await call({ action: 'read' });
   await rejects(() => call({ action: 'apply', path: file, revision: s.revision, operations: [{ start: 4, before: 'protected', after: 'bad' }] }), /locked span/);
@@ -229,8 +281,8 @@ try {
   const launchPage = path.join(dir, 'launch.md'), launchSocket = path.join(dir, 'launch.sock');
   await fs.writeFile(launchPage, 'launcher page  \n');
   await fs.mkdir(path.join(dir, 'bin'));
-  await fs.symlink('/bin/cat', path.join(dir, 'bin/pi'));
-  const launched = spawn('/bin/sh', [path.join(source, '.local/bin/openbsd/ipe-pi'), '--headless', '--listen', launchSocket, launchPage],
+  await fs.writeFile(path.join(dir, 'bin/pi'), '#!/bin/sh\nexec cat\n', { mode: 0o700 }); // Pi's flags ignored
+  const launched = spawn('/bin/sh', [path.join(source, '.local/bin/openbsd/ipe-pi'), '-s', 'scene', '--headless', '--listen', launchSocket, launchPage],
     { env: { ...env, PATH: path.join(dir, 'bin') + ':' + env.PATH }, cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] });
   let launchError = ''; launched.stderr.on('data', x => { launchError += x; });
   const probe = code => exec('nvim', ['--server', launchSocket, '--remote-expr', `luaeval(${JSON.stringify(code)})`], { env });
@@ -242,6 +294,7 @@ try {
     }
     check(await fs.realpath((await probe("vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(require('ipe.pi').win))")).stdout.trim()), await fs.realpath(launchPage));
     check(await fs.readFile(launchPage, 'utf8'), 'launcher page  \n');
+    check((await probe("require('ipe.pi').seat")).stdout.trim(), 'scene');
   } finally {
     try { await probe("vim.cmd('qa!')"); } catch {}
     if (launched.exitCode === null) await new Promise(resolve => { launched.once('exit', resolve); setTimeout(() => { launched.kill('SIGTERM'); resolve(); }, 3000).unref(); });

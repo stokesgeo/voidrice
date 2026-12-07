@@ -38,6 +38,10 @@ try {
     check(() => assert(!rendered.includes('LATER-EDIT')));
     check(() => assert(!rendered.includes(snapshot.sha256))); // the SHA is shown on request, not in the prompt
   }
+  // Without context files (pi --no-context-files), the shared ones stay out too.
+  check(() => assert.equal(handlers.before_agent_start({ systemPrompt: base, systemPromptOptions: { contextFiles: [] } }, ctx), undefined));
+  check(() => assert(handlers.before_agent_start({ systemPrompt: base, systemPromptOptions: { contextFiles: [{ path: 'x' }] } }, ctx)
+    .systemPrompt.includes('OWNER-CANONICAL-SENTINEL')));
   check(() => assert.deepEqual(messages, [['vertrice-shared-home', 'shared home: loaded']]));
   await commands['shared-home'].handler('', ctx);
   check(() => assert(String(messages.at(-1)).includes(snapshot.sha256)));
