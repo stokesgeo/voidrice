@@ -33,7 +33,7 @@ The rest follows upstream's own Node build (`script/build-node.ts
 
 - `opencode.patch`: openbsd-x64 as a Node target, and Node in place of
   Bun.file.
-- `checks.md`: what Pi must check when it repairs `opencode.patch`.
+- `checks.md`: what Pi must check when it repairs each patch.
 - `check.py`: the built OpenCode against a loopback provider: it must read a
   file and run a command.
 
@@ -48,21 +48,24 @@ made fresh at each start: what the guard lists as private is refused, and npm
 and other installs, npm list edits and files outside the project are asked
 about. Without the guard OpenCode does not start.
 
-When a new release breaks `opencode.patch` (it does not apply, or the bundle
-or the check fails), `vertrice-patch-repair` has Pi carry it onto it in a fresh clone
-(`checks.md` says what Pi must make pass), then proves Pi's patch by running
-the setup with `--patch`: the whole build and check from a clean start, with no
-second repair. A repaired patch replaces `opencode.patch` (review it as a
-change in the home repository) and is installed. Either way the bar shows ⚠
-and `cat ~/.local/state/vertrice/notices/opencode-repair` names the report, in
+When a new release breaks one of the four patches (`opencode.patch`,
+`node.patch`, `opentui.patch`, `node-pty.patch`: it does not apply, what it
+patches does not build, or the check fails), `vertrice-patch-repair` has Pi
+carry that patch onto a fresh copy of what it patches (`checks.md` has a page
+for each), then proves Pi's patch by running the setup with `--patch`: the
+whole build and check from a clean start. If that proof then fails in another
+patch, that one is repaired the same way and proved with both. A repaired
+patch replaces its file (review it as a change in the home repository) and is
+installed. Either way the bar shows ⚠ and
+`cat ~/.local/state/vertrice/notices/NAME-repair` (`opencode`, `node`,
+`opentui` or `node-pty`) names the report, in
 `~/.local/state/vertrice/reports`: what failed, Pi's account, and how the
-patch changed. Remove that notice once read. Pi
-uses its default model, or the `--model` pattern in
-`~/.config/vertrice/repair-model`: a slow local model will not finish a
-repair in its three hours. When the repair fails, or there
-is no Pi, the current build stays and `notices/opencode` says why; fix the patch
-by hand against that release (`vertrice-opencode-setup --tag vX.Y.Z` to try one). A failure in Node, OpenTUI or node-pty is not the patch's: it
-says what failed and the current build stays.
+patch changed. Remove that notice once read. Pi uses its default model, or the
+`--model` pattern in `~/.config/vertrice/repair-model`: a slow local model
+will not finish a repair in its three hours. When the repair fails, or there
+is no Pi, the current build stays and `notices/opencode` says why; fix the
+patch by hand against that release (`vertrice-opencode-setup --tag vX.Y.Z` to
+try one, `--patch FILE` to build with FILE in place of the patch of its name).
 
 Each generation keeps OpenCode's and OpenTUI's
 licenses (MIT) beside the bundle; node-pty's is among its assets.

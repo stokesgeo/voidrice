@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import sys
 import subprocess
 import tarfile
 import tempfile
@@ -185,13 +186,13 @@ class Setup(unittest.TestCase):
     # --- selection ---
 
     def stub_build(self, fail=()):
-        def build(tag, work, patch):
+        def build(tag, work):
             if tag in fail:
                 raise RuntimeError(f'{tag}: the bundle does not build')
             dist = work / 'dist'
             dist.mkdir()
             (dist / 'opencode.mjs').write_text(tag)
-            return dist, {'tag': tag, 'recipe': self.g['recipe'](patch), 'node': f'26.4.0-{tag[1]:0>12}'}
+            return dist, {'tag': tag, 'recipe': self.g['recipe'](), 'node': f'26.4.0-{tag[1]:0>12}'}
         self.g['build'] = build
 
     def selected(self):
@@ -241,7 +242,7 @@ class Setup(unittest.TestCase):
         failed = self.g['Failed']
         asked = []
 
-        def build(tag, work, patch):
+        def build(tag, work):
             raise failed(f'{tag}: opencode.patch does not apply', 'apply', 'error: patch failed')
         self.g['build'] = build
         self.g['mend'] = lambda tag, failure: asked.append((tag, failure.step)) or 'Pi left no patch'
@@ -261,13 +262,85 @@ class Setup(unittest.TestCase):
         self.assertEqual(self.g['main'](['--tag', 'v2.0.0']), 0)
         self.assertFalse(self.notice.exists())
 
-    def test_the_recipe_follows_the_patch_built(self):
+    def test_the_recipe_follows_the_patches_built(self):
         recipe = self.g['recipe']
-        candidate = self.home / 'candidate.patch'
+        before = recipe()
+        candidate = self.home / 'proof/opentui.patch'
+        candidate.parent.mkdir()
         candidate.write_text('repaired\n')
-        self.assertNotEqual(recipe(self.assets / 'opencode.patch'), recipe(candidate))
-        (self.assets / 'opencode.patch').write_text('repaired\n')
-        self.assertEqual(recipe(self.assets / 'opencode.patch'), recipe(candidate))
+        self.g['chosen']['opentui.patch'] = candidate
+        self.assertNotEqual(recipe(), before, 'a candidate is part of the recipe')
+        (self.assets / 'opentui.patch').write_text('repaired\n')
+        self.assertEqual(recipe(), self.g['recipe']())
+        del self.g['chosen']['opentui.patch']
+        self.assertEqual(recipe(), self.g['recipe'](), 'the installed patch, once it is the candidate')
+
+    def part(self, name='node', patch='node.patch', strip=0):
+        def fresh(dest):
+            (dest / 'tree').mkdir()
+            return dest / 'tree'
+        return self.g['part'](name, '26.4.0', patch, strip, fresh, 'gmake')
+
+    def test_a_part_step_that_fails_names_its_patch(self):
+        part = self.part('opentui', 'opentui.patch', 1)
+        with self.assertRaises(self.g['Failed']) as caught:
+            self.g['step'](part, 'build', 'OpenTUI 26.4.0 does not build', 'sh', '-c', 'echo error: no ABI; exit 3')
+        self.assertEqual((caught.exception.patch, caught.exception.step), ('opentui.patch', 'build'))
+        self.assertIn('error: no ABI', caught.exception.output)
+        self.g['step'](part, 'build', 'never', 'true')
+
+    def test_every_patch_goes_to_repair_unless_it_is_being_proved(self):
+        self.stub_build()
+        self.g['main'](['--tag', 'v1.0.0'])
+        failed, asked = self.g['Failed'], []
+        part = self.part()
+
+        def build(tag, work):
+            raise failed(f'Node 26.4.0: node.patch does not apply', 'apply', 'Hunk #1 FAILED', part)
+        self.g['build'] = build
+        self.g['mend'] = lambda tag, failure: asked.append(failure.patch) or 'Pi left no patch'
+        self.assertEqual(self.g['main'](['--tag', 'v2.0.0']), 1)
+        self.assertEqual(asked, ['node.patch'])
+        self.assertIn('node.patch does not apply; repair failed: Pi left no patch', self.notice.read_text())
+        # Proving a repaired opencode.patch, a failing node.patch is still repaired...
+        candidate = self.home / 'proof/opencode.patch'
+        candidate.parent.mkdir()
+        candidate.write_text('repaired\n')
+        self.g['main'](['--tag', 'v2.0.0', '--patch', str(candidate)])
+        self.assertEqual(asked, ['node.patch'] * 2)
+        # ...but never the one being proved.
+        node = self.home / 'proof/node.patch'
+        node.write_text('repaired\n')
+        self.assertEqual(self.g['main'](['--tag', 'v2.0.0', '--patch', str(candidate), '--patch', str(node)]), 1)
+        self.assertEqual(len(asked), 2)
+        self.assertEqual(self.g['chosen'], {'opencode.patch': candidate, 'node.patch': node})
+
+    def test_mend_gives_the_repair_a_fresh_copy_and_the_proof(self):
+        self.app.mkdir(parents=True)
+        state = self.home / 'repair-state'
+        state.mkdir()
+        repair = self.home / 'repair'
+        repair.write_text(f'import shutil, sys\nopen("{state}/args", "w").write("\\n".join(sys.argv[1:]))\n'
+                          f'shutil.copy(sys.argv[8], "{state}/checks.md")\nsys.exit(1)\n')
+        self.g['REPAIR'] = repair
+        (self.assets / 'checks.md').write_text('## opencode.patch\n\nTypeScript.\n\n## node.patch\n\nNode.\n')
+        candidate = self.home / 'opencode.patch'
+        candidate.write_text('repaired\n')
+        self.g['chosen']['opencode.patch'] = candidate
+        failure = self.g['Failed']('Node 26.4.0 does not build', 'build', 'error', self.part())
+        self.g['run'] = lambda *a, **k: None  # no clone: a Part brings its own copy
+        self.assertEqual(self.g['mend']('v2.0.0', failure), 'failed')
+        args = (state / 'args').read_text().split('\n')
+        self.assertEqual(args[:4], ['-p', '0', 'node', '26.4.0'])
+        self.assertTrue(args[4].endswith('/tree'), args[4])
+        self.assertEqual(args[5], str(self.assets / 'node.patch'))
+        self.assertEqual(args[8:], ['--', sys.executable, str(SETUP.resolve()), '--tag', 'v2.0.0',
+                                    '--patch', str(candidate), '--patch'])
+        page = (state / 'checks.md').read_text()
+        self.assertIn('## Checks\n\nNode.', page)
+        self.assertNotIn('TypeScript', page)
+        self.assertIn('```\ngmake\n```', page)
+        self.assertFalse(list(self.app.glob('repair-*')), 'work left behind')
 
     def test_never_an_older_release(self):
         self.stub_build(fail=('v9.0.0',))

@@ -20,10 +20,11 @@ echo "git $*" >>"$LOG"
 case $1 in
 clone) for d; do :; done; mkdir -p "$d/third_party/vimbubble"
 	echo FSL >"$d/LICENSE.md"; echo MIT >"$d/third_party/vimbubble/LICENSE" ;;
--C) case $3 in
+-C) shift 2; while [ "$1" = -c ]; do shift 2; done
+	case $1 in
 	rev-parse) echo 0123456789012345678901234567890123456789 ;;
-	# --reject is the repair's partial apply; a repaired patch applies.
-	apply) [ "$4" != --reject ] && { [ ! -e "$STATE/fail-apply" ] || grep -q repaired "$4"; } ;;
+	# -p1 --reject is the repair's partial apply; a repaired patch applies.
+	apply) [ "$2" = -p1 ] || [ ! -e "$STATE/fail-apply" ] || grep -q repaired "$2" ;;
 	diff) cat "$STATE/pi-patch" 2>/dev/null; : ;;
 	esac ;;
 esac

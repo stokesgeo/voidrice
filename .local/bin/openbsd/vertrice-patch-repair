@@ -1,23 +1,28 @@
 #!/usr/bin/env python3
 # vertrice:summary=Have Pi carry a setup's patch onto a new release, prove it and report
 # vertrice:hidden=true
-"""vertrice-patch-repair NAME TAG SRC PATCH FAILURE CHECKS -- VERIFY...
+"""vertrice-patch-repair [-p N] NAME TAG SRC PATCH FAILURE CHECKS -- VERIFY...
 
-A setup (vertrice-crush-setup, -hermes-, -opencode-) runs this when its patch
-fails on a new release:
+A setup (vertrice-crush-setup, -hermes-, -opencode-, -lsp-) runs this when one
+of its patches fails on a new release of what it patches:
 
-  SRC      a fresh clone of TAG, in a work directory the setup owns and removes
-  PATCH    the setup's patch (~/.local/share/openbsd/NAME/NAME.patch)
+  NAME     what the patch is to (crush, node, opentui...); names the report
+  SRC      a fresh copy of NAME at TAG (a clone, or an unpacked release, made
+           a git repository here), in a work directory the setup owns and
+           removes; PATCH applies in it with -p N (default 1)
+  PATCH    the setup's patch
   FAILURE  JSON: {"message", "step", "output"}, what failed first
   CHECKS   that product's page for Pi, ready to read: what to make pass; build
            output goes in SRC/../scratch
-  VERIFY   the setup itself, building TAG with a candidate patch (its path is
-           appended) and selecting it; exit 0 means built, checked, installed
+  VERIFY   the setup itself, building with a candidate patch (its path is
+           appended; the file has PATCH's name) and selecting it; exit 0
+           means built, checked, installed
 
-The patch is applied with --reject; Pi (~/.local/bin/openbsd/pi, unattended,
+What applies of the patch is applied, the rest left as .rej files; Pi (~/.local/bin/openbsd/pi, unattended,
 three hours at most) carries the rejected hunks and the failure over in SRC.
-The candidate is everything Pi left changed; it is refused when empty or when
-it drops a test the patch added. Then VERIFY. On success the candidate
+The candidate is everything Pi left changed, under the old patch's explanation
+(the text before its first file); it is refused when empty or when it drops
+a test the patch added. Then VERIFY. On success the candidate
 replaces PATCH. Either way ~/.local/state/vertrice/reports/NAME-TAG.md says
 what failed, Pi's account, the outcome and how the patch changed, and
 notices/NAME-repair points the owner at it.
@@ -49,10 +54,10 @@ TESTS = re.compile(r'^\+\s*(?:func (Test\w+)\(|def (test_\w+)\(|(?:test|it)\(\s*
 BRIEF = '''You are repairing Vertrice's patch to {name} so it works on {name} {tag}.
 Run unattended: nobody will answer questions. Finish, then report.
 
-The working directory is a fresh clone of {name} {tag}. Vertrice's patch was
-applied to it with `git apply --reject`: every hunk that applied is in place,
-and each one that did not is beside its file as a .rej file. Upstream changed
-code the patch touches.
+The working directory is a fresh copy of {name} {tag}, a git repository.
+Vertrice's patch was applied to it: every hunk that applied is in place, and
+each one that did not is beside its file as a .rej file. Upstream changed
+code the patch touches, or the patched code no longer builds or passes.
 
 What failed first: {failure} (the {step} step).
 
@@ -112,11 +117,39 @@ def tests(patch):
     return {next(filter(None, m)) for m in TESTS.findall(patch)}
 
 
-def carry(name, tag, src, patch, failure, checks, scratch):
+def preamble(patch):
+    """The patch's explanation: the text before its first file."""
+    first = re.search(r'^(?:diff |--- |Index: )', patch, re.M)
+    return patch[:first.start()] if first else ''
+
+
+def git(src, *args, **kw):
+    return subprocess.run(['git', '-C', str(src), '-c', 'user.name=vertrice', '-c', 'user.email=vertrice@localhost',
+                           *args], check=True, capture_output=True, text=True, **kw)
+
+
+def baseline(src):
+    """Make an unpacked release a repository, so the patch is its diff."""
+    if not (src / '.git').exists():
+        git(src, 'init', '-q')
+        git(src, 'add', '-A', '-f')
+        git(src, 'commit', '-q', '-m', 'upstream')
+
+
+def partial(src, patch, strip):
+    """Apply what applies; each hunk that does not is left beside its file as .rej."""
+    if re.search(r'^diff --git ', patch.read_text(), re.M):
+        cmd = ['git', '-C', str(src), 'apply', f'-p{strip}', '--reject', str(patch)]
+    else:
+        cmd = ['patch', f'-p{strip}', '-f', '-s', '-i', str(patch)]
+    subprocess.run(cmd, cwd=src, stdin=subprocess.DEVNULL, capture_output=True)
+
+
+def carry(name, tag, src, patch, failure, checks, scratch, strip):
     """Pi's candidate patch and account. Raises Refused."""
     old = patch.read_text()
-    subprocess.run(['git', '-C', str(src), 'apply', '--reject', str(patch)],
-                   stdin=subprocess.DEVNULL, capture_output=True)
+    baseline(src)
+    partial(src, patch, strip)
     rejects = sorted(str(r.relative_to(src)) for r in src.rglob('*.rej'))
     fill = dict(name=name, tag=tag, src=src, scratch=scratch)
     brief = BRIEF.format(**fill, failure=failure['message'], step=failure['step'],
@@ -136,11 +169,12 @@ def carry(name, tag, src, patch, failure, checks, scratch):
         raise Refused(f'Pi failed ({done.returncode}): {done.stderr.strip()[-300:]}', account)
     for leftover in [*src.rglob('*.rej'), *src.rglob('*.orig')]:
         leftover.unlink()
-    subprocess.run(['git', '-C', str(src), 'add', '-A'], check=True, capture_output=True)
-    new = subprocess.run(['git', '-C', str(src), 'diff', '--cached', 'HEAD'], check=True,
-                         capture_output=True, text=True).stdout
+    git(src, 'add', '-A')
+    # The patch keeps its form: -p0 paths have no a/ and b/.
+    new = git(src, 'diff', '--cached', *(['--no-prefix'] if strip == 0 else []), 'HEAD').stdout
     if not new.strip():
         raise Refused('Pi left no patch', account)
+    new = preamble(old) + new
     lost = tests(old) - tests(new)
     if lost:
         raise Refused(f'Pi\'s patch drops tests: {", ".join(sorted(lost))}', account)
@@ -186,6 +220,9 @@ def report(name, tag, failure, account, outcome, old, new):
 
 
 def main(argv):
+    strip = 1
+    if argv[:1] == ['-p'] and len(argv) > 1 and argv[1].isdigit():
+        strip, argv = int(argv[1]), argv[2:]
     if len(argv) < 8 or argv[6] != '--':
         sys.exit(__doc__)
     name, tag, src, patch, failure, checks = argv[0], argv[1], Path(argv[2]), Path(argv[3]), argv[4], argv[5]
@@ -202,8 +239,8 @@ def main(argv):
     scratch.mkdir(exist_ok=True)
     new = account = None
     try:
-        new, account = carry(name, tag, src, patch, failure, checks, scratch)
-        candidate = src.parent / f'{name}.patch'
+        new, account = carry(name, tag, src, patch, failure, checks, scratch, strip)
+        candidate = src.parent / patch.name
         candidate.write_text(new)
         print(f'vertrice-patch-repair: {name} {tag}: building with Pi\'s patch')
         done = subprocess.run([*verify, str(candidate)], stdin=subprocess.DEVNULL, capture_output=True, text=True)

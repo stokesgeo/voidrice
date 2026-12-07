@@ -1,18 +1,28 @@
 #!/usr/bin/env python3
-# vertrice:summary=Build, check and select the shell linter for OpenBSD ksh
+# vertrice:summary=Build, check and select the newest shell linter for OpenBSD ksh a week old
+# vertrice:args=[--tag vX.Y.Z [--patch FILE]]
 
-"""vertrice-lsp-setup: build shell-lsp at its pin, with Vertrice's
-patch for OpenBSD ksh, and select it for shell-check and Pi's shell_check.
+"""vertrice-lsp-setup [--tag vX.Y.Z]: build shell-lsp with Vertrice's patch
+for OpenBSD ksh, and select it for shell-check and Pi's shell_check. Without
+--tag: the newest upstream release at least a week old (a hijacked release
+is usually caught by then). Nothing older is ever chosen: when the releases
+cannot be read, the installed one stays.
 
-Steps: clone the pinned tag (shallow) and refuse it unless it is the pinned
-commit, apply ~/.local/share/vertrice/shell-lsp-oksh/shell-lsp-oksh.patch,
-run the short dialect, lint and semantic tests, build, check the binary on a
-good and a bad ksh file, then point ~/.local/share/vertrice-shell-lsp/current
-at the new build, keeping the one before. Go and its modules come through
-Go's own verified channels (GOTOOLCHAIN=auto, proxy.golang.org,
-sum.golang.org). If any step fails, current stays as it was and
-~/.local/state/vertrice/notices/shell-lsp says why. vertrice-update runs this
-on every update; it does nothing when the pin and patch are unchanged."""
+Steps: clone the tag (shallow), apply
+~/.local/share/vertrice/shell-lsp-oksh/shell-lsp-oksh.patch, run the short
+dialect, lint and semantic tests, build, check the binary on a good and a bad
+ksh file, then point ~/.local/share/vertrice-shell-lsp/current at the new
+build, keeping the one before. Go and its modules come through Go's own
+verified channels (GOTOOLCHAIN=auto, proxy.golang.org, sum.golang.org). If a
+step fails, current stays as it was and
+~/.local/state/vertrice/notices/shell-lsp says why. When the patch is at
+fault (it does not apply, its tests fail, it does not build or the check
+fails), vertrice-patch-repair has Pi carry it onto that release (checks.md)
+and proves it by running this setup with --patch, with no second repair; a
+repaired patch replaces shell-lsp-oksh.patch and notices/shell-lsp-repair
+names the report. vertrice-update runs this on every update; it does nothing
+when the release and patch are unchanged."""
+import datetime
 import hashlib
 import json
 import os
@@ -21,25 +31,49 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.request
 
 UPSTREAM = 'https://github.com/stubbedev/shell-lsp'
-# The pin: a new one is a reviewed change to this file (and the patch).
-TAG = 'v0.5.27'
-COMMIT = '5a417fc0c43b3769e5d876666e5fa2fe7595f9e3'
+RELEASES = 'https://api.github.com/repos/stubbedev/shell-lsp/releases?per_page=20'
+MIN_AGE = datetime.timedelta(days=7)
 PACKAGES = ['./internal/dialect', './internal/lint', './internal/semantic']
 # The exhaustive ShellCheck oracle is not run (-short); nor the timing test.
 SKIP = '^TestCheckTimeGrowsLinearlyWithInputSize$'
 GOOD = '#!/bin/ksh\nset -A names -- one two\nprint -r -- "${names[1]}"\n'
 BAD = '#!/bin/ksh\ntypeset -A values\n'
+TAIL = 200  # lines of a failing step's output kept for the report and for Pi
 
 home = Path(os.environ['HOME'])
-patch = home / '.local/share/vertrice/shell-lsp-oksh/shell-lsp-oksh.patch'
+assets = home / '.local/share/vertrice/shell-lsp-oksh'
 app = home / '.local/share/vertrice-shell-lsp'
 notice = Path(os.environ.get('XDG_STATE_HOME', home / '.local/state')) / 'vertrice/notices/shell-lsp'
+REPAIR = Path(__file__).resolve().parent / 'vertrice-patch-repair'
+
+
+class Failed(RuntimeError):
+    """The patch may be at fault: which step, and the end of what it printed."""
+    def __init__(self, message, step, output=''):
+        super().__init__(message)
+        self.step, self.output = step, output
 
 
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def releases():
+    request = urllib.request.Request(RELEASES, headers={'Accept': 'application/vnd.github+json'})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.load(response)
+
+
+def newest_release(now, listed):
+    """The newest non-draft, non-prerelease tag at least MIN_AGE old."""
+    for r in listed:
+        published = datetime.datetime.fromisoformat(r['published_at'].replace('Z', '+00:00'))
+        if not r['draft'] and not r['prerelease'] and now - published >= MIN_AGE:
+            return r['tag_name']
+    return None
 
 
 def remove(tree):
@@ -56,53 +90,65 @@ def installed():
         return {}
 
 
+def go_env(work):
+    return {'PATH': os.environ.get('PATH', '/bin:/usr/bin:/usr/local/bin'), 'HOME': str(work), 'LANG': 'C', 'TMPDIR': str(work),
+            'GOCACHE': str(work / 'cache'), 'GOMODCACHE': str(work / 'modules'), 'GOTOOLCHAIN': 'auto',
+            'GOPROXY': 'https://proxy.golang.org', 'GOSUMDB': 'sum.golang.org', 'GOFLAGS': '-mod=readonly',
+            'CGO_ENABLED': '0', 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null'}
+
+
+def clone(tag, src, env):
+    subprocess.run(['git', '-c', 'advice.detachedHead=false', 'clone', '-q', '--depth', '1', '--branch', tag, UPSTREAM,
+                    str(src)], check=True, stdin=subprocess.DEVNULL, env=env)
+    return subprocess.run(['git', '-C', str(src), 'rev-parse', 'HEAD'], check=True, env=env,
+                          capture_output=True, text=True).stdout.strip()
+
+
 def check(binary, work):
-    """The ksh88 the patch accepts is clean; ksh93's associative array is SL2101."""
+    """The ksh88 the patch accepts is clean; ksh93's associative array is SL2101.
+    None, or what was wrong."""
     for name, text, status in (('good.ksh', GOOD, 0), ('bad.ksh', BAD, 1)):
         (work / name).write_text(text)
         r = subprocess.run([str(binary), 'check', '-f', 'gcc', str(work / name)], stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, timeout=60)
         if r.returncode != status or (status and 'SL2101' not in r.stdout + r.stderr):
-            raise RuntimeError(f'{TAG}: the built shell-lsp-oksh fails its check')
+            return f'{name} ({text.splitlines()[1]}): exit {r.returncode}, wanted {status}\n{r.stdout}{r.stderr}'
+    return None
 
 
-def build(work):
-    """Build the pin in work; return the source tree. Raises on any failure."""
-    src = work / 'src'
-    run = lambda *a, **k: subprocess.run(a, check=True, stdin=subprocess.DEVNULL, **k)
-    env = {'PATH': os.environ.get('PATH', '/bin:/usr/bin:/usr/local/bin'), 'HOME': str(work), 'LANG': 'C', 'TMPDIR': str(work),
-           'GOCACHE': str(work / 'cache'), 'GOMODCACHE': str(work / 'modules'), 'GOTOOLCHAIN': 'auto',
-           'GOPROXY': 'https://proxy.golang.org', 'GOSUMDB': 'sum.golang.org', 'GOFLAGS': '-mod=readonly',
-           'CGO_ENABLED': '0', 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null'}
-    run('git', '-c', 'advice.detachedHead=false', 'clone', '-q', '--depth', '1', '--branch', TAG, UPSTREAM, str(src),
-        env=env)
-    commit = subprocess.run(['git', '-C', str(src), 'rev-parse', 'HEAD'], check=True, env=env,
-                            capture_output=True, text=True).stdout.strip()
-    if commit != COMMIT:
-        raise RuntimeError(f'{TAG} is {commit}, not the pinned {COMMIT}')
-    try:
-        run('git', '-C', str(src), 'apply', str(patch), env=env)
-    except subprocess.CalledProcessError:
-        raise RuntimeError(f'{TAG}: the patch does not apply')
-    try:
-        run('go', 'test', '-short', '-count=1', '-timeout=600s', '-skip', SKIP, *PACKAGES, cwd=src, env=env)
-    except subprocess.CalledProcessError:
-        raise RuntimeError(f'{TAG}: the patched tests fail')
-    flags = f'-X main.version={TAG.lstrip("v")}+vertrice'
-    run('go', 'build', '-trimpath', '-buildvcs=false', '-ldflags', flags, '-o', str(work / 'shell-lsp-oksh'), '.',
-        cwd=src, env=env)
-    check(work / 'shell-lsp-oksh', work)
-    return src
+def build(tag, work, patch):
+    """Build tag with patch in work; return the source and its commit. Raises Failed when the
+    patch may be at fault, CalledProcessError when the clone is."""
+    src, env, log = work / 'src', go_env(work), work / 'log'
+
+    def step(name, message, *args, **kw):
+        with open(log, 'w') as out:
+            done = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, **kw)
+        if done.returncode:
+            lines = log.read_text(errors='replace').splitlines()
+            raise Failed(f'{tag}: {message}', name, '\n'.join(lines[-TAIL:]))
+
+    commit = clone(tag, src, env)
+    step('apply', 'the patch does not apply', 'git', '-C', str(src), 'apply', str(patch), env=env)
+    step('test', 'the patched tests fail', 'go', 'test', '-short', '-count=1', '-timeout=600s', '-skip', SKIP,
+         *PACKAGES, cwd=src, env=env)
+    flags = f'-X main.version={tag.lstrip("v")}+vertrice'
+    step('build', 'the patched shell-lsp does not build', 'go', 'build', '-trimpath', '-buildvcs=false',
+         '-ldflags', flags, '-o', str(work / 'shell-lsp-oksh'), '.', cwd=src, env=env)
+    wrong = check(work / 'shell-lsp-oksh', work)
+    if wrong:
+        raise Failed(f'{tag}: the built shell-lsp-oksh fails its check', 'check', wrong)
+    return src, commit
 
 
-def install(work, src):
+def install(tag, work, src, commit, patch):
     """Make a generation from work and select it; keep the previous one."""
     before = os.readlink(app / 'current') if (app / 'current').is_symlink() else None
     gen = Path(tempfile.mkdtemp(prefix='gen-', dir=app / 'generations'))
     shutil.copy2(work / 'shell-lsp-oksh', gen / 'shell-lsp-oksh')
     for name, path in (('LICENSE', 'LICENSE'), ('mvdan-sh-LICENSE', 'third_party/mvdan-sh/LICENSE')):
         shutil.copy2(src / path, gen / name)
-    receipt = {'tag': TAG, 'upstream': UPSTREAM, 'commit': COMMIT, 'patch_sha256': sha(patch),
+    receipt = {'tag': tag, 'upstream': UPSTREAM, 'commit': commit, 'patch_sha256': sha(patch),
                'binary_sha256': sha(gen / 'shell-lsp-oksh')}
     (gen / 'installation.json').write_text(json.dumps(receipt, indent=2) + '\n')
     staged = app / ('current.' + gen.name)
@@ -114,30 +160,95 @@ def install(work, src):
     return gen
 
 
+def attempt(tag, patch):
+    """Build and select tag with patch; None, or the Failed that stopped it."""
+    work = Path(tempfile.mkdtemp(prefix='setup-', dir=app))
+    try:
+        src, commit = build(tag, work, patch)
+        gen = install(tag, work, src, commit, patch)
+        print(f'vertrice-lsp-setup: shell-lsp {tag} installed ({gen.name})')
+        notice.unlink(missing_ok=True)
+        return None
+    except Failed as failure:
+        return failure
+    finally:
+        remove(work)
+
+
+def mend(tag, failure, staying):
+    """Have vertrice-patch-repair carry the patch onto tag, proving it by building
+    with this setup's --patch; None, or the notice."""
+    print(f'vertrice-lsp-setup: {failure}; asking Pi to repair the patch')
+    work = Path(tempfile.mkdtemp(prefix='repair-', dir=app))
+    try:
+        env = go_env(work)
+        clone(tag, work / 'src', env)
+        (work / 'failure.json').write_text(json.dumps(
+            {'message': str(failure), 'step': failure.step, 'output': failure.output}))
+        (work / 'checks.md').write_text((assets / 'checks.md').read_text().format(
+            packages=' '.join(PACKAGES), skip=SKIP, scratch=work / 'scratch'))
+        # Pi runs Go with the build's caches and flags.
+        pi_env = dict(os.environ, **{k: v for k, v in env.items() if k.startswith(('GO', 'CGO'))})
+        done = subprocess.run([sys.executable, str(REPAIR), 'shell-lsp', tag, str(work / 'src'),
+                               str(assets / 'shell-lsp-oksh.patch'), str(work / 'failure.json'), str(work / 'checks.md'),
+                               '--', sys.executable, str(Path(__file__).resolve()), '--tag', tag, '--patch'],
+                              env=pi_env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    finally:
+        remove(work)
+    print(done.stdout, end='')
+    if done.returncode == 0:
+        return None
+    why = (done.stderr.strip().splitlines() or ['failed'])[-1].removeprefix('vertrice-patch-repair: ')
+    return f'shell-lsp {failure}; repair failed: {why} ({staying})'
+
+
+def unreadable(why, current):
+    """No release to choose: keep the installed one quietly, or say why there is none."""
+    if current:
+        print(f'vertrice-lsp-setup: {why}; staying on {current}', file=sys.stderr)
+        return 0
+    message = f'shell-lsp {why} (not installed)'
+    notice.parent.mkdir(parents=True, exist_ok=True)
+    notice.write_text(message + '\n')
+    print(f'vertrice-lsp-setup: {message}', file=sys.stderr)
+    return 1
+
+
 def main(argv):
     if os.getuid() == 0:
         sys.exit('vertrice-lsp-setup: run it as yourself, not root')
-    if argv:
-        sys.exit('usage: vertrice-lsp-setup')
+    # --patch FILE: build with FILE instead, and no repair (vertrice-patch-repair's proof).
+    patch, repairs = assets / 'shell-lsp-oksh.patch', True
+    if argv[2:3] == ['--patch'] and len(argv) == 4:
+        patch, repairs, argv = Path(argv[3]).resolve(), False, argv[:2]
+    if argv[:1] == ['--tag'] and len(argv) == 2:
+        tag = argv[1]
+    elif not argv:
+        try:
+            tag = newest_release(datetime.datetime.now(datetime.timezone.utc), releases())
+            if not tag:
+                raise ValueError('no release a week old')
+        except (OSError, ValueError, KeyError) as error:
+            return unreadable(f'cannot read releases ({error})', installed().get('tag'))
+    else:
+        sys.exit('usage: vertrice-lsp-setup [--tag vX.Y.Z [--patch FILE]]')
     now = installed()
-    if now.get('commit') == COMMIT and now.get('patch_sha256') == sha(patch):
-        print(f'vertrice-lsp-setup: shell-lsp {TAG} is up to date')
+    if now.get('tag') == tag and now.get('patch_sha256') == sha(patch):
+        print(f'vertrice-lsp-setup: shell-lsp {tag} is up to date')
         notice.unlink(missing_ok=True)
         return 0
     (app / 'generations').mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix='setup-', dir=app))
-    try:
-        print(f'vertrice-lsp-setup: building shell-lsp {TAG}', flush=True)
-        gen = install(work, build(work))
-        print(f'vertrice-lsp-setup: shell-lsp {TAG} installed ({gen.name})')
-        notice.unlink(missing_ok=True)
-        return 0
-    except (RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as error:
-        failure = str(error) if isinstance(error, RuntimeError) else f'{TAG}: {error}'
-    finally:
-        remove(work)
     staying = f'staying on {now["tag"]}' if now.get('tag') else 'not installed'
-    message = f'shell-lsp {failure} ({staying})'
+    print(f'vertrice-lsp-setup: building shell-lsp {tag}', flush=True)
+    try:
+        failure = attempt(tag, patch)
+        if failure is None:
+            return 0
+        message = mend(tag, failure, staying) if repairs else f'shell-lsp {failure} ({staying})'
+        if message is None:
+            return 0
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as error:
+        message = f'shell-lsp {tag}: {error} ({staying})'
     notice.parent.mkdir(parents=True, exist_ok=True)
     notice.write_text(message + '\n')
     print('vertrice-lsp-setup: ' + message, file=sys.stderr)

@@ -4,7 +4,7 @@
 
 # vertrice-update: update the machine (doas vertrice-upgrade), then yours
 # (--user, which cron runs nightly): Vertrice's files, the newest releases of
-# Pi, Crush, Hermes and OpenCode and the pinned shell linter through their
+# Pi, Crush, Hermes, OpenCode and the shell linter through their
 # setup scripts (the first update installs them), and Neovim's plugins. The
 # setups run at low priority (nice), so they yield to the owner's work. Git refuses to overwrite files you changed: commit or
 # stash them (config stash) and run it again. Cron runs --user --nightly at

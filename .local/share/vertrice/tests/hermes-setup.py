@@ -19,10 +19,11 @@ echo "git $*" >>"@STATE@/log"
 case $1 in
 clone|-c) for d; do :; done; mkdir -p "$d"
 	printf '[[package]]\nname = "cryptography"\nversion = "50.0.2"\n[[package]]\nname = "Pillow"\nversion = "13.0.0"\n[[package]]\nname = "pydantic-core"\nversion = "2.50.1"\n' >"$d/uv.lock" ;;
--C) case $3 in
+-C) shift 2; while [ "$1" = -c ]; do shift 2; done
+	case $1 in
 	rev-parse) echo 0123456789012345678901234567890123456789 ;;
-	# --reject is the repair's partial apply; a repaired patch applies.
-	apply) [ "$4" != --reject ] && { [ ! -e "@STATE@/fail-apply" ] || grep -q repaired "$4"; } ;;
+	# -p1 --reject is the repair's partial apply; a repaired patch applies.
+	apply) [ "$2" = -p1 ] || [ ! -e "@STATE@/fail-apply" ] || grep -q repaired "$2" ;;
 	diff) cat "@STATE@/pi-patch" 2>/dev/null; : ;;
 	esac ;;
 esac
