@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""prose: measure prose, deterministically, against targets measured from a
+writer's own prose. Text comes from the files named, or standard input.
+
+  prose measure [FILE...]           the measures, one per line
+  prose sites [FILE...]             one line per site: FILE:LINE:COL: kind: text
+  prose target CORPUS...            targets (JSON): each measure's 10th, 50th and
+                                    90th percentile over ~300-word stretches
+  prose check -t TARGETS [FILE...]  each measure against its target band;
+                                    exits 1 when any is outside
+
+Markdown frontmatter, headings and [BRACKETED] marker lines are skipped. The
+measures are counts, not judgements: a site is a place to look. Latinate is
+judged by suffix (-tion, -ment, -ity...), a rough stand-in for etymology.
+Rates depend on length: check passages near a stretch's length, or longer;
+a few sentences say little."""
+import bisect
+import json
+import re
+import statistics
+import sys
+
+STRETCH = 300  # words in a corpus stretch for targets
+WORD = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*")
+SENTENCE_END = re.compile(r'[.!?]+[”"’\')\]]*(?=\s|$)')
+ABBREVIATIONS = {'mr', 'mrs', 'ms', 'dr', 'st', 'mt', 'jr', 'sr', 'vs', 'etc', 'no', 'co', 'lt', 'capt', 'col', 'gen'}
+DASH = re.compile(r'—|–|(?<=\w)--(?=\w)|\s--\s')
+LIKE = re.compile(r"\blike\s+(?:(?i:a|an|the|some|his|her|their|its|my|our|your|that|this|those|these|it|him|them)"
+                  r"\b|[A-Z][a-z]+)")
+# "like" after these is the verb, not a comparison: "they like the sea", "I'd like a drink".
+VERB_BEFORE = {'i', 'you', 'we', 'they', 'would', 'do', 'does', 'did', "don't", "didn't", 'to', 'not', 'might', 'may'}
+AS_IF = re.compile(r'\bas (?:if|though)\b', re.I)
+FILTERS = {'saw', 'see', 'sees', 'seeing', 'seen', 'heard', 'hear', 'hears', 'felt', 'feel', 'feels', 'noticed',
+           'notice', 'notices', 'seemed', 'seem', 'seems', 'realized', 'realised', 'realize', 'realise', 'wondered',
+           'wonder', 'watched', 'decided', 'knew', 'thought'}
+NOT_ADVERBS = {'only', 'early', 'family', 'holy', 'ugly', 'belly', 'jelly', 'rally', 'ally', 'bully', 'reply', 'supply',
+               'apply', 'july', 'italy', 'lily', 'silly', 'lonely', 'lovely', 'friendly', 'daily', 'elderly', 'costly',
+               'deadly', 'lively', 'likely', 'unlikely', 'curly', 'hilly', 'chilly', 'jolly', 'folly', 'homely',
+               'kindly', 'manly', 'orderly', 'sly', 'surly', 'wily', 'woolly', 'burly', 'comely', 'courtly', 'fly',
+               'gully', 'tally', 'sully', 'dolly', 'holly', 'molly', 'polly', 'sally', 'billy', 'emily', 'kelly',
+               'anomaly', 'assembly', 'monopoly', 'butterfly', 'dragonfly', 'firefly', 'gadfly', 'melancholy'}
+LATINATE = ('tion', 'sion', 'ment', 'ments', 'ity', 'ities', 'ence', 'ance', 'ious', 'eous', 'uous', 'ive', 'ible',
+            'able', 'ize', 'ized', 'ization', 'ular', 'ature', 'ation', 'ational')
+STOP = set('''the a an and or but if then so of to in on at by for with from as is was were be been being am are it its
+this that these those he she they them his her their we us our you your i me my mine not no nor too very can could would
+should will shall may might must do does did done have has had having there here what which who whom whose when where why
+how all any each every some such than into onto out up down over under again once just also about after before while
+said says say one two like'''.split())
+MEASURES = ('sentence_words_mean', 'sentence_words_p90', 'word_letters_mean', 'dash_per_1k', 'like_per_1k',
+            'as_if_per_1k', 'adverb_per_1k', 'filter_per_1k', 'repeat_per_1k', 'latinate_share', 'dialogue_share')
+
+
+def clean(text):
+    """The text with skipped lines blanked, so offsets still match the original."""
+    lines = text.split('\n')
+    out, front = [], bool(lines) and lines[0].strip() == '---'
+    for i, line in enumerate(lines):
+        skip = front or line.lstrip().startswith('#') or re.fullmatch(r'\s*\[[^\]]*\]\s*', line)
+        if front and i > 0 and line.strip() == '---':
+            front = False
+        out.append(' ' * len(line) if skip else re.sub(r'[*_]', ' ', line))
+    return '\n'.join(out)
+
+
+def sentences(text):
+    """(start, end) offsets of each sentence; paragraphs also end sentences."""
+    spans = []
+    for para in re.finditer(r'[^\n]+(?:\n(?!\s*\n)[^\n]+)*', text):
+        start, base = None, para.start()
+        chunk = para.group()
+        pos = 0
+        for m in SENTENCE_END.finditer(chunk):
+            before = re.search(r'(\w+)$', chunk[:m.start()])
+            if m.group().startswith('.') and before and before.group(1).lower() in ABBREVIATIONS:
+                continue
+            seg = chunk[pos:m.end()]
+            if WORD.search(seg):
+                lead = len(seg) - len(seg.lstrip())
+                spans.append((base + pos + lead, base + m.end()))
+            pos = m.end()
+        if WORD.search(chunk[pos:]):
+            lead = len(chunk[pos:]) - len(chunk[pos:].lstrip())
+            spans.append((base + pos + lead, base + len(chunk)))
+    return spans
+
+
+def dialogue(text):
+    """(start, end) spans inside quotation marks, by paragraph."""
+    spans = []
+    for para in re.finditer(r'[^\n]+', text):
+        for m in re.finditer(r'“[^”]*”?|"[^"]*"?', para.group()):
+            spans.append((para.start() + m.start(), para.start() + m.end()))
+    return spans
+
+
+def sites(text):
+    """Every site: (offset, kind, text)."""
+    text = clean(text)
+    found = []
+    words = [(m.start(), m.group()) for m in WORD.finditer(text)]
+    for start, end in sentences(text):
+        n = len(WORD.findall(text[start:end]))
+        if n > 30:
+            found.append((start, 'long-sentence', f'{n} words'))
+    for m in DASH.finditer(text):
+        found.append((m.start(), 'dash', m.group().strip()))
+    for m in LIKE.finditer(text):
+        before = WORD.findall(text[max(0, m.start() - 40):m.start()])
+        prev = before[-1].lower().replace('’', "'") if before else ''
+        if prev not in VERB_BEFORE and not prev.endswith("'d"):
+            found.append((m.start(), 'like', m.group()))
+    for m in AS_IF.finditer(text):
+        found.append((m.start(), 'as-if', m.group()))
+    recent = {}
+    for i, (at, w) in enumerate(words):
+        low = w.lower().replace('’', "'")
+        if low.endswith('ly') and len(low) > 4 and low not in NOT_ADVERBS:
+            found.append((at, 'adverb', w))
+        if low in FILTERS:
+            found.append((at, 'filter', w))
+        if len(low) > 3 and low not in STOP:
+            if low in recent and i - recent[low] <= 40:
+                found.append((at, 'repeat', w))
+            recent[low] = i
+    return sorted(found)
+
+
+def measure(text):
+    text = clean(text)
+    words = WORD.findall(text)
+    n = len(words) or 1
+    lengths = [len(WORD.findall(text[s:e])) for s, e in sentences(text)] or [0]
+    kinds = [k for _, k, _ in sites(text)]
+    per_1k = lambda kind: round(1000 * kinds.count(kind) / n, 2)
+    content = [w.lower() for w in words if w.lower() not in STOP and len(w) > 3]
+    said = sum(len(WORD.findall(text[s:e])) for s, e in dialogue(text))
+    return {
+        'words': len(words), 'sentences': len(lengths),
+        'sentence_words_mean': round(statistics.fmean(lengths), 2),
+        'sentence_words_p90': float(sorted(lengths)[int(0.9 * (len(lengths) - 1))]),
+        'word_letters_mean': round(statistics.fmean([len(w) for w in words] or [0]), 2),
+        'dash_per_1k': per_1k('dash'), 'like_per_1k': per_1k('like'), 'as_if_per_1k': per_1k('as-if'),
+        'adverb_per_1k': per_1k('adverb'), 'filter_per_1k': per_1k('filter'), 'repeat_per_1k': per_1k('repeat'),
+        'latinate_share': round(sum(w.endswith(LATINATE) for w in content) / (len(content) or 1), 3),
+        'dialogue_share': round(min(said / n, 1.0), 3),
+    }
+
+
+def stretches(text):
+    """The text cut at sentence ends into stretches of at least STRETCH words."""
+    text = clean(text)
+    out, start, count = [], None, 0
+    for s, e in sentences(text):
+        start = s if start is None else start
+        count += len(WORD.findall(text[s:e]))
+        if count >= STRETCH:
+            out.append(text[start:e])
+            start, count = None, 0
+    return out
+
+
+def percentile(values, q):
+    values = sorted(values)
+    return round(values[round(q * (len(values) - 1))], 3)
+
+
+def read(paths):
+    if not paths:
+        return [('-', sys.stdin.read())]
+    return [(p, open(p, encoding='utf-8').read()) for p in paths]
+
+
+def main(argv):
+    if not argv or argv[0] not in ('measure', 'sites', 'target', 'check'):
+        sys.exit(__doc__)
+    command, argv = argv[0], argv[1:]
+    if command == 'measure':
+        for path, text in read(argv):
+            for key, value in measure(text).items():
+                print(f'{path}\t{key}\t{value}')
+        return 0
+    if command == 'sites':
+        for path, text in read(argv):
+            starts = [0] + [m.end() for m in re.finditer('\n', text)]
+            for at, kind, what in sites(text):
+                line = bisect.bisect_right(starts, at)
+                print(f'{path}:{line}:{at - starts[line - 1] + 1}: {kind}: {what}')
+        return 0
+    if command == 'target':
+        if not argv:
+            sys.exit('usage: prose target CORPUS...')
+        parts = [measure(s) for _, text in read(argv) for s in stretches(text)]
+        if len(parts) < 5:
+            sys.exit(f'prose: {len(parts)} stretches of {STRETCH} words; targets need at least 5')
+        targets = {'stretches': len(parts), 'stretch_words': STRETCH}
+        for key in MEASURES:
+            values = [p[key] for p in parts]
+            targets[key] = [percentile(values, 0.1), percentile(values, 0.5), percentile(values, 0.9)]
+        print(json.dumps(targets, indent=1))
+        return 0
+    if argv[:1] != ['-t'] or len(argv) < 2:
+        sys.exit('usage: prose check -t TARGETS [FILE...]')
+    targets = json.load(open(argv[1], encoding='utf-8'))
+    outside = 0
+    for path, text in read(argv[2:]):
+        got = measure(text)
+        print(f'{path}: {got["words"]} words, {got["sentences"]} sentences')
+        for key in MEASURES:
+            low, mid, high = targets[key]
+            verdict = 'low' if got[key] < low else 'high' if got[key] > high else 'ok'
+            outside += verdict != 'ok'
+            print(f'  {key:<20} {got[key]:>7}  target {low}–{high} (middle {mid})  {verdict}')
+    print(f'{outside} outside the target' if outside else 'all within the target')
+    return 1 if outside else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

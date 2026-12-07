@@ -15,7 +15,7 @@ const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pi-ipe-'));
 const file = path.join(dir, 'page with quote\' space.md');
 const socket = path.join(dir, 'editor.sock');
 await fs.writeFile(file, 'alpha  \nbeta\ngamma\n');
-const env = { ...process.env, NVIM_APPNAME: 'ipe-pi', XDG_CONFIG_HOME: path.join(source, '.config'),
+const env = { ...process.env, PATH: path.join(source, '.local/bin') + ':' + process.env.PATH, NVIM_APPNAME: 'ipe-pi', XDG_CONFIG_HOME: path.join(source, '.config'),
   XDG_DATA_HOME: path.join(dir, 'data'), XDG_STATE_HOME: path.join(dir, 'state'), XDG_CACHE_HOME: path.join(dir, 'cache'),
   IPE_BACKUP_DIR: path.join(dir, 'backups'), IPE_PI_ROOT: dir, IPE_PI_AUTOSTART: '0' };
 const child = spawn('nvim', ['--headless', '--listen', socket, file], { env, cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -197,6 +197,13 @@ try {
   assert.match(noteText, /^the pane hid my cursor\n/); checks++;
   assert.match(noteText, /Seat: companion/); checks++;
   check(await remote("tostring((require('ipe.pi').friction('  ')))"), 'nil');
+  // prose's sites show in the page as hints (byte columns), and clear on the second press.
+  await remote("vim.api.nvim_buf_set_lines(0,0,-1,true,{'It turned — like a kite.'})");
+  check(await remote("require('ipe.pi').prose()"), '2');
+  check(JSON.parse(await remote("vim.json.encode(vim.tbl_map(function(d) return {d.col, d.message} end, vim.diagnostic.get(0)))")),
+    [[10, 'dash: —'], [14, 'like: like a']]);
+  check(await remote("require('ipe.pi').prose()"), '0');
+  check(await remote("#vim.diagnostic.get(0)"), '0');
   // The edit log: on write, each applied edit with what the writer kept. The
   // first edit adds a line, so the second is found one line further down.
   await remote("vim.api.nvim_buf_set_lines(0,0,-1,true,{'one','two','three'})");

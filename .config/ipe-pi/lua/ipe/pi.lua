@@ -252,6 +252,26 @@ function M.switch_seat(name)
   end
   return reveal(M)
 end
+-- prose's sites in the page, as hints; again to clear them.
+local prose_ns = api.nvim_create_namespace('ipe-prose')
+function M.prose()
+  local b = api.nvim_win_get_buf(M.win)
+  if #vim.diagnostic.get(b, { namespace = prose_ns }) > 0 then vim.diagnostic.reset(prose_ns, b); return 0 end
+  local lines = api.nvim_buf_get_lines(b, 0, -1, true)
+  local out = vim.system({ 'prose', 'sites' }, { stdin = table.concat(lines, '\n') .. '\n', text = true }):wait()
+  if out.code ~= 0 then refuse('prose: ' .. (out.stderr or '')) end
+  local found = {}
+  for line in out.stdout:gmatch('[^\n]+') do
+    local l, c, kind, what = line:match('^%-:(%d+):(%d+): ([%w-]+): (.*)$')
+    if l then  -- prose counts characters; Neovim wants bytes
+      l = tonumber(l)
+      table.insert(found, { lnum = l - 1, col = vim.fn.byteidx(lines[l], tonumber(c) - 1),
+        severity = vim.diagnostic.severity.HINT, source = 'prose', message = kind .. ': ' .. what })
+    end
+  end
+  vim.diagnostic.set(prose_ns, b, found)
+  return #found
+end
 function M.friction(text)
   if type(text) ~= 'string' or not text:match('%S') then return end
   vim.fn.mkdir(M.friction_dir, 'p', 448)
@@ -288,6 +308,7 @@ function M.setup(opts)
   api.nvim_create_user_command('IpeMechanic', function() toggle(M.mechanic) end, {})
   vim.keymap.set('n', '<leader>pp', function() M.capture(false); M.toggle() end, { desc = 'IPE Pi pane' })
   vim.keymap.set('n', '<leader>pm', function() toggle(M.mechanic) end, { desc = 'IPE mechanic pane' })
+  vim.keymap.set('n', '<leader>pa', function() M.prose() end, { desc = 'IPE prose sites' })
   vim.keymap.set('n', '<leader>pf', function()
     vim.ui.input({ prompt = 'Friction: ' }, function(text) M.friction(text) end)
   end, { desc = 'IPE friction note' })
