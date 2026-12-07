@@ -56,7 +56,10 @@ second repair. A repaired patch replaces `opencode.patch` (review it as a
 change in the home repository) and is installed. Either way the bar shows ⚠
 and `cat ~/.local/state/vertrice/notices/opencode-repair` names the report, in
 `~/.local/state/vertrice/reports`: what failed, Pi's account, and how the
-patch changed. Remove that notice once read. When the repair fails, or there
+patch changed. Remove that notice once read. Pi
+uses its default model, or the `--model` pattern in
+`~/.config/vertrice/repair-model`: a slow local model will not finish a
+repair in its three hours. When the repair fails, or there
 is no Pi, the current build stays and `notices/opencode` says why; fix the patch
 by hand against that release (`vertrice-opencode-setup --tag vX.Y.Z` to try one). A failure in Node, OpenTUI or node-pty is not the patch's: it
 says what failed and the current build stays.

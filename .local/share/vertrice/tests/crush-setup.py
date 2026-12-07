@@ -42,6 +42,7 @@ CHECK = 'import os, sys\nsys.exit(1 if os.path.exists(os.environ["STATE"] + "/fa
 # git diff, and gives its account; pi-fails makes it fail.
 PI = r'''#!/bin/sh
 for a; do :; done; printf '%s' "$a" >"$STATE/pi-brief"; pwd >"$STATE/pi-cwd"
+printf '%s\n' "$@" | head -n 8 >"$STATE/pi-args"
 [ -e "$STATE/pi-fails" ] && { echo 'no model' >&2; exit 1; }
 cp "$STATE/pi-writes" "$STATE/pi-patch" 2>/dev/null
 echo 'Carried the moved hunk onto the new file.'
@@ -189,6 +190,22 @@ class Setup(unittest.TestCase):
         # A later run is up to date with the repaired patch; the notice stays for the owner.
         self.assertIn('up to date', self.setup('--tag', 'v2.0.0').stdout)
         self.assertTrue(self.repaired.exists())
+
+    def test_a_repair_uses_the_model_the_owner_names(self):
+        self.setup('--tag', 'v1.0.0')
+        self.pi('repaired\n')
+        (self.state / 'fail-apply').touch()
+        self.setup('--tag', 'v2.0.0')
+        self.assertNotIn('--model', (self.state / 'pi-args').read_text(), "Pi's default without a choice")
+        choice = self.home / '.config/vertrice/repair-model'
+        choice.parent.mkdir(parents=True)
+        choice.write_text('anthropic/claude-opus-5-5\n')
+        (self.assets / 'crush.patch').write_text('patch\n')  # broken again on the next release
+        self.setup('--tag', 'v3.0.0')
+        self.assertIn('--model\nanthropic/claude-opus-5-5\n', (self.state / 'pi-args').read_text())
+        line = self.repaired.read_text()
+        report = Path(line.split('read ')[1].split(',')[0]).read_text()
+        self.assertIn('**Model:** anthropic/claude-opus-5-5', report)
 
     def test_a_repair_that_drops_a_test_is_refused(self):
         self.setup('--tag', 'v1.0.0')

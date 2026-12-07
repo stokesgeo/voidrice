@@ -20,7 +20,11 @@ The candidate is everything Pi left changed; it is refused when empty or when
 it drops a test the patch added. Then VERIFY. On success the candidate
 replaces PATCH. Either way ~/.local/state/vertrice/reports/NAME-TAG.md says
 what failed, Pi's account, the outcome and how the patch changed, and
-notices/NAME-repair points the owner at it. Exit 0: repaired and installed;
+notices/NAME-repair points the owner at it.
+
+Pi uses its default model, or the one named in ~/.config/vertrice/repair-model
+(a --model pattern such as anthropic/claude-opus-5-5): a repair is long work,
+and a slow local model will not finish in three hours. Exit 0: repaired and installed;
 1: not, the reason last on standard error."""
 import datetime
 import json
@@ -35,8 +39,10 @@ import tempfile
 home = Path(os.environ['HOME'])
 pi = home / '.local/bin/openbsd/pi'
 state = Path(os.environ.get('XDG_STATE_HOME', home / '.local/state')) / 'vertrice'
+choice = Path(os.environ.get('XDG_CONFIG_HOME', home / '.config')) / 'vertrice/repair-model'
 TAIL = 200  # lines of output kept
 HOURS = 3
+DEFAULT = "Pi's default"
 # Tests a patch adds, in Go, Python and TypeScript.
 TESTS = re.compile(r'^\+\s*(?:func (Test\w+)\(|def (test_\w+)\(|(?:test|it)\(\s*["\'`]([^"\'`]+))', re.M)
 
@@ -90,6 +96,14 @@ class Refused(Exception):
     pass
 
 
+def model():
+    """The model the owner named for repairs, or None for Pi's default."""
+    try:
+        return choice.read_text().strip() or None
+    except FileNotFoundError:
+        return None
+
+
 def tail(text):
     return '\n'.join(text.splitlines()[-TAIL:])
 
@@ -109,12 +123,14 @@ def carry(name, tag, src, patch, failure, checks, scratch):
                          output=failure.get('output') or '(none)', checks=checks,
                          rejects='\n'.join(rejects) or '(none: every hunk applied)')
     try:
-        done = subprocess.run([str(pi), '-p', '--no-approve', '--thinking', 'high', '--session-dir',
+        named = ['--model', model()] if model() else []
+        done = subprocess.run([str(pi), '-p', '--no-approve', '--thinking', 'high', *named, '--session-dir',
                                str(state / f'reports/{name}-{tag}-sessions'), brief],
                               cwd=src, env=dict(os.environ, TMPDIR=str(scratch)), stdin=subprocess.DEVNULL,
                               capture_output=True, text=True, timeout=HOURS * 3600)
     except subprocess.TimeoutExpired:
-        raise Refused(f'Pi did not finish the repair in {HOURS} hours', '')
+        raise Refused(f'Pi did not finish the repair in {HOURS} hours (model: {named[1] if named else DEFAULT}; '
+                      f'name a faster one in {choice})', '')
     account = done.stdout.strip()
     if done.returncode:
         raise Refused(f'Pi failed ({done.returncode}): {done.stderr.strip()[-300:]}', account)
@@ -145,6 +161,8 @@ def report(name, tag, failure, account, outcome, old, new):
     path.write_text(f'''# {name} {tag}: patch repair, {stamp}
 
 **Outcome:** {outcome}
+
+**Model:** {model() or DEFAULT}
 
 ## What failed
 

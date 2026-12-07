@@ -43,6 +43,9 @@ second repair. A repaired patch replaces `hermes.patch` (review it as a
 change in the home repository) and is installed. Either way the bar shows ⚠
 and `cat ~/.local/state/vertrice/notices/hermes-repair` names the report, in
 `~/.local/state/vertrice/reports`: what failed, Pi's account, and how the
-patch changed. Remove that notice once read. When the repair fails, or there
+patch changed. Remove that notice once read. Pi
+uses its default model, or the `--model` pattern in
+`~/.config/vertrice/repair-model`: a slow local model will not finish a
+repair in its three hours. When the repair fails, or there
 is no Pi, the current build stays and `notices/hermes` says why; fix the patch
 by hand against that release (`vertrice-hermes-setup --tag vX.Y.Z` to try one).

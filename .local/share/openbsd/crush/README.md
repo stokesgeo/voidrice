@@ -31,7 +31,10 @@ second repair; a repair that drops a test the patch added is refused. A repaired
 change in the home repository) and is installed. Either way the bar shows ⚠
 and `cat ~/.local/state/vertrice/notices/crush-repair` names the report, in
 `~/.local/state/vertrice/reports`: what failed, Pi's account, and how the
-patch changed. Remove that notice once read. When the repair fails, or there
+patch changed. Remove that notice once read. Pi
+uses its default model, or the `--model` pattern in
+`~/.config/vertrice/repair-model`: a slow local model will not finish a
+repair in its three hours. When the repair fails, or there
 is no Pi, the current build stays and `notices/crush` says why; fix the patch
 by hand against that release (`vertrice-crush-setup --tag vX.Y.Z` to try one).
 
