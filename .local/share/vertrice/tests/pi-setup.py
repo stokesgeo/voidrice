@@ -44,7 +44,6 @@ class Setup(unittest.TestCase):
             d.mkdir(parents=True)
         (bin_ / 'npm').write_text(NPM)
         (bin_ / 'npm').chmod(0o755)
-        (assets / 'known-good').write_text('1.0.0\n')
         (assets / 'check.py').write_text(CHECK)
         (assets / 'settings.json').write_text(SETTINGS.read_text())
         (assets / 'packages').write_text(PACKAGES)
@@ -53,7 +52,7 @@ class Setup(unittest.TestCase):
         self.agent = self.home / '.config/pi'
         self.notice = self.home / '.local/state/vertrice/notices/pi'
         self.log = self.state / 'log'
-        self.env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / '.config'),
+        self.env = dict(os.environ, XDG_STATE_HOME=str(self.home / '.local/state'), HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / '.config'),
                         XDG_DATA_HOME=str(self.home / '.local/share'), XDG_CACHE_HOME=str(self.home / '.cache'), PATH=f'{bin_}:/bin:/usr/bin:/usr/local/bin',
                         STATE=str(self.state))
 
@@ -139,20 +138,34 @@ class Setup(unittest.TestCase):
         self.assertEqual(self.setup('--version', '2.0.0').returncode, 0)
         self.assertFalse(self.notice.exists())
 
-    def test_first_install_falls_back_to_known_good(self):
-        os.environ.update(HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / '.config'), XDG_DATA_HOME=str(self.home / '.local/share'), PATH=self.env['PATH'], STATE=str(self.state))
+    def test_never_an_older_release(self):
+        os.environ.update(HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / '.config'), XDG_DATA_HOME=str(self.home / '.local/share'), XDG_STATE_HOME=str(self.home / '.local/state'), PATH=self.env['PATH'], STATE=str(self.state))
         module = runpy.run_path(str(SETUP))
         g = module['main'].__globals__
         g['published'] = lambda package=None: {'9.0.0': '2000-01-01T00:00:00Z'}
         g['assets'] = self.assets
-        real_build = g['build']
+        tried = []
         def build(version, gen, extras):
-            if version == '9.0.0':
-                raise RuntimeError('9.0.0: npm install fails')
-            real_build(version, gen, extras)
+            tried.append(version)
+            raise RuntimeError(f'{version}: npm install fails')
         g['build'] = build
-        self.assertEqual(module['main']([]), 0)
-        self.assertEqual(self.selected(), '1.0.0')
+        self.assertEqual(module['main']([]), 1)
+        self.assertEqual(tried, ['9.0.0'])
+        self.assertIn('not installed', self.notice.read_text())
+
+    def test_unreadable_registry_keeps_current_quietly(self):
+        os.environ.update(HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / '.config'), XDG_DATA_HOME=str(self.home / '.local/share'), XDG_STATE_HOME=str(self.home / '.local/state'), PATH=self.env['PATH'], STATE=str(self.state))
+        g = runpy.run_path(str(SETUP))['main'].__globals__
+        def offline(package=None):
+            raise OSError('offline')
+        g['published'] = offline
+        g['installed'] = lambda: {}
+        self.assertEqual(g['main']([]), 1)
+        self.assertIn('cannot read the registry', self.notice.read_text())
+        self.notice.unlink()
+        g['installed'] = lambda: {'version': '1.0.0'}
+        self.assertEqual(g['main']([]), 0)
+        self.assertFalse(self.notice.exists(), 'a passing network fault is not a warning')
 
     def test_package_without_week_old_release(self):
         os.environ.update(HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / '.config'))

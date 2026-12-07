@@ -61,7 +61,6 @@ class Setup(unittest.TestCase):
             (bin_ / name).write_text(text.replace('@STATE@', str(self.state)))
             (bin_ / name).chmod(0o755)
         (assets / 'hermes.patch').write_text('patch\n')
-        (assets / 'known-good').write_text('v1.0.0\n')
         (assets / 'check.py').write_text(CHECK)
         (self.state / 'hermes').write_text(HERMES)
         (self.state / 'hermes').chmod(0o755)
@@ -122,20 +121,29 @@ class Setup(unittest.TestCase):
         self.assertEqual(self.setup('--tag', 'v2.0.0').returncode, 0)
         self.assertFalse(self.notice.exists())
 
-    def test_first_install_falls_back_to_known_good(self):
+    def test_never_an_older_release(self):
         os.environ.update({k: v for k, v in self.env.items() if k in ('HOME', 'PATH', 'STATE', 'XDG_CACHE_HOME', 'XDG_STATE_HOME')})
-        module = runpy.run_path(str(SETUP))
-        g = module['main'].__globals__
+        g = runpy.run_path(str(SETUP))['main'].__globals__
         g['releases'] = lambda: [{'tag_name': 'v9.0.0', 'published_at': '2000-01-01T00:00:00Z',
                                   'draft': False, 'prerelease': False}]
-        real_build = g['build']
+        tried = []
         def build(tag, gen):
-            if tag == 'v9.0.0':
-                raise RuntimeError('v9.0.0: the patch does not apply')
-            return real_build(tag, gen)
+            tried.append(tag)
+            raise RuntimeError(f'{tag}: the patch does not apply')
         g['build'] = build
-        self.assertEqual(module['main']([]), 0)
-        self.assertEqual(self.selected(), 'v1.0.0')
+        self.assertIn('not installed', g['setup']([]))
+        self.assertEqual(tried, ['v9.0.0'])
+
+    def test_unreadable_releases_keep_current_quietly(self):
+        os.environ.update({k: v for k, v in self.env.items() if k in ('HOME', 'PATH', 'STATE', 'XDG_CACHE_HOME', 'XDG_STATE_HOME')})
+        g = runpy.run_path(str(SETUP))['main'].__globals__
+        def offline():
+            raise OSError('offline')
+        g['releases'] = offline
+        g['installed'] = lambda: {}
+        self.assertIn('cannot read releases', g['setup']([]))
+        g['installed'] = lambda: {'tag': 'v1.0.0'}
+        self.assertIsNone(g['setup']([]))
 
     def test_adopts_agents_and_keeps_the_owners_settings(self):
         (self.state / 'external_dirs').write_text('["/owner/skills"]\n')

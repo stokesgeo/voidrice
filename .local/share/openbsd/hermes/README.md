@@ -13,7 +13,6 @@ carries the LibreSSL fix its sdist lacks); the rest come from the lock.
 - `hermes.patch`: Hermes's gateway starts unsupervised on OpenBSD (it knows no
   service manager here), and the browser tool keeps Chromium's profile and
   runtime directories where Chromium's unveil(2) lets it write.
-- `known-good`: the release the patch is known to apply to and pass on.
 - `check.py`: the built Hermes answers a loopback provider in one-shot mode,
   sees `~/.agents`, and its guard keeps a private key from the provider.
 - `agents/`: the `agents-md` plugin, which puts `~/.agents/AGENTS.md` in

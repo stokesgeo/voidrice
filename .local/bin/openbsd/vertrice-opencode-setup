@@ -4,8 +4,8 @@
 
 """vertrice-opencode-setup [--tag vX.Y.Z]: build OpenCode for OpenBSD and
 select it. Without --tag: the newest upstream release at least a week old (a
-hijacked release is usually caught by then), or the known-good one when the
-releases cannot be read, or on a first install whose newest release fails.
+hijacked release is usually caught by then). Nothing older is ever chosen:
+when the releases cannot be read, the installed OpenCode stays.
 
 OpenCode is a Node program with native parts upstream builds only for macOS,
 Linux and Windows. Steps, all from ~/.local/share/openbsd/opencode:
@@ -514,6 +514,18 @@ def adopt():
         file.write_text(json.dumps({**settings, 'websearch': {'provider': 'exa'}}, indent=2) + '\n')
 
 
+def unreadable(name, why, current):
+    """No release to choose: keep the installed one quietly, or say why there is none."""
+    if current:
+        print(f'vertrice-{name}-setup: {why}; staying on {current}', file=sys.stderr)
+        return 0
+    message = f'{name} {why} (not installed)'
+    notice.parent.mkdir(parents=True, exist_ok=True)
+    notice.write_text(message + '\n')
+    print(f'vertrice-{name}-setup: {message}', file=sys.stderr)
+    return 1
+
+
 def main(argv):
     if os.getuid() == 0:
         sys.exit('vertrice-opencode-setup: run it as yourself, not root')
@@ -521,18 +533,16 @@ def main(argv):
         adopt()
     except (OSError, ValueError) as error:
         print(f'vertrice-opencode-setup: cannot set up ~/.config/opencode ({error})', file=sys.stderr)
-    known_good = (assets / 'known-good').read_text().strip()
     if argv[:1] == ['--tag'] and len(argv) == 2:
         tags = [argv[1]]
     elif not argv:
         try:
             newest = newest_release(datetime.datetime.now(datetime.timezone.utc), releases())
+            if not newest:
+                raise ValueError('no release a week old')
         except (OSError, ValueError, KeyError) as error:
-            print(f'vertrice-opencode-setup: cannot read releases ({error}); using {known_good}', file=sys.stderr)
-            newest = None
-        tags = [newest or known_good]
-        if not (app / 'current').exists() and tags[0] != known_good:
-            tags.append(known_good)  # a first install falls back to the known-good release
+            return unreadable('opencode', f'cannot read releases ({error})', installed().get('tag'))
+        tags = [newest]
     else:
         sys.exit('usage: vertrice-opencode-setup [--tag vX.Y.Z]')
     now = installed()

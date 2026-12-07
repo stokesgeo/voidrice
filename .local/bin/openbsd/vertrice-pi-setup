@@ -4,8 +4,8 @@
 
 """vertrice-pi-setup [--version X.Y.Z]: install stock Pi from npm and select it.
 Without --version: the newest release at least a week old (a hijacked release
-is usually caught by then), or the known-good one when the registry cannot
-be read, or on a first install whose newest release fails.
+is usually caught by then). Nothing older is ever chosen: when the registry
+cannot be read, the installed Pi stays.
 
 Steps: npm install into a new generation with install scripts off, npm
 audit signatures (the registry's signatures for every package), then
@@ -133,21 +133,31 @@ def select(version, gen, extras):
             remove(old)
 
 
+def unreadable(name, why, current):
+    """No release to choose: keep the installed one quietly, or say why there is none."""
+    if current:
+        print(f'vertrice-{name}-setup: {why}; staying on {current}', file=sys.stderr)
+        return 0
+    message = f'{name} {why} (not installed)'
+    notice.parent.mkdir(parents=True, exist_ok=True)
+    notice.write_text(message + '\n')
+    print(f'vertrice-{name}-setup: {message}', file=sys.stderr)
+    return 1
+
+
 def main(argv):
     if os.getuid() == 0:
         sys.exit('vertrice-pi-setup: run it as yourself, not root')
-    known_good = (assets / 'known-good').read_text().strip()
     if argv[:1] == ['--version'] and len(argv) == 2:
         versions = [argv[1]]
     elif not argv:
         try:
             newest = newest_release(datetime.datetime.now(datetime.timezone.utc), published())
+            if not newest:
+                raise ValueError('no release a week old')
         except (OSError, ValueError, KeyError) as error:
-            print(f'vertrice-pi-setup: cannot read the registry ({error}); using {known_good}', file=sys.stderr)
-            newest = None
-        versions = [newest or known_good]
-        if not (app / 'current').exists() and versions[0] != known_good:
-            versions.append(known_good)
+            return unreadable('pi', f'cannot read the registry ({error})', installed().get('version'))
+        versions = [newest]
     else:
         sys.exit('usage: vertrice-pi-setup [--version X.Y.Z]')
     agent.mkdir(parents=True, exist_ok=True)

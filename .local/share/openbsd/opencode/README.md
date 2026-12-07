@@ -33,8 +33,6 @@ The rest follows upstream's own Node build (`script/build-node.ts
 
 - `opencode.patch`: openbsd-x64 as a Node target, and Node in place of two
   calls to Bun.
-- `known-good`: the release the patches are known to work with. A first
-  install falls back to it.
 - `check.py`: the built OpenCode against a loopback provider: it must read a
   file and run a command.
 
@@ -52,5 +50,5 @@ about. Without the guard OpenCode does not start.
 When a new release breaks a patch, setup keeps the current build and the bar
 shows ⚠; `cat ~/.local/state/vertrice/notices/opencode` says what failed. Fix the
 patch against that release (`vertrice opencode setup --tag vX.Y.Z` to try
-one), then update `known-good`. Each generation keeps OpenCode's and OpenTUI's
+one). Each generation keeps OpenCode's and OpenTUI's
 licenses (MIT) beside the bundle; node-pty's is among its assets.

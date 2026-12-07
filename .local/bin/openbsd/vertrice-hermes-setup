@@ -4,8 +4,8 @@
 
 """vertrice-hermes-setup [--tag vX.Y.Z]: build Hermes, with Vertrice's patch, and
 select it. Without --tag: the newest upstream release at least a week old (a
-hijacked release is usually caught by then), or the known-good one when the
-releases cannot be read, or on a first install whose newest release fails.
+hijacked release is usually caught by then). Nothing older is ever chosen:
+when the releases cannot be read, the installed Hermes stays.
 
 Steps: clone the tag, apply ~/.local/share/openbsd/hermes/hermes.patch, make a
 venv that sees the system's Python packages, `uv sync --frozen` from the
@@ -183,18 +183,21 @@ def main(argv):
 
 def setup(argv):
     """Build and select the release argv asks for; None, or what failed."""
-    known_good = (assets / 'known-good').read_text().strip()
     if argv[:1] == ['--tag'] and len(argv) == 2:
         tags = [argv[1]]
     elif not argv:
         try:
             newest = newest_release(datetime.datetime.now(datetime.timezone.utc), releases())
+            if not newest:
+                raise ValueError('no release a week old')
         except (OSError, ValueError, KeyError) as error:
-            print(f'vertrice-hermes-setup: cannot read releases ({error}); using {known_good}', file=sys.stderr)
-            newest = None
-        tags = [newest or known_good]
-        if not (app / 'current').exists() and tags[0] != known_good:
-            tags.append(known_good)
+            # Nothing older is chosen: the installed Hermes stays, quietly.
+            current = installed().get('tag')
+            if current:
+                print(f'vertrice-hermes-setup: cannot read releases ({error}); staying on {current}', file=sys.stderr)
+                return None
+            return f'hermes cannot read releases ({error}) (not installed)'
+        tags = [newest]
     else:
         sys.exit('usage: vertrice-hermes-setup [--tag vX.Y.Z]')
     now = installed()

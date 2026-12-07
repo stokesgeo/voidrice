@@ -42,7 +42,6 @@ class Setup(unittest.TestCase):
         self.assets.mkdir(parents=True)
         for name in ('opencode.patch', 'node.patch', 'opentui.patch', 'node-pty.patch', 'build.mjs', 'check.py'):
             (self.assets / name).write_text(name + '\n')
-        (self.assets / 'known-good').write_text('v1.0.0\n')
         self.bin = self.home / 'bin'
         self.bin.mkdir()
         self.log = self.home / 'log'
@@ -236,12 +235,23 @@ class Setup(unittest.TestCase):
         self.g['main'](['--tag', 'v2.0.0'])
         self.assertFalse(self.notice.exists())
 
-    def test_first_install_falls_back_to_known_good(self):
+    def test_never_an_older_release(self):
         self.stub_build(fail=('v9.0.0',))
         self.g['releases'] = lambda: [{'tag_name': 'v9.0.0', 'published_at': '2000-01-01T00:00:00Z',
                                        'draft': False, 'prerelease': False}]
+        self.assertEqual(self.g['main']([]), 1)
+        self.assertFalse((self.app / 'current').exists(), 'fell back to an older release')
+
+    def test_unreadable_releases_keep_current_quietly(self):
+        self.stub_build()
+        def offline():
+            raise OSError('offline')
+        self.g['releases'] = offline
+        self.assertEqual(self.g['main']([]), 1)
+        self.assertIn('cannot read releases', self.notice.read_text())
+        self.assertEqual(self.g['main'](['--tag', 'v1.0.0']), 0)
         self.assertEqual(self.g['main']([]), 0)
-        self.assertEqual(self.selected(), 'v1.0.0')
+        self.assertFalse(self.notice.exists(), 'a passing network fault is not a warning')
 
     # --- ~/.agents ---
 
