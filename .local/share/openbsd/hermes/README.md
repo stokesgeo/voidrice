@@ -34,18 +34,21 @@ Hermes's own uv, and that has no OpenBSD build). Your other settings, skills
 and plugins stay as they are.
 A running gateway picks this up when it restarts.
 
-`hermes update` runs the setup. Hermes keeps its settings, sign-in and sessions
-in `~/.hermes`. When a new release breaks the patch (it does not apply, or the patched Hermes
-fails its check), `vertrice-patch-repair` has Pi carry the patch onto it in a fresh clone
-(`checks.md` says what Pi must make pass), then proves Pi's patch by running
-the setup with `--patch`: the whole build and check from a clean start, with no
-second repair. A repaired patch replaces `hermes.patch` (review it as a
-change in the home repository) and is installed. Either way the bar shows ⚠
-and `cat ~/.local/state/vertrice/notices/hermes-repair` names the report, in
+`hermes update` runs the setup. Hermes keeps its settings, sign-in and
+sessions in `~/.hermes`. When a new release breaks the patch (it does not
+apply, or the patched Hermes fails its check), `vertrice-patch-repair` has Pi
+carry the patch onto it in a fresh clone (`checks.md` says what Pi must make
+pass), then proves Pi's patch by running the setup with `--patch`: the whole
+build and check from a clean start, with no second repair. A repaired patch
+replaces `hermes.patch` (review it as a change in the home repository) and is
+installed. Either way the bar shows ⚠ and `cat
+~/.local/state/vertrice/notices/hermes-repair` names the report, in
 `~/.local/state/vertrice/reports`: what failed, Pi's account, and how the
-patch changed. Remove that notice once read. Pi
-uses its default model, or the `--model` pattern in
-`~/.config/vertrice/repair-model`: a slow local model will not finish a
-repair in its three hours. When the repair fails, or there
-is no Pi, the current build stays and `notices/hermes` says why; fix the patch
-by hand against that release (`vertrice-hermes-setup --tag vX.Y.Z` to try one).
+patch changed. Remove that notice once read. Pi repairs with Luna
+(`openai/gpt-6-luna`), or the `--model` pattern in
+`~/.config/vertrice/repair-model`; its questions go to your viceroy (Sol),
+which also reviews the repaired patch before it is built: anything but
+"install" stops the repair, and the report says why. When the repair fails, or
+there is no Pi, the current build stays and `notices/hermes` says why; fix the
+patch by hand against that release (`vertrice-hermes-setup --tag vX.Y.Z` to
+try one).

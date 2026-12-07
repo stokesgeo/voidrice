@@ -56,16 +56,18 @@ for each), then proves Pi's patch by running the setup with `--patch`: the
 whole build and check from a clean start. If that proof then fails in another
 patch, that one is repaired the same way and proved with both. A repaired
 patch replaces its file (review it as a change in the home repository) and is
-installed. Either way the bar shows ⚠ and
-`cat ~/.local/state/vertrice/notices/NAME-repair` (`opencode`, `node`,
-`opentui` or `node-pty`) names the report, in
-`~/.local/state/vertrice/reports`: what failed, Pi's account, and how the
-patch changed. Remove that notice once read. Pi uses its default model, or the
-`--model` pattern in `~/.config/vertrice/repair-model`: a slow local model
-will not finish a repair in its three hours. When the repair fails, or there
-is no Pi, the current build stays and `notices/opencode` says why; fix the
-patch by hand against that release (`vertrice-opencode-setup --tag vX.Y.Z` to
-try one, `--patch FILE` to build with FILE in place of the patch of its name).
+installed. Either way the bar shows ⚠ and `cat
+~/.local/state/vertrice/notices/NAME-repair` (`opencode`, `node`, `opentui` or
+`node-pty`) names the report, in `~/.local/state/vertrice/reports`: what
+failed, Pi's account, and how the patch changed. Remove that notice once read.
+Pi repairs with Luna (`openai/gpt-6-luna`), or the `--model` pattern in
+`~/.config/vertrice/repair-model`; its questions go to your viceroy (Sol),
+which also reviews the repaired patch before it is built: anything but
+"install" stops the repair, and the report says why. When the repair fails, or
+there is no Pi, the current build stays and `notices/opencode` says why; fix
+the patch by hand against that release (`vertrice-opencode-setup --tag vX.Y.Z`
+to try one, `--patch FILE` to build with FILE in place of the patch of its
+name).
 
 Each generation keeps OpenCode's and OpenTUI's
 licenses (MIT) beside the bundle; node-pty's is among its assets.

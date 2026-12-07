@@ -27,9 +27,13 @@ replaces PATCH. Either way ~/.local/state/vertrice/reports/NAME-TAG.md says
 what failed, Pi's account, the outcome and how the patch changed, and
 notices/NAME-repair points the owner at it.
 
-Pi uses its default model, or the one named in ~/.config/vertrice/repair-model
-(a --model pattern such as anthropic/claude-opus-5-5): a repair is long work,
-and a slow local model will not finish in three hours. Exit 0: repaired and installed;
+Pi repairs with Luna (openai/gpt-6-luna), or the --model pattern named in
+~/.config/vertrice/repair-model: a repair is long work, and a slow local
+model will not finish in three hours. Pi's questions go to the owner's
+viceroy (vertrice-viceroy, Sol), as they do whenever the owner is away. The
+viceroy also reviews Pi's patch before it is built: only "install" goes on;
+a rejection, or a question only the owner can answer, stops the repair and
+the report says why. Exit 0: repaired and installed;
 1: not, the reason last on standard error."""
 import datetime
 import json
@@ -43,16 +47,20 @@ import tempfile
 
 home = Path(os.environ['HOME'])
 pi = home / '.local/bin/openbsd/pi'
+viceroy = home / '.local/bin/vertrice-viceroy'
 state = Path(os.environ.get('XDG_STATE_HOME', home / '.local/state')) / 'vertrice'
 choice = Path(os.environ.get('XDG_CONFIG_HOME', home / '.config')) / 'vertrice/repair-model'
 TAIL = 200  # lines of output kept
 HOURS = 3
-DEFAULT = "Pi's default"
+MODEL = 'openai/gpt-6-luna'
+REVIEW_MINUTES = 30
 # Tests a patch adds, in Go, Python and TypeScript.
 TESTS = re.compile(r'^\+\s*(?:func (Test\w+)\(|def (test_\w+)\(|(?:test|it)\(\s*["\'`]([^"\'`]+))', re.M)
 
 BRIEF = '''You are repairing Vertrice's patch to {name} so it works on {name} {tag}.
-Run unattended: nobody will answer questions. Finish, then report.
+The owner is away. Ask (ask_user) only when the patch's intent and this
+brief do not settle a choice: the owner's viceroy answers for them. Finish,
+then report.
 
 The working directory is a fresh copy of {name} {tag}, a git repository.
 Vertrice's patch was applied to it: every hunk that applied is in place, and
@@ -102,11 +110,11 @@ class Refused(Exception):
 
 
 def model():
-    """The model the owner named for repairs, or None for Pi's default."""
+    """The model the owner named for repairs, else Luna."""
     try:
-        return choice.read_text().strip() or None
+        return choice.read_text().strip() or MODEL
     except FileNotFoundError:
-        return None
+        return MODEL
 
 
 def tail(text):
@@ -158,13 +166,12 @@ def carry(name, tag, src, patch, failure, checks, scratch, strip):
                          output=failure.get('output') or '(none)', checks=checks,
                          rejects='\n'.join(rejects) or '(none: every hunk applied)')
     try:
-        named = ['--model', model()] if model() else []
-        done = subprocess.run([str(pi), '-p', '--no-approve', '--thinking', 'high', *named, '--session-dir',
+        done = subprocess.run([str(pi), '-p', '--no-approve', '--thinking', 'high', '--model', model(), '--session-dir',
                                str(state / f'reports/{name}-{tag}-sessions'), brief],
                               cwd=src, env=dict(os.environ, TMPDIR=str(scratch)), stdin=subprocess.DEVNULL,
                               capture_output=True, text=True, timeout=HOURS * 3600)
     except subprocess.TimeoutExpired:
-        raise Refused(f'Pi did not finish the repair in {HOURS} hours (model: {named[1] if named else DEFAULT}; '
+        raise Refused(f'Pi did not finish the repair in {HOURS} hours (model: {model()}; '
                       f'name a faster one in {choice})', '')
     account = done.stdout.strip()
     if done.returncode:
@@ -186,22 +193,23 @@ def carry(name, tag, src, patch, failure, checks, scratch, strip):
     return new, account
 
 
-def report(name, tag, failure, account, outcome, old, new):
-    path = state / f'reports/{name}-{tag}.md'
-    path.parent.mkdir(parents=True, exist_ok=True)
-    changed = '(no new patch)'
-    if new is not None:
-        with tempfile.TemporaryDirectory() as d:
-            a, b = Path(d) / f'{name}.patch.before', Path(d) / f'{name}.patch.after'
-            a.write_text(old)
-            b.write_text(new)
-            changed = subprocess.run(['diff', '-u', str(a), str(b)], capture_output=True, text=True).stdout
-    stamp = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
-    path.write_text(f'''# {name} {tag}: patch repair, {stamp}
+def changes(name, old, new):
+    """How the patch changed, as a diff of the two patches."""
+    if new is None:
+        return '(no new patch)'
+    with tempfile.TemporaryDirectory() as d:
+        a, b = Path(d) / f'{name}.patch.before', Path(d) / f'{name}.patch.after'
+        a.write_text(old)
+        b.write_text(new)
+        return subprocess.run(['diff', '-u', str(a), str(b)], capture_output=True, text=True).stdout
 
-**Outcome:** {outcome}
 
-**Model:** {model() or DEFAULT}
+def review(name, tag, failure, account, old, new, src):
+    """The viceroy's review of Pi's patch: its answer. Raises Refused unless it is install."""
+    if not os.access(viceroy, os.X_OK):
+        raise Refused('no viceroy to review the repair', account)
+    page = src.parent / 'review.md'
+    page.write_text(f'''# Pi's repair of Vertrice's patch to {name}, for {tag}
 
 ## What failed
 
@@ -218,7 +226,57 @@ def report(name, tag, failure, account, outcome, old, new):
 ## How the patch changed
 
 ```diff
-{changed}
+{changes(name, old, new)}
+```
+''')
+    question = (f'While you were away, {name} {tag} broke Vertrice\'s patch to it, and Pi ({model()}) repaired it. '
+                f'Install the repaired patch? {page} has what failed, Pi\'s account and how the patch changed; the '
+                f'patched source is in the current directory. Install only if it carries every change the old patch '
+                f'made onto the new code, without dropping, weakening or skipping any change, check or test, and '
+                f'changes nothing else. After you answer, the setup builds and checks it from scratch.')
+    try:
+        done = subprocess.run([str(viceroy), question, 'install', 'reject'], cwd=src, stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, timeout=REVIEW_MINUTES * 60)
+    except subprocess.TimeoutExpired:
+        raise Refused(f'the viceroy did not review the repair in {REVIEW_MINUTES} minutes', account)
+    answer = done.stdout.strip()
+    if done.returncode or not answer:
+        raise Refused('the viceroy did not answer', account)
+    if answer.startswith('OWNER:'):
+        raise Refused(f'the viceroy left the repair to you: {answer.splitlines()[0][6:].strip()}',
+                      account + '\n\n## The viceroy\n\n' + answer)
+    if answer.split()[0].lower().strip('.,:;') != 'install':
+        raise Refused(f'the viceroy rejected the repair: {answer.splitlines()[0]}',
+                      account + '\n\n## The viceroy\n\n' + answer)
+    return answer
+
+
+def report(name, tag, failure, account, outcome, old, new):
+    path = state / f'reports/{name}-{tag}.md'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
+    path.write_text(f'''# {name} {tag}: patch repair, {stamp}
+
+**Outcome:** {outcome}
+
+**Model:** {model()}
+
+## What failed
+
+{failure['message']} (step: {failure['step']})
+
+```
+{failure.get('output') or ''}
+```
+
+## Pi's account
+
+{account or '(nothing)'}
+
+## How the patch changed
+
+```diff
+{changes(name, old, new)}
 ```
 ''')
     return path
@@ -245,15 +303,17 @@ def main(argv):
     new = account = None
     try:
         new, account = carry(name, tag, src, patch, failure, checks, scratch, strip)
+        verdict = review(name, tag, failure, account, old, new, src)
+        account += '\n\n## The viceroy\n\n' + verdict
         candidate = src.parent / patch.name
         candidate.write_text(new)
-        print(f'vertrice-patch-repair: {name} {tag}: building with Pi\'s patch')
+        print(f'vertrice-patch-repair: {name} {tag}: the viceroy approved Pi\'s patch; building with it')
         done = subprocess.run([*verify, str(candidate)], stdin=subprocess.DEVNULL, capture_output=True, text=True)
         if done.returncode:
             why = (done.stderr.strip().splitlines() or [f'exit {done.returncode}'])[-1]
             raise Refused(f'the repaired build failed: {why}', account + '\n\n' + tail(done.stdout + done.stderr))
     except Refused as refused:
-        why, account = str(refused.args[0]), account or refused.args[1]
+        why, account = str(refused.args[0]), refused.args[1] or account
         path = report(name, tag, failure, account, f'not repaired: {why}', old, new)
         notice.write_text(f'{name} {tag}: Pi could not repair the patch; read {path}, then remove this notice\n')
         print(f'vertrice-patch-repair: {why}', file=sys.stderr)

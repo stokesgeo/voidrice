@@ -48,6 +48,11 @@ class Repair(unittest.TestCase):
             d.mkdir(parents=True)
         (bin_ / 'pi').write_text(PI)
         (bin_ / 'pi').chmod(0o755)
+        # The viceroy: records what it was asked; answers viceroy-says, else install.
+        vic = self.home / '.local/bin/vertrice-viceroy'
+        vic.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" >"{self.state}/viceroy-asked"\n'
+                       f'cat "{self.state}/viceroy-says" 2>/dev/null || echo install\n')
+        vic.chmod(0o755)
         (self.home / 'verify').write_text(VERIFY)
         # The new release: upstream changed y's type in b.c, so the b.c hunk is rejected.
         release = self.state / 'release'
@@ -90,7 +95,13 @@ class Repair(unittest.TestCase):
         self.assertNotIn('.rej', new)
         self.assertNotIn('config.h.orig', new, "upstream's own .orig is not removed")
         report = (self.home / '.local/state/vertrice/reports/node-v9.md').read_text()
-        self.assertIn("**Model:** Pi's default", report)
+        self.assertIn('**Model:** openai/gpt-6-luna', report)
+        asked = (self.state / 'viceroy-asked').read_text()
+        self.assertIn('Install the repaired patch?', asked)
+        self.assertTrue(asked.endswith('install\nreject\n'), asked)
+        page = Path(asked.split('? ', 1)[1].split(' has what failed')[0]).read_text()
+        self.assertIn("## Pi's account\n\nCarried the hunk", page)
+        self.assertIn('+long y = 2;', page)
         self.assertIn('Carried the hunk', report)
         self.assertIn('Pi repaired the patch', (self.home / '.local/state/vertrice/notices/node-repair').read_text())
 
@@ -100,6 +111,20 @@ class Repair(unittest.TestCase):
         self.assertEqual(self.patch.read_text(), OLD)
         self.assertIn('the repaired build failed', r.stderr)
         self.assertIn('could not repair', (self.home / '.local/state/vertrice/notices/node-repair').read_text())
+
+    def test_the_viceroy_can_stop_a_repair(self):
+        does = 'sed "s/y = 1/y = 2/" b.c >b.new && mv b.new b.c\n'
+        for says, why in (('reject\nDecided by: it drops the IBT hunk', 'the viceroy rejected the repair: reject'),
+                          ('OWNER: keep the -z nobtcfi hunk?\nTrade-off: x', 'the viceroy left the repair to you: keep')):
+            (self.state / 'viceroy-says').write_text(says + '\n')
+            (self.state / 'candidate').unlink(missing_ok=True)
+            r = self.repair(does)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn(why, r.stderr)
+            self.assertEqual(self.patch.read_text(), OLD)
+            self.assertFalse((self.state / 'candidate').exists(), 'built after the viceroy said no')
+            report = (self.home / '.local/state/vertrice/reports/node-v9.md').read_text()
+            self.assertIn('## The viceroy', report)
 
     def test_no_change_is_no_patch(self):
         r = self.repair('git checkout -q -- .\n')  # undoes even what applied

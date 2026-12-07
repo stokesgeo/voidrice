@@ -92,6 +92,11 @@ class Setup(unittest.TestCase):
         stub.parent.mkdir(parents=True, exist_ok=True)
         stub.write_text(PI.replace('"$STATE/', f'"{self.state}/'))
         stub.chmod(0o755)
+        # The viceroy: records what it was asked; answers viceroy-says, else install.
+        vic = self.home / '.local/bin/vertrice-viceroy'
+        vic.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" >"{self.state}/viceroy-asked"\n'
+                       f'cat "{self.state}/viceroy-says" 2>/dev/null || echo install\n')
+        vic.chmod(0o755)
         (self.state / 'pi-writes').write_text(writes)
 
     def test_install_then_up_to_date(self):

@@ -24,19 +24,22 @@ model asks you instead. It always refuses what the guard lists as private, npm
 installs and npm list edits: the rules all four assistants check.
 
 When a new release breaks the patch (it does not apply, its tests fail, it
-does not build, or the check fails), `vertrice-patch-repair` has Pi carry the patch onto it in a fresh clone
-(`checks.md` says what Pi must make pass), then proves Pi's patch by running
-the setup with `--patch`: the whole build and check from a clean start, with no
-second repair; a repair that drops a test the patch added is refused. A repaired patch replaces `crush.patch` (review it as a
-change in the home repository) and is installed. Either way the bar shows ⚠
-and `cat ~/.local/state/vertrice/notices/crush-repair` names the report, in
+does not build, or the check fails), `vertrice-patch-repair` has Pi carry the
+patch onto it in a fresh clone (`checks.md` says what Pi must make pass), then
+proves Pi's patch by running the setup with `--patch`: the whole build and
+check from a clean start, with no second repair; a repair that drops a test
+the patch added is refused. A repaired patch replaces `crush.patch` (review it
+as a change in the home repository) and is installed. Either way the bar shows
+⚠ and `cat ~/.local/state/vertrice/notices/crush-repair` names the report, in
 `~/.local/state/vertrice/reports`: what failed, Pi's account, and how the
-patch changed. Remove that notice once read. Pi
-uses its default model, or the `--model` pattern in
-`~/.config/vertrice/repair-model`: a slow local model will not finish a
-repair in its three hours. When the repair fails, or there
-is no Pi, the current build stays and `notices/crush` says why; fix the patch
-by hand against that release (`vertrice-crush-setup --tag vX.Y.Z` to try one).
+patch changed. Remove that notice once read. Pi repairs with Luna
+(`openai/gpt-6-luna`), or the `--model` pattern in
+`~/.config/vertrice/repair-model`; its questions go to your viceroy (Sol),
+which also reviews the repaired patch before it is built: anything but
+"install" stops the repair, and the report says why. When the repair fails, or
+there is no Pi, the current build stays and `notices/crush` says why; fix the
+patch by hand against that release (`vertrice-crush-setup --tag vX.Y.Z` to try
+one).
 
 Keep Crush's `LICENSE.md` (FSL-1.1-MIT) and the vimbubble MIT notice with any
 copy of a build; setup stores both in each generation.
