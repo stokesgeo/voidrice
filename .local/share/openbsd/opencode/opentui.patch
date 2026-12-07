@@ -1,20 +1,13 @@
 OpenTUI's native library for OpenBSD (patch -p1 in packages/native).
 
-- build.zig: accept Zig 0.17.1, OpenBSD's package of 0.17, and translate the
-  C ABI header through src/context-abi-openbsd.h: Zig's translate-c cannot
-  read OpenBSD's nested __CONCAT in UINT32_C/UINT64_C.
+- build.zig: translate the C ABI header through src/context-abi-openbsd.h:
+  Zig's translate-c cannot read OpenBSD's nested __CONCAT in UINT32_C/UINT64_C.
+  (OpenTUI 0.9.9 accepts OpenBSD's Zig 0.17.1 itself.)
 - clipboard: OpenBSD has no nonblocking pthread join; a worker says when it
   is done (worker-completion.zig) and is joined only then.
 
 --- a/build.zig
 +++ b/build.zig
-@@ -10,5 +10,6 @@
- const SUPPORTED_ZIG_VERSIONS = [_]SupportedZigVersion{
-     .{ .major = 0, .minor = 17, .patch = 0 },
-+    .{ .major = 0, .minor = 17, .patch = 1 },
- };
- 
- const SupportedTarget = struct {
 @@ -522,7 +523,10 @@
      target: std.Build.ResolvedTarget,
  ) void {

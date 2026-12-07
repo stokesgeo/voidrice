@@ -5,10 +5,10 @@ OpenCode for OpenBSD (git apply in the release's source).
   binaries for it, so OpenCode runs without them as it does when they fail.
 - node-assets.ts, vite.node.config.ts: stage and point at only the native
   assets a target has.
-- migration-overlay.tsx, verify-artifact.ts: Node has no Bun.sleep or Bun.file.
+- verify-artifact.ts: Node has no Bun.file.
 
 diff --git a/packages/cli/script/node-assets.ts b/packages/cli/script/node-assets.ts
-index 3022022..ddc4fa3 100644
+index 30220227..ddc4fa32 100644
 --- a/packages/cli/script/node-assets.ts
 +++ b/packages/cli/script/node-assets.ts
 @@ -32,9 +32,9 @@ export async function collectNodeAssets(target: NodeTarget) {
@@ -25,7 +25,7 @@ index 3022022..ddc4fa3 100644
        key: photonWasmAsset,
        source: fileURLToPath(import.meta.resolve(photonWasmAsset)),
 diff --git a/packages/cli/script/verify-artifact.ts b/packages/cli/script/verify-artifact.ts
-index 68b8e9c..28defe1 100644
+index 68b8e9c2..28defe1c 100644
 --- a/packages/cli/script/verify-artifact.ts
 +++ b/packages/cli/script/verify-artifact.ts
 @@ -1,3 +1,4 @@
@@ -48,7 +48,7 @@ index 68b8e9c..28defe1 100644
      if (leaked) throw new Error(`Artifact file ${file} contains forbidden simulation payload: ${leaked}`)
      trailing = text.slice(-overlap)
 diff --git a/packages/cli/src/node/target.ts b/packages/cli/src/node/target.ts
-index 4fba2d4..f60c93b 100644
+index 4fba2d42..f60c93b5 100644
 --- a/packages/cli/src/node/target.ts
 +++ b/packages/cli/src/node/target.ts
 @@ -1,12 +1,29 @@
@@ -84,7 +84,7 @@ index 4fba2d4..f60c93b 100644
    const targetArch = arch as "arm64" | "x64"
    const nodePtyPackage = `@lydell/node-pty-${targetPlatform}-${targetArch}`
 diff --git a/packages/cli/vite.node.config.ts b/packages/cli/vite.node.config.ts
-index 071e244..9f5eef2 100644
+index 071e2445..9f5eef27 100644
 --- a/packages/cli/vite.node.config.ts
 +++ b/packages/cli/vite.node.config.ts
 @@ -235,10 +235,10 @@ if (__ocIsSea()) {
@@ -101,30 +101,3 @@ index 071e244..9f5eef2 100644
  if (__ocPersistentPty && !process.env.OPENCODE_PTY_BIN) process.env.OPENCODE_PTY_BIN = __ocPath.join(__ocAssetRoot, __ocPersistentPty)
  try {
    globalThis.__OPENCODE_FFF_FFI = require(process.env.OPENCODE_FFF_FFI_PATH)
-diff --git a/packages/tui/src/component/migration-overlay.tsx b/packages/tui/src/component/migration-overlay.tsx
-index 3f6676f..55bc4b8 100644
---- a/packages/tui/src/component/migration-overlay.tsx
-+++ b/packages/tui/src/component/migration-overlay.tsx
-@@ -1,4 +1,5 @@
- import { createSignal, onCleanup, onMount, Show } from "solid-js"
-+import { setTimeout as sleep } from "node:timers/promises"
- import { useClient } from "../context/client"
- import { useTheme } from "../context/theme"
- import { SplitBorder } from "../ui/border"
-@@ -16,14 +17,14 @@ export function MigrationOverlay() {
-   const abort = new AbortController()
- 
-   onMount(async () => {
--    await Bun.sleep(1_000)
-+    await sleep(1_000)
-     void (async () => {
-       while (true) {
-         const status = await client.api.experimental.migration.v1.status({ signal: abort.signal })
-         setProgress(status.status === "running" ? status.progress : undefined)
-         if (status.status === "completed") return
-         if (status.status === "error") throw new Error(status.error)
--        await Bun.sleep(1_000)
-+        await sleep(1_000)
-       }
-     })().catch((error) => {
-       if (abort.signal.aborted) return

@@ -27,12 +27,12 @@ The rest follows upstream's own Node build (`script/build-node.ts
   checked against the lock's sha512, with upstream's patches to them and no
   install scripts;
 - OpenTUI's native library, built with Zig from the source of the version the
-  lock pins, with `opentui.patch` (OpenBSD's headers, its threads, and Zig
-  0.17.1); node-pty, compiled against the Node in use;
+  lock pins, with `opentui.patch` (OpenBSD's headers and its threads);
+  node-pty, compiled against the Node in use;
 - `build.mjs`: the bundle and its assets, with upstream's Vite configuration.
 
-- `opencode.patch`: openbsd-x64 as a Node target, and Node in place of two
-  calls to Bun.
+- `opencode.patch`: openbsd-x64 as a Node target, and Node in place of
+  Bun.file.
 - `checks.md`: what Pi must check when it repairs `opencode.patch`.
 - `check.py`: the built OpenCode against a loopback provider: it must read a
   file and run a command.
