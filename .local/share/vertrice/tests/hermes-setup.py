@@ -21,7 +21,9 @@ clone|-c) for d; do :; done; mkdir -p "$d"
 	printf '[[package]]\nname = "cryptography"\nversion = "50.0.2"\n[[package]]\nname = "Pillow"\nversion = "13.0.0"\n[[package]]\nname = "pydantic-core"\nversion = "2.50.1"\n' >"$d/uv.lock" ;;
 -C) case $3 in
 	rev-parse) echo 0123456789012345678901234567890123456789 ;;
-	apply) [ ! -e "@STATE@/fail-apply" ] ;;
+	# --reject is the repair's partial apply; a repaired patch applies.
+	apply) [ "$4" != --reject ] && { [ ! -e "@STATE@/fail-apply" ] || grep -q repaired "$4"; } ;;
+	diff) cat "@STATE@/pi-patch" 2>/dev/null; : ;;
 	esac ;;
 esac
 '''
@@ -48,6 +50,15 @@ esac
 CHECK = 'import os, sys\nsys.exit(1 if os.path.exists(os.environ["STATE"] + "/fail-check") else 0)\n'
 
 
+# Pi: records its brief, "repairs" by leaving pi-patch for git diff, and gives its account.
+PI = r'''#!/bin/sh
+for a; do :; done; printf '%s' "$a" >"@STATE@/pi-brief"
+[ -e "@STATE@/pi-fails" ] && { echo 'no model' >&2; exit 1; }
+cp "@STATE@/pi-writes" "@STATE@/pi-patch" 2>/dev/null
+echo 'Carried the moved hunk.'
+'''
+
+
 class Setup(unittest.TestCase):
     def setUp(self):
         self.scratch = tempfile.TemporaryDirectory(prefix='hermes-setup-test-')
@@ -62,6 +73,7 @@ class Setup(unittest.TestCase):
             (bin_ / name).chmod(0o755)
         (assets / 'hermes.patch').write_text('patch\n')
         (assets / 'check.py').write_text(CHECK)
+        (assets / 'checks.md').write_text((SETUP.parents[3] / '.local/share/openbsd/hermes/checks.md').read_text())
         (self.state / 'hermes').write_text(HERMES)
         (self.state / 'hermes').chmod(0o755)
         self.assets = assets
@@ -121,13 +133,55 @@ class Setup(unittest.TestCase):
         self.assertEqual(self.setup('--tag', 'v2.0.0').returncode, 0)
         self.assertFalse(self.notice.exists())
 
+    def pi(self, writes=None):
+        stub = self.home / '.local/bin/openbsd/pi'
+        stub.parent.mkdir(parents=True, exist_ok=True)
+        stub.write_text(PI.replace('@STATE@', str(self.state)))
+        stub.chmod(0o755)
+        if writes is not None:
+            (self.state / 'pi-writes').write_text(writes)
+
+    def test_pi_repairs_a_patch_that_does_not_apply(self):
+        self.setup('--tag', 'v1.0.0')
+        self.pi('repaired\n')
+        (self.state / 'fail-apply').touch()
+        r = self.setup('--tag', 'v2.0.0')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.selected(), 'v2.0.0')
+        self.assertEqual((self.assets / 'hermes.patch').read_text(), 'repaired\n')
+        self.assertIn('v2.0.0: the patch does not apply', (self.state / 'pi-brief').read_text())
+        self.assertIn('py_compile', (self.state / 'pi-brief').read_text())  # Hermes's checks
+        line = (self.home / '.local/state/vertrice/notices/hermes-repair').read_text()
+        self.assertIn('Pi repaired the patch', line)
+        self.assertIn('Carried the moved hunk', Path(line.split('read ')[1].split(',')[0]).read_text())
+        self.assertFalse(self.notice.exists())
+        self.assertFalse(list(self.app.glob('repair-*')), 'work left behind')
+        self.assertIn('up to date', self.setup('--tag', 'v2.0.0').stdout)
+
+    def test_a_failed_repair_keeps_current(self):
+        self.setup('--tag', 'v1.0.0')
+        self.pi('repaired\n')
+        (self.state / 'fail-check').touch()  # Pi's patch builds, and still fails the check
+        self.assertEqual(self.setup('--tag', 'v2.0.0').returncode, 1)
+        self.assertEqual(self.selected(), 'v1.0.0')
+        self.assertEqual((self.assets / 'hermes.patch').read_text(), 'patch\n')
+        self.assertIn('fails its check; repair failed', self.notice.read_text())
+        self.assertIn('staying on v1.0.0', self.notice.read_text())
+        self.assertIn('could not repair', (self.home / '.local/state/vertrice/notices/hermes-repair').read_text())
+        # A dependency that will not build is not the patch's fault: no repair.
+        (self.state / 'fail-check').unlink()
+        (self.state / 'fail-sync').touch()
+        (self.state / 'pi-brief').unlink()
+        self.assertEqual(self.setup('--tag', 'v2.0.0').returncode, 1)
+        self.assertFalse((self.state / 'pi-brief').exists())
+
     def test_never_an_older_release(self):
         os.environ.update({k: v for k, v in self.env.items() if k in ('HOME', 'PATH', 'STATE', 'XDG_CACHE_HOME', 'XDG_STATE_HOME')})
         g = runpy.run_path(str(SETUP))['main'].__globals__
         g['releases'] = lambda: [{'tag_name': 'v9.0.0', 'published_at': '2000-01-01T00:00:00Z',
                                   'draft': False, 'prerelease': False}]
         tried = []
-        def build(tag, gen):
+        def build(tag, gen, patch):
             tried.append(tag)
             raise RuntimeError(f'{tag}: the patch does not apply')
         g['build'] = build

@@ -185,13 +185,13 @@ class Setup(unittest.TestCase):
     # --- selection ---
 
     def stub_build(self, fail=()):
-        def build(tag, work):
+        def build(tag, work, patch):
             if tag in fail:
                 raise RuntimeError(f'{tag}: the bundle does not build')
             dist = work / 'dist'
             dist.mkdir()
             (dist / 'opencode.mjs').write_text(tag)
-            return dist, {'tag': tag, 'recipe': self.g['recipe'](), 'node': f'26.4.0-{tag[1]:0>12}'}
+            return dist, {'tag': tag, 'recipe': self.g['recipe'](patch), 'node': f'26.4.0-{tag[1]:0>12}'}
         self.g['build'] = build
 
     def selected(self):
@@ -234,6 +234,40 @@ class Setup(unittest.TestCase):
         self.stub_build()
         self.g['main'](['--tag', 'v2.0.0'])
         self.assertFalse(self.notice.exists())
+
+    def test_a_patch_failure_goes_to_repair(self):
+        self.stub_build()
+        self.g['main'](['--tag', 'v1.0.0'])
+        failed = self.g['Failed']
+        asked = []
+
+        def build(tag, work, patch):
+            raise failed(f'{tag}: opencode.patch does not apply', 'apply', 'error: patch failed')
+        self.g['build'] = build
+        self.g['mend'] = lambda tag, failure: asked.append((tag, failure.step)) or 'Pi left no patch'
+        self.assertEqual(self.g['main'](['--tag', 'v2.0.0']), 1)
+        self.assertEqual(asked, [('v2.0.0', 'apply')])
+        self.assertIn('v2.0.0: opencode.patch does not apply; repair failed: Pi left no patch (staying on v1.0.0)',
+                      self.notice.read_text())
+        self.assertEqual(len(list(self.app.glob('setup-*'))), 0, 'work left behind')
+        # The repair's own proof build (--patch) never repairs again.
+        candidate = self.home / 'candidate.patch'
+        candidate.write_text('repaired\n')
+        self.assertEqual(self.g['main'](['--tag', 'v2.0.0', '--patch', str(candidate)]), 1)
+        self.assertEqual(len(asked), 1)
+        self.assertIn('does not apply (staying on v1.0.0)', self.notice.read_text())
+        # A repair that succeeds leaves no notice.
+        self.g['mend'] = lambda tag, failure: None
+        self.assertEqual(self.g['main'](['--tag', 'v2.0.0']), 0)
+        self.assertFalse(self.notice.exists())
+
+    def test_the_recipe_follows_the_patch_built(self):
+        recipe = self.g['recipe']
+        candidate = self.home / 'candidate.patch'
+        candidate.write_text('repaired\n')
+        self.assertNotEqual(recipe(self.assets / 'opencode.patch'), recipe(candidate))
+        (self.assets / 'opencode.patch').write_text('repaired\n')
+        self.assertEqual(recipe(self.assets / 'opencode.patch'), recipe(candidate))
 
     def test_never_an_older_release(self):
         self.stub_build(fail=('v9.0.0',))

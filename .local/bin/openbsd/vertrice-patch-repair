@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+# vertrice:summary=Have Pi carry a setup's patch onto a new release, prove it and report
+# vertrice:hidden=true
+"""vertrice-patch-repair NAME TAG SRC PATCH FAILURE CHECKS -- VERIFY...
+
+A setup (vertrice-crush-setup, -hermes-, -opencode-) runs this when its patch
+fails on a new release:
+
+  SRC      a fresh clone of TAG, in a work directory the setup owns and removes
+  PATCH    the setup's patch (~/.local/share/openbsd/NAME/NAME.patch)
+  FAILURE  JSON: {"message", "step", "output"}, what failed first
+  CHECKS   that product's page for Pi, ready to read: what to make pass; build
+           output goes in SRC/../scratch
+  VERIFY   the setup itself, building TAG with a candidate patch (its path is
+           appended) and selecting it; exit 0 means built, checked, installed
+
+The patch is applied with --reject; Pi (~/.local/bin/openbsd/pi, unattended,
+three hours at most) carries the rejected hunks and the failure over in SRC.
+The candidate is everything Pi left changed; it is refused when empty or when
+it drops a test the patch added. Then VERIFY. On success the candidate
+replaces PATCH. Either way ~/.local/state/vertrice/reports/NAME-TAG.md says
+what failed, Pi's account, the outcome and how the patch changed, and
+notices/NAME-repair points the owner at it. Exit 0: repaired and installed;
+1: not, the reason last on standard error."""
+import datetime
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+home = Path(os.environ['HOME'])
+pi = home / '.local/bin/openbsd/pi'
+state = Path(os.environ.get('XDG_STATE_HOME', home / '.local/state')) / 'vertrice'
+TAIL = 200  # lines of output kept
+HOURS = 3
+# Tests a patch adds, in Go, Python and TypeScript.
+TESTS = re.compile(r'^\+\s*(?:func (Test\w+)\(|def (test_\w+)\(|(?:test|it)\(\s*["\'`]([^"\'`]+))', re.M)
+
+BRIEF = '''You are repairing Vertrice's patch to {name} so it works on {name} {tag}.
+Run unattended: nobody will answer questions. Finish, then report.
+
+The working directory is a fresh clone of {name} {tag}. Vertrice's patch was
+applied to it with `git apply --reject`: every hunk that applied is in place,
+and each one that did not is beside its file as a .rej file. Upstream changed
+code the patch touches.
+
+What failed first: {failure} (the {step} step).
+
+The end of that step's output:
+
+```
+{output}
+```
+
+Rejected hunks:
+
+{rejects}
+
+## The job
+
+Carry every change the patch makes onto {tag}'s code, so the patched {name}
+does what it did before. Read each .rej file and the upstream code it was
+meant for, then make the same change by hand where upstream's code now is.
+When upstream moved or reworked the code, follow it there; when upstream now
+does part of the job itself, keep the patch's behaviour and say so. Never drop
+a change, weaken a check, or delete, skip or loosen a test to make things pass.
+Leave no other files behind: the patch is made from everything you leave
+changed here (the .rej and .orig files are removed for you). Put any build
+output in {scratch}, never here.
+
+{checks}
+
+## The report
+
+Your last message is the report the owner reads. Keep it short:
+
+- for each rejected hunk or failure: what upstream changed, and how you
+  carried the patch's change onto it;
+- anything you were unsure of, and anything you could not carry over
+  (there should be none; if there is, say so plainly and stop);
+- the result of the checks above.
+'''
+
+
+class Refused(Exception):
+    pass
+
+
+def tail(text):
+    return '\n'.join(text.splitlines()[-TAIL:])
+
+
+def tests(patch):
+    return {next(filter(None, m)) for m in TESTS.findall(patch)}
+
+
+def carry(name, tag, src, patch, failure, checks, scratch):
+    """Pi's candidate patch and account. Raises Refused."""
+    old = patch.read_text()
+    subprocess.run(['git', '-C', str(src), 'apply', '--reject', str(patch)],
+                   stdin=subprocess.DEVNULL, capture_output=True)
+    rejects = sorted(str(r.relative_to(src)) for r in src.rglob('*.rej'))
+    fill = dict(name=name, tag=tag, src=src, scratch=scratch)
+    brief = BRIEF.format(**fill, failure=failure['message'], step=failure['step'],
+                         output=failure.get('output') or '(none)', checks=checks,
+                         rejects='\n'.join(rejects) or '(none: every hunk applied)')
+    try:
+        done = subprocess.run([str(pi), '-p', '--no-approve', '--thinking', 'high', '--session-dir',
+                               str(state / f'reports/{name}-{tag}-sessions'), brief],
+                              cwd=src, env=dict(os.environ, TMPDIR=str(scratch)), stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, timeout=HOURS * 3600)
+    except subprocess.TimeoutExpired:
+        raise Refused(f'Pi did not finish the repair in {HOURS} hours', '')
+    account = done.stdout.strip()
+    if done.returncode:
+        raise Refused(f'Pi failed ({done.returncode}): {done.stderr.strip()[-300:]}', account)
+    for leftover in [*src.rglob('*.rej'), *src.rglob('*.orig')]:
+        leftover.unlink()
+    subprocess.run(['git', '-C', str(src), 'add', '-A'], check=True, capture_output=True)
+    new = subprocess.run(['git', '-C', str(src), 'diff', '--cached', 'HEAD'], check=True,
+                         capture_output=True, text=True).stdout
+    if not new.strip():
+        raise Refused('Pi left no patch', account)
+    lost = tests(old) - tests(new)
+    if lost:
+        raise Refused(f'Pi\'s patch drops tests: {", ".join(sorted(lost))}', account)
+    return new, account
+
+
+def report(name, tag, failure, account, outcome, old, new):
+    path = state / f'reports/{name}-{tag}.md'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    changed = '(no new patch)'
+    if new is not None:
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d) / f'{name}.patch.before', Path(d) / f'{name}.patch.after'
+            a.write_text(old)
+            b.write_text(new)
+            changed = subprocess.run(['diff', '-u', str(a), str(b)], capture_output=True, text=True).stdout
+    stamp = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
+    path.write_text(f'''# {name} {tag}: patch repair, {stamp}
+
+**Outcome:** {outcome}
+
+## What failed
+
+{failure['message']} (step: {failure['step']})
+
+```
+{failure.get('output') or ''}
+```
+
+## Pi's account
+
+{account or '(nothing)'}
+
+## How the patch changed
+
+```diff
+{changed}
+```
+''')
+    return path
+
+
+def main(argv):
+    if len(argv) < 8 or argv[6] != '--':
+        sys.exit(__doc__)
+    name, tag, src, patch, failure, checks = argv[0], argv[1], Path(argv[2]), Path(argv[3]), argv[4], argv[5]
+    verify = argv[7:]
+    failure = json.loads(Path(failure).read_text())
+    checks = Path(checks).read_text()
+    old = patch.read_text()
+    notice = state / f'notices/{name}-repair'
+    notice.parent.mkdir(parents=True, exist_ok=True)
+    if not os.access(pi, os.X_OK):
+        print('vertrice-patch-repair: no Pi to repair the patch', file=sys.stderr)
+        return 1
+    scratch = src.parent / 'scratch'
+    scratch.mkdir(exist_ok=True)
+    new = account = None
+    try:
+        new, account = carry(name, tag, src, patch, failure, checks, scratch)
+        candidate = src.parent / f'{name}.patch'
+        candidate.write_text(new)
+        print(f'vertrice-patch-repair: {name} {tag}: building with Pi\'s patch')
+        done = subprocess.run([*verify, str(candidate)], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        if done.returncode:
+            why = (done.stderr.strip().splitlines() or [f'exit {done.returncode}'])[-1]
+            raise Refused(f'the repaired build failed: {why}', account + '\n\n' + tail(done.stdout + done.stderr))
+    except Refused as refused:
+        why, account = str(refused.args[0]), account or refused.args[1]
+        path = report(name, tag, failure, account, f'not repaired: {why}', old, new)
+        notice.write_text(f'{name} {tag}: Pi could not repair the patch; read {path}, then remove this notice\n')
+        print(f'vertrice-patch-repair: {why}', file=sys.stderr)
+        return 1
+    staged = patch.with_name(patch.name + '.new')
+    staged.write_text(new)
+    os.rename(staged, patch)
+    path = report(name, tag, failure, account, 'repaired: the new patch passed every step and is installed', old, new)
+    line = (f'{name} {tag}: Pi repaired the patch ({failure["step"]} had failed); read {path}, '
+            f'check {patch.name}\'s diff, then remove this notice')
+    notice.write_text(line + '\n')
+    print('vertrice-patch-repair: ' + line)
+    return 0
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    sys.exit(main(sys.argv[1:]))

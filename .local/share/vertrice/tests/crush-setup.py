@@ -64,7 +64,7 @@ class Setup(unittest.TestCase):
         assets = self.home / '.local/share/openbsd/crush'
         (assets / 'crush.patch').write_text('patch\n')
         (assets / 'check.py').write_text(CHECK)
-        (assets / 'repair.md').write_text((REPO / '.local/share/openbsd/crush/repair.md').read_text())
+        (assets / 'checks.md').write_text((REPO / '.local/share/openbsd/crush/checks.md').read_text())
         self.assets = assets
         self.app = self.home / '.local/share/vertrice-crush'
         self.notice = self.home / '.local/state/vertrice/notices/crush'
@@ -150,8 +150,7 @@ class Setup(unittest.TestCase):
         (self.state / 'fail-apply').touch()
         self.assertEqual(main([]), 1)
         clones = [line for line in self.log.read_text().splitlines() if line.startswith('git clone')]
-        self.assertEqual(len(clones), 1, clones)
-        self.assertIn('v9.0.0', clones[0])
+        self.assertTrue(clones and all('--branch v9.0.0 ' in c for c in clones), clones)
         self.assertIn('no Pi to repair', self.notice.read_text())
 
     def pi(self, writes=None):

@@ -33,6 +33,7 @@ The rest follows upstream's own Node build (`script/build-node.ts
 
 - `opencode.patch`: openbsd-x64 as a Node target, and Node in place of two
   calls to Bun.
+- `checks.md`: what Pi must check when it repairs `opencode.patch`.
 - `check.py`: the built OpenCode against a loopback provider: it must read a
   file and run a command.
 
@@ -47,8 +48,18 @@ made fresh at each start: what the guard lists as private is refused, and npm
 and other installs, npm list edits and files outside the project are asked
 about. Without the guard OpenCode does not start.
 
-When a new release breaks a patch, setup keeps the current build and the bar
-shows ⚠; `cat ~/.local/state/vertrice/notices/opencode` says what failed. Fix the
-patch against that release (`vertrice opencode setup --tag vX.Y.Z` to try
-one). Each generation keeps OpenCode's and OpenTUI's
+When a new release breaks `opencode.patch` (it does not apply, or the bundle
+or the check fails), `vertrice-patch-repair` has Pi carry it onto it in a fresh clone
+(`checks.md` says what Pi must make pass), then proves Pi's patch by running
+the setup with `--patch`: the whole build and check from a clean start, with no
+second repair. A repaired patch replaces `opencode.patch` (review it as a
+change in the home repository) and is installed. Either way the bar shows ⚠
+and `cat ~/.local/state/vertrice/notices/opencode-repair` names the report, in
+`~/.local/state/vertrice/reports`: what failed, Pi's account, and how the
+patch changed. Remove that notice once read. When the repair fails, or there
+is no Pi, the current build stays and `notices/opencode` says why; fix the patch
+by hand against that release (`vertrice-opencode-setup --tag vX.Y.Z` to try one). A failure in Node, OpenTUI or node-pty is not the patch's: it
+says what failed and the current build stays.
+
+Each generation keeps OpenCode's and OpenTUI's
 licenses (MIT) beside the bundle; node-pty's is among its assets.

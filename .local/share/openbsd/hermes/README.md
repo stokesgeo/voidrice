@@ -13,6 +13,7 @@ carries the LibreSSL fix its sdist lacks); the rest come from the lock.
 - `hermes.patch`: Hermes's gateway starts unsupervised on OpenBSD (it knows no
   service manager here), and the browser tool keeps Chromium's profile and
   runtime directories where Chromium's unveil(2) lets it write.
+- `checks.md`: what Pi must check when it repairs the patch.
 - `check.py`: the built Hermes answers a loopback provider in one-shot mode,
   sees `~/.agents`, and its guard keeps a private key from the provider.
 - `agents/`: the `agents-md` plugin, which puts `~/.agents/AGENTS.md` in
@@ -34,5 +35,14 @@ and plugins stay as they are.
 A running gateway picks this up when it restarts.
 
 `hermes update` runs the setup. Hermes keeps its settings, sign-in and sessions
-in `~/.hermes`. When a new release breaks the patch, the build in use stays and
-the bar shows ⚠; `cat ~/.local/state/vertrice/notices/hermes` says what failed.
+in `~/.hermes`. When a new release breaks the patch (it does not apply, or the patched Hermes
+fails its check), `vertrice-patch-repair` has Pi carry the patch onto it in a fresh clone
+(`checks.md` says what Pi must make pass), then proves Pi's patch by running
+the setup with `--patch`: the whole build and check from a clean start, with no
+second repair. A repaired patch replaces `hermes.patch` (review it as a
+change in the home repository) and is installed. Either way the bar shows ⚠
+and `cat ~/.local/state/vertrice/notices/hermes-repair` names the report, in
+`~/.local/state/vertrice/reports`: what failed, Pi's account, and how the
+patch changed. Remove that notice once read. When the repair fails, or there
+is no Pi, the current build stays and `notices/hermes` says why; fix the patch
+by hand against that release (`vertrice-hermes-setup --tag vX.Y.Z` to try one).

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # vertrice:summary=Build, check and select the newest Crush a week old
-# vertrice:args=[--tag vX.Y.Z]
+# vertrice:args=[--tag vX.Y.Z [--patch FILE]]
 
 """vertrice-crush-setup [--tag vX.Y.Z]: build Crush, with Vertrice's patch, and
 select it. Without --tag: the newest upstream release at least a week old (a
@@ -15,11 +15,11 @@ channels (GOTOOLCHAIN=auto, proxy.golang.org, sum.golang.org). If any step
 fails, current stays as it was and ~/.local/state/vertrice/notices/crush says why.
 
 When the patch fails on a new release (it does not apply, its tests fail, it
-does not build, or the check fails), setup asks Pi to carry the patch onto
-that release, following repair.md, in a fresh clone of it. Pi's patch must then
-pass every step above from a clean start, and keep every test the old patch
-added. A repaired patch replaces crush.patch, so it shows as a change in the
-home repository; either way notices/crush-repair names the report in
+does not build, or the check fails), vertrice-patch-repair has Pi carry it onto
+that release in a fresh clone, with checks.md, and proves Pi's patch by
+running this setup with --patch: every step above from a clean start, with no
+second repair. A repaired patch replaces crush.patch, so it shows as a change
+in the home repository; either way notices/crush-repair names the report in
 ~/.local/state/vertrice/reports. Without a Pi, or when the repair fails, current
 stays. vertrice-update runs this on every update; it does nothing when up to date."""
 import datetime
@@ -27,7 +27,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -53,9 +52,7 @@ assets = home / '.local/share/openbsd/crush'
 app = home / '.local/share/vertrice-crush'
 state = Path(os.environ.get('XDG_STATE_HOME', home / '.local/state')) / 'vertrice'
 notice = state / 'notices/crush'
-repaired = state / 'notices/crush-repair'
-reports = state / 'reports'
-pi = home / '.local/bin/openbsd/pi'
+REPAIR = Path(__file__).resolve().parent / 'vertrice-patch-repair'
 TAIL = 200  # lines of a failing step's output kept for the report and for Pi
 
 
@@ -139,88 +136,6 @@ def build(tag, work, patch):
     return src, commit
 
 
-def tests(patch_text):
-    """The test functions a patch adds."""
-    return set(re.findall(r'^\+func (Test\w+)\(', patch_text, re.M))
-
-
-def repair(tag, failure, work):
-    """Ask Pi to carry the patch onto tag in a fresh clone; return (new patch text, Pi's account).
-    Raises Failed('repair', ...) when there is nothing usable."""
-    src, env = work / 'src', go_env(work)
-    clone(tag, src, env)
-    old = (assets / 'crush.patch').read_text()
-    # Apply what applies; the rest is left beside its file as .rej for Pi.
-    subprocess.run(['git', '-C', str(src), 'apply', '--reject', str(assets / 'crush.patch')],
-                   stdin=subprocess.DEVNULL, capture_output=True, env=env)
-    rejects = sorted(str(r.relative_to(src)) for r in src.rglob('*.rej'))
-    brief = (assets / 'repair.md').read_text().format(
-        tag=tag, step=failure.step, failure=str(failure), output=failure.output or '(none)',
-        rejects='\n'.join(rejects) or '(none: every hunk applied)', tests=TESTS,
-        packages=' '.join(PACKAGES), binary=work / 'crush')
-    reports.mkdir(parents=True, exist_ok=True)
-    pi_env = dict(os.environ, **{k: v for k, v in env.items() if k.startswith(('GO', 'CGO'))},
-                  TMPDIR=str(work))
-    try:
-        done = subprocess.run([str(pi), '-p', '--no-approve', '--thinking', 'high',
-                               '--session-dir', str(reports / f'crush-{tag}-sessions'), brief],
-                              cwd=src, env=pi_env, stdin=subprocess.DEVNULL, capture_output=True,
-                              text=True, timeout=3 * 3600)
-    except subprocess.TimeoutExpired:
-        raise Failed(f'{tag}: Pi did not finish the repair in three hours', 'repair')
-    account = done.stdout.strip()
-    if done.returncode:
-        raise Failed(f'{tag}: Pi failed ({done.returncode}): {done.stderr.strip()[-300:]}', 'repair', account)
-    for leftover in [*src.rglob('*.rej'), *src.rglob('*.orig')]:
-        leftover.unlink()
-    subprocess.run(['git', '-C', str(src), 'add', '-A'], check=True, env=env, capture_output=True)
-    new = subprocess.run(['git', '-C', str(src), 'diff', '--cached', 'HEAD'], check=True, env=env,
-                         capture_output=True, text=True).stdout
-    if not new.strip():
-        raise Failed(f'{tag}: Pi left no patch', 'repair', account)
-    lost = tests(old) - tests(new)
-    if lost:
-        raise Failed(f'{tag}: Pi\'s patch drops tests: {", ".join(sorted(lost))}', 'repair', account)
-    return new, account
-
-
-def report(tag, failure, account, outcome, old, new):
-    """Write the repair report; return its path."""
-    reports.mkdir(parents=True, exist_ok=True)
-    path = reports / f'crush-{tag}.md'
-    stamp = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
-    changed = ''
-    if new is not None:
-        with tempfile.TemporaryDirectory() as d:
-            a, b = Path(d) / 'crush.patch.before', Path(d) / 'crush.patch.after'
-            a.write_text(old)
-            b.write_text(new)
-            changed = subprocess.run(['diff', '-u', str(a), str(b)], capture_output=True, text=True).stdout
-    path.write_text(f'''# Crush {tag}: patch repair, {stamp}
-
-**Outcome:** {outcome}
-
-## What failed
-
-{failure} (step: {failure.step})
-
-```
-{failure.output}
-```
-
-## Pi's account
-
-{account or '(nothing)'}
-
-## How the patch changed
-
-```diff
-{changed or '(no new patch)'}
-```
-''')
-    return path
-
-
 def install(tag, work, src, commit, patch):
     """Make a generation from work and select it; keep the previous one."""
     before = os.readlink(app / 'current') if (app / 'current').is_symlink() else None
@@ -256,35 +171,30 @@ def attempt(tag, patch):
 
 
 def mend(tag, failure, staying):
-    """Have Pi repair the patch for tag, then build with the repair; None, or the notice."""
+    """Have vertrice-patch-repair carry the patch onto tag, proving it by building
+    with this setup's --patch; None, or the notice."""
     print(f'vertrice-crush-setup: {failure}; asking Pi to repair the patch')
-    old = (assets / 'crush.patch').read_text()
     work = Path(tempfile.mkdtemp(prefix='repair-', dir=app))
-    new = account = None
     try:
-        new, account = repair(tag, failure, work)
-        candidate = work / 'crush.patch'
-        candidate.write_text(new)
-        again = attempt(tag, candidate)
-    except Failed as repair_failure:
-        again, account = repair_failure, account or repair_failure.output
+        env = go_env(work)
+        clone(tag, work / 'src', env)
+        (work / 'failure.json').write_text(json.dumps(
+            {'message': str(failure), 'step': failure.step, 'output': failure.output}))
+        (work / 'checks.md').write_text((assets / 'checks.md').read_text().format(
+            tests=TESTS, packages=' '.join(PACKAGES), scratch=work / 'scratch'))
+        # Pi runs Go with the build's caches and flags.
+        pi_env = dict(os.environ, **{k: v for k, v in env.items() if k.startswith(('GO', 'CGO'))})
+        done = subprocess.run([sys.executable, str(REPAIR), 'crush', tag, str(work / 'src'), str(assets / 'crush.patch'),
+                               str(work / 'failure.json'), str(work / 'checks.md'), '--',
+                               sys.executable, str(Path(__file__).resolve()), '--tag', tag, '--patch'],
+                              env=pi_env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     finally:
         remove(work)
-    if again is None:
-        staged = assets / 'crush.patch.new'
-        staged.write_text(new)
-        os.rename(staged, assets / 'crush.patch')
-        path = report(tag, failure, account, 'repaired: the new patch passed every step and is installed', old, new)
-        line = f'crush {tag}: Pi repaired the patch ({failure.step} had failed); read {path}, check crush.patch\'s diff, then remove this notice'
-        repaired.parent.mkdir(parents=True, exist_ok=True)
-        repaired.write_text(line + '\n')
-        print('vertrice-crush-setup: ' + line)
+    print(done.stdout, end='')
+    if done.returncode == 0:
         return None
-    outcome = f'not repaired: {again}'
-    path = report(tag, failure, account, outcome, old, new)
-    repaired.parent.mkdir(parents=True, exist_ok=True)
-    repaired.write_text(f'crush {tag}: Pi could not repair the patch; read {path}, then remove this notice\n')
-    return f'crush {failure}; repair failed: {again} ({staying})'
+    why = (done.stderr.strip().splitlines() or ['failed'])[-1].removeprefix('vertrice-patch-repair: ')
+    return f'crush {failure}; repair failed: {why} ({staying})'
 
 
 def unreadable(name, why, current):
@@ -302,6 +212,10 @@ def unreadable(name, why, current):
 def main(argv):
     if os.getuid() == 0:
         sys.exit('vertrice-crush-setup: run it as yourself, not root')
+    # --patch FILE: build with FILE instead, and no repair (vertrice-patch-repair's proof).
+    patch, repairs = assets / 'crush.patch', True
+    if argv[2:3] == ['--patch'] and len(argv) == 4:
+        patch, repairs, argv = Path(argv[3]), False, argv[:2]
     if argv[:1] == ['--tag'] and len(argv) == 2:
         tags = [argv[1]]
     elif not argv:
@@ -313,10 +227,9 @@ def main(argv):
             return unreadable('crush', f'cannot read releases ({error})', installed().get('tag'))
         tags = [newest]
     else:
-        sys.exit('usage: vertrice-crush-setup [--tag vX.Y.Z]')
+        sys.exit('usage: vertrice-crush-setup [--tag vX.Y.Z [--patch FILE]]')
     now = installed()
-    patch = sha(assets / 'crush.patch')
-    if now.get('tag') == tags[0] and now.get('patch_sha256') == patch:
+    if now.get('tag') == tags[0] and now.get('patch_sha256') == sha(patch):
         print(f'vertrice-crush-setup: Crush {tags[0]} is up to date')
         notice.unlink(missing_ok=True)
         return 0
@@ -325,15 +238,12 @@ def main(argv):
     staying = f'staying on {now["tag"]}' if now.get('tag') else 'not installed'
     print(f'vertrice-crush-setup: building Crush {tag}')
     try:
-        failure = attempt(tag, assets / 'crush.patch')
+        failure = attempt(tag, patch)
         if failure is None:
             return 0
-        if not os.access(pi, os.X_OK):
-            message = f'crush {failure}; no Pi to repair the patch ({staying})'
-        else:
-            message = mend(tag, failure, staying)
-            if message is None:
-                return 0
+        message = mend(tag, failure, staying) if repairs else f'crush {failure} ({staying})'
+        if message is None:
+            return 0
     except (subprocess.CalledProcessError, OSError) as error:
         message = f'crush {tag}: {error} ({staying})'
     notice.parent.mkdir(parents=True, exist_ok=True)
