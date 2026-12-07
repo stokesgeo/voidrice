@@ -9,8 +9,8 @@ writer's own prose. Text comes from the files named, or standard input.
   prose check -t TARGETS [FILE...]  each measure against its target band;
                                     exits 1 when any is outside
 
-Markdown frontmatter, headings, [BRACKETED] marker lines and inline [notes]
-are skipped. The
+Markdown frontmatter, headings, [BRACKETED] marker lines, inline [notes],
+images, URLs and HTML tags are skipped; a link counts as its text. The
 measures are counts, not judgements: a site is a place to look. Latinate is
 judged by suffix (-tion, -ment, -ity...), a rough stand-in for etymology.
 Rates depend on length: check passages near a stretch's length, or longer;
@@ -51,6 +51,20 @@ MEASURES = ('sentence_words_mean', 'sentence_words_p90', 'word_letters_mean', 'd
             'as_if_per_1k', 'adverb_per_1k', 'filter_per_1k', 'repeat_per_1k', 'latinate_share', 'dialogue_share')
 
 
+BLANK = lambda m: ' ' * len(m.group())
+IMAGE = re.compile(r'!\[[^\]]*\]\([^)]*\)')
+LINK = re.compile(r'\[([^\]]*)\]\([^)]*\)')
+MARKUP = re.compile(r'<[^>]*>|https?://\S+|&[a-z]+;|\[[^\]]*\]|[*_]')
+
+
+def inline(line):
+    """A line's prose: images, URLs, HTML tags and entities, emphasis marks and
+    the writer's inline [notes] blanked; a link keeps its text."""
+    line = IMAGE.sub(BLANK, line)
+    line = LINK.sub(lambda m: ' ' + m.group(1) + ' ' * (len(m.group()) - len(m.group(1)) - 1), line)
+    return MARKUP.sub(BLANK, line)
+
+
 def clean(text):
     """The text with skipped lines blanked, so offsets still match the original."""
     lines = text.split('\n')
@@ -59,8 +73,7 @@ def clean(text):
         skip = front or line.lstrip().startswith('#') or re.fullmatch(r'\s*\[[^\]]*\]\s*', line)
         if front and i > 0 and line.strip() == '---':
             front = False
-        # Inline [notes] are the writer's, not the prose; emphasis marks are not words.
-        out.append(' ' * len(line) if skip else re.sub(r'\[[^\]]*\]|[*_]', lambda m: ' ' * len(m.group()), line))
+        out.append(' ' * len(line) if skip else inline(line))
     return '\n'.join(out)
 
 
@@ -194,7 +207,8 @@ def main(argv):
         parts = [measure(s) for _, text in read(argv) for s in stretches(text)]
         if len(parts) < 5:
             sys.exit(f'prose: {len(parts)} stretches of {STRETCH} words; targets need at least 5')
-        targets = {'stretches': len(parts), 'stretch_words': STRETCH}
+        targets = {'sources': argv, 'words': sum(measure(text)['words'] for _, text in read(argv)),
+                   'stretches': len(parts), 'stretch_words': STRETCH}
         for key in MEASURES:
             values = [p[key] for p in parts]
             targets[key] = [percentile(values, 0.1), percentile(values, 0.5), percentile(values, 0.9)]
