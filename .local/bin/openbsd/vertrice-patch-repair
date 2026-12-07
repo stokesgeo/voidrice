@@ -20,8 +20,8 @@ of its patches fails on a new release of what it patches:
 
 What applies of the patch is applied, the rest left as .rej files; Pi (~/.local/bin/openbsd/pi, unattended,
 three hours at most) carries the rejected hunks and the failure over in SRC.
-The candidate is everything Pi left changed, under the old patch's explanation
-(the text before its first file); it is refused when empty or when it drops
+The candidate is everything Pi left changed, under the patch's explanation (the
+text before its first file), which Pi may bring up to date; it is refused when empty or when it drops
 a test the patch added. Then VERIFY. On success the candidate
 replaces PATCH. Either way ~/.local/state/vertrice/reports/NAME-TAG.md says
 what failed, Pi's account, the outcome and how the patch changed, and
@@ -90,6 +90,11 @@ a change, weaken a check, or delete, skip or loosen a test to make things pass.
 Leave no other files behind: the patch is made from everything you leave
 changed here (the .rej and .orig files are removed for you). Put any build
 output in {scratch}, never here.
+
+The patch's explanation, which tells the owner what each change is for and
+why, is in {explanation}; it goes at the top of the new patch. If what the
+patch does changed (a change upstream now makes itself, a hunk that moved),
+edit it there to match, in its style. Otherwise leave it.
 
 {checks}
 
@@ -161,7 +166,9 @@ def carry(name, tag, src, patch, failure, checks, scratch, strip):
     baseline(src)
     partial(src, patch, strip)
     rejects = sorted(str(r.relative_to(src)) for r in src.rglob('*.rej'))
-    fill = dict(name=name, tag=tag, src=src, scratch=scratch)
+    explanation = src.parent / 'explanation.txt'
+    explanation.write_text(preamble(old))
+    fill = dict(name=name, tag=tag, src=src, scratch=scratch, explanation=explanation)
     brief = BRIEF.format(**fill, failure=failure['message'], step=failure['step'],
                          output=failure.get('output') or '(none)', checks=checks,
                          rejects='\n'.join(rejects) or '(none: every hunk applied)')
@@ -186,7 +193,8 @@ def carry(name, tag, src, patch, failure, checks, scratch, strip):
     new = git(src, 'diff', '--cached', *(['--no-prefix'] if strip == 0 else []), 'HEAD').stdout
     if not new.strip():
         raise Refused('Pi left no patch', account)
-    new = preamble(old) + new
+    told = explanation.read_text()
+    new = (told.rstrip('\n') + '\n\n' if told.strip() else '') + new
     lost = tests(old) - tests(new)
     if lost:
         raise Refused(f'Pi\'s patch drops tests: {", ".join(sorted(lost))}', account)

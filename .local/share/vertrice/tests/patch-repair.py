@@ -112,6 +112,14 @@ class Repair(unittest.TestCase):
         self.assertIn('the repaired build failed', r.stderr)
         self.assertIn('could not repair', (self.home / '.local/state/vertrice/notices/node-repair').read_text())
 
+    def test_pi_brings_the_explanation_up_to_date(self):
+        r = self.repair('sed "s/y = 1/y = 2/" b.c >b.new && mv b.new b.c\n'
+                        'test -s ../explanation.txt && echo "Node for OpenBSD (patch -p0): y is long now." >../explanation.txt\n')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        new = self.patch.read_text()
+        self.assertTrue(new.startswith('Node for OpenBSD (patch -p0): y is long now.\n\ndiff --git'), new)
+        self.assertNotIn('why each hunk', new)
+
     def test_the_viceroy_can_stop_a_repair(self):
         does = 'sed "s/y = 1/y = 2/" b.c >b.new && mv b.new b.c\n'
         for says, why in (('reject\nDecided by: it drops the IBT hunk', 'the viceroy rejected the repair: reject'),
