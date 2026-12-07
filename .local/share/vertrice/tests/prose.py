@@ -69,6 +69,11 @@ class Prose(unittest.TestCase):
         self.assertEqual(got['sentence_words_mean'], '11.14')
         self.assertEqual(got['dash_per_1k'], '12.82')
 
+    def test_inline_notes_are_not_prose(self):
+        got = dict(line.split('\t')[1:] for line in self.prose('measure', text='We made the beach. [idiom? like a dream]\n').stdout.splitlines())
+        self.assertEqual(got['words'], '4')
+        self.assertEqual(self.prose('sites', text='We made it [like a dream] home.\n').stdout, '')
+
     def test_like_as_a_verb_is_not_a_comparison(self):
         self.assertEqual(self.prose('sites', text='I would like a drink. They like the sea.\n').stdout, '')
 

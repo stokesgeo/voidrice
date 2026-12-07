@@ -9,7 +9,8 @@ writer's own prose. Text comes from the files named, or standard input.
   prose check -t TARGETS [FILE...]  each measure against its target band;
                                     exits 1 when any is outside
 
-Markdown frontmatter, headings and [BRACKETED] marker lines are skipped. The
+Markdown frontmatter, headings, [BRACKETED] marker lines and inline [notes]
+are skipped. The
 measures are counts, not judgements: a site is a place to look. Latinate is
 judged by suffix (-tion, -ment, -ity...), a rough stand-in for etymology.
 Rates depend on length: check passages near a stretch's length, or longer;
@@ -58,7 +59,8 @@ def clean(text):
         skip = front or line.lstrip().startswith('#') or re.fullmatch(r'\s*\[[^\]]*\]\s*', line)
         if front and i > 0 and line.strip() == '---':
             front = False
-        out.append(' ' * len(line) if skip else re.sub(r'[*_]', ' ', line))
+        # Inline [notes] are the writer's, not the prose; emphasis marks are not words.
+        out.append(' ' * len(line) if skip else re.sub(r'\[[^\]]*\]|[*_]', lambda m: ' ' * len(m.group()), line))
     return '\n'.join(out)
 
 
