@@ -49,7 +49,7 @@ for program in $autostart; do
 done >/dev/null 2>&1
 
 remaps &			# once: OpenBSD has no udev to redo it on a new keyboard
-xset dpms 2100 2100 2100
+xset dpms 1800 1800 1800	# panel off with the lock: a blank lock is black pixels, backlight on
 pgrep -x xidle >/dev/null || xidle -no -timeout 1800 -program "/usr/X11R6/bin/xlock -lockdelay 0" &	# lock at 30m; suspend signal locks without grace
 hotplug-watch & hotplugpid=$!	# mount known USB disks, note unknown ones
 # Backup reminder: dump(8) -w lists file systems due for a dump.
