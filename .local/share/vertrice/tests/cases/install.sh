@@ -127,7 +127,7 @@ t_install_system() {
 	logged '^rcctl set apmd flags -L -z 17$'
 	logged '^rcctl set obsdfreqd flags -m 100,75 -r 20,90 -T 85,60$'
 	cmp -s "$data/wsconsctl.conf" "$R/etc/wsconsctl.conf" || fail "wsconsctl.conf"
-	[ -e "$R/etc/sysctl.conf" ] && fail "sysctl.conf written: recording is per call (rec)"
+	cmp -s "$data/sysctl.conf" "$R/etc/sysctl.conf" || fail "sysctl.conf"
 	eq "fbtab: kept, plus the camera" "$(printf '/dev/ttyC0\t0600\t/dev/console\n'; cat "$data/fbtab")" "$(cat "$R/etc/fbtab")"
 	logged "^stat -f %Su $T/x/bin/vertrice-install\$"
 	eq "the owner's crontab: kept, plus the nightly vertrice-update" \
@@ -291,9 +291,11 @@ t_install_appends_once() {
 	inst_setup; inst
 	cp "$R/etc/wsconsctl.conf" "$T/wsconsctl.first"
 	cp "$R/etc/fbtab" "$T/fbtab.first"
+	cp "$R/etc/sysctl.conf" "$T/sysctl.first"
 	inst
 	cmp -s "$T/wsconsctl.first" "$R/etc/wsconsctl.conf" || fail "wsconsctl.conf duplicated on rerun"
 	cmp -s "$T/fbtab.first" "$R/etc/fbtab" || fail "fbtab duplicated on rerun"
+	cmp -s "$T/sysctl.first" "$R/etc/sysctl.conf" || fail "sysctl.conf duplicated on rerun"
 }
 
 t_install_staff_class() {

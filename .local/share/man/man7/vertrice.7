@@ -201,13 +201,14 @@ and
 .Xr unwind 8 ;
 .It
 appends its lines to
-.Pa /etc/wsconsctl.conf
+.Pa /etc/wsconsctl.conf ,
+.Pa /etc/sysctl.conf
 and
 .Pa /etc/fbtab .
 .El
 .Pp
 Reboot afterwards.
-Reruns do not duplicate the shipped wsconsctl.conf and fbtab lines.
+Reruns do not duplicate the shipped wsconsctl.conf, sysctl.conf and fbtab lines.
 The installer stops on failed commands and validates doas/pf files before
 installation; earlier changes are not rolled back if a later step fails.
 .Pp
@@ -594,6 +595,9 @@ acknowledgment.
 suspends,
 .Ic ZZZ
 hibernates, and apmd suspends at 17% battery.
+Closing the lid hibernates
+.Pq Va machdep.lidaction Ns =2 :
+the power goes off, so a closed lid draws nothing even where suspend hangs.
 .It CPU speed
 .Xr obsdfreqd 1 ,
 with shipped maximum requests of 100% on AC and 75% on battery,

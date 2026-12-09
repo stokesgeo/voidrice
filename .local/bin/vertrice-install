@@ -106,7 +106,7 @@ rcctl set apmd flags -L -z 17
 # keep battery tuning unchanged. -T lowers the top speed above these degrees C.
 rcctl set obsdfreqd flags -m 100,75 -r 20,90 -T 85,60
 # Keep existing settings and add each shipped line only once.
-for f in wsconsctl.conf fbtab; do
+for f in wsconsctl.conf sysctl.conf fbtab; do
 	touch "/etc/$f"
 	while IFS= read -r line; do
 		grep -Fqx -- "$line" "/etc/$f" || printf '%s\n' "$line" >>"/etc/$f"
@@ -117,7 +117,7 @@ done
 mkdir -p /var/db/vertrice
 cksum -a sha256 pkglist doas.conf root.kshrc login.conf.d/staff pf.conf \
     apm-suspend hotplug-attach hotplug-detach usbctl upgrade.sh node-install \
-    root.cron user.cron wsconsctl.conf fbtab ../../bin/vertrice-install \
+    root.cron user.cron wsconsctl.conf sysctl.conf fbtab ../../bin/vertrice-install \
     >/var/db/vertrice/installed
 chmod 644 /var/db/vertrice/installed
 echo "Done. Reboot to load it all."
