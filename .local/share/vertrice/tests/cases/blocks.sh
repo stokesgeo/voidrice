@@ -13,6 +13,19 @@ t_sb_battery() {
 	eq "no battery: no output" "" "$out"
 }
 
+# On battery the bar shows the draw, from acpibat(4)'s rate sensor.
+t_sb_battery_draw() {
+	setsysctl hw.sensors.acpibat0.power0 "10.62 W (rate)"
+	eq "discharging: the draw" "🔋87% 10.6W" "$(sb-battery)"
+	eq "low: the draw too" "🔋❗20% 10.6W" "$(APM_L=20 sb-battery)"
+	eq "charging: no draw" "🔌55%" "$(APM_L=55 APM_B=3 sb-battery)"
+	eq "on AC: no draw" "🛑80%" "$(APM_L=80 APM_A=1 sb-battery)"
+	setsysctl hw.sensors.acpibat0.power0 "0.00 W (rate)"
+	eq "rate not read yet: no draw" "🔋87%" "$(sb-battery)"
+	setsysctl hw.sensors.acpibat0.power0 "<missing>"
+	eq "no sensor: no draw" "🔋87%" "$(sb-battery)"
+}
+
 # The scroll wheel sets the backlight, and the help says so.
 t_sb_battery_clicks() {
 	BLOCK_BUTTON=4 sb-battery >/dev/null

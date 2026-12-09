@@ -23,6 +23,12 @@ dpi=${VERTRICE_DPI:-$(xrandr --current | awk '
 	}')}
 case $dpi in ''|*[!0-9]*) dpi=96 ;; esac	# not a whole number: X would refuse it
 xrandr --dpi "$dpi"
+# The X210's panel (eDP-1) at 60 Hz, its slowest: refresh is most of an idle
+# laptop's draw after the CPU. A screen without that name is not changed.
+# Goal: 165 Hz on AC. The way: apmd(8) runs /etc/apm/powerup and powerdown
+# as the charger goes in or out; one script there sets this rate from
+# hw.power on your display, and this line runs the same script at login.
+xrandr --output eDP-1 --rate 60 2>/dev/null
 # Load the base first: setbg's wal path merges its palette after it. With
 # PALETTE=wal setbg must finish first, so the palette is in xrdb before the
 # WM and the bar start; otherwise it only sets the background.

@@ -25,7 +25,7 @@ else
 fi
 
 case $BLOCK_BUTTON in
-	3) notify-send "🔋 Battery module" "🔋: discharging
+	3) notify-send "🔋 Battery module" "🔋: discharging (W: the draw now)
 🛑: on AC, not charging
 ♻: state unknown
 🔌: charging
@@ -52,4 +52,16 @@ fi
 # Warn when discharging and low.
 [ "$status" = "🔋" ] && [ "$capacity" -le 25 ] && warn="❗"
 
-printf "%s%s%d%%\n" "$status" "$warn" "$capacity"
+# On battery, the draw in watts, so any power change shows what it saves.
+# acpibat(4) gives "10.62 W (rate)": keep the number, drop the last digit.
+# It reads 0 for a moment after unplugging; then, and with no sensor, none.
+if [ "$status" = "🔋" ] && [ "$(uname)" != Darwin ]; then
+	rate=$(sysctl -n hw.sensors.acpibat0.power0 2>/dev/null)
+	rate=${rate%% W*}
+	case $rate in
+	''|*[!0-9.]*) ;;	# no sensor, or not a number
+	*[1-9]*) draw=" ${rate%?}W" ;;
+	esac
+fi
+
+printf "%s%s%d%%%s\n" "$status" "$warn" "$capacity" "${draw-}"
