@@ -59,7 +59,7 @@ libiconv
 groff
 lowdown
 pandoc
-python3
+python%3
 gmake
 uv
 rust
@@ -70,7 +70,7 @@ py3-Pillow
 zig
 libffi
 xz
-neomutt
+neomutt--
 isync
 msmtp
 age
