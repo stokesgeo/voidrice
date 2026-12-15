@@ -50,7 +50,7 @@ t_dependencies_openbsd_assistants_and_mail() {
 }
 
 t_dependencies_openbsd_optional() {
-	for p in ImageMagick profanity djvulibre inkscape gnome-epub-thumbnailer odt2txt gimp gtkwave sox latexmk; do
+	for p in ImageMagick profanity djvulibre inkscape gnome-epub-thumbnailer odt2txt gimp%snapshot gtkwave sox latexmk; do
 		grep -Fxq "$p" "$REPO/.local/share/openbsd/pkglist.extra" || fail "$p missing from optional packages"
 	done
 }

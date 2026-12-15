@@ -13,7 +13,7 @@ djvulibre
 inkscape
 gnome-epub-thumbnailer
 odt2txt
-gimp
+gimp%snapshot
 gtkwave
 sox
 latexmk
