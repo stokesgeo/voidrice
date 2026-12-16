@@ -35,7 +35,7 @@ venv) for d; do :; done; mkdir -p "$d/bin"; cp "@STATE@/hermes" "$d/bin/hermes" 
 sync) [ ! -e "@STATE@/fail-sync" ] ;;
 esac
 '''
-PKG_INFO = '#!/bin/sh\nprintf "%s\\n" py3-cryptography-50.0.2 py3-Pillow-13.0.0p0 py3-pydantic-core-2.46.5 py3-cffi-2.1.1\n'
+PKG_INFO = '#!/bin/sh\nprintf "%s\\n" py3-cryptography-51.0.1 py3-Pillow-13.0.0p0 py3-pydantic-core-2.46.5 py3-cffi-2.1.1\n'
 # Hermes's config commands, as the setup uses them; the list lives in $STATE.
 HERMES = r'''#!/bin/sh
 echo "$*" >>"$STATE/hermes-log"
@@ -110,9 +110,9 @@ class Setup(unittest.TestCase):
     def test_packaged_versions_come_from_openbsd(self):
         self.setup('--tag', 'v1.0.0')
         sync = [l for l in self.log.read_text().splitlines() if l.startswith('uv sync')][0]
-        self.assertIn('--no-install-package cryptography', sync)
+        self.assertIn('--no-install-package cryptography', sync, 'a newer package was not used')
         self.assertIn('--no-install-package Pillow', sync, 'p0 suffix not ignored')
-        self.assertNotIn('pydantic-core', sync, 'a different version was skipped')
+        self.assertNotIn('pydantic-core', sync, 'an older package was used')
 
     def test_new_release_keeps_previous_only(self):
         for tag in ('v1.0.0', 'v1.1.0', 'v1.2.0'):

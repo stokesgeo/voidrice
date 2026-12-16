@@ -9,8 +9,9 @@ when the releases cannot be read, the installed Hermes stays.
 
 Steps: clone the tag, apply ~/.local/share/openbsd/hermes/hermes.patch, make a
 venv that sees the system's Python packages, `uv sync --frozen` from the
-release's uv.lock (a locked package OpenBSD packages at the same version comes
-from the package: py3-cryptography builds against LibreSSL, its sdist does not),
+release's uv.lock (a locked package OpenBSD packages at the same version or a
+newer one comes from the package: py3-cryptography builds against LibreSSL, its
+sdist does not, and the port often runs ahead of Hermes's lock),
 run check.py (Hermes against a loopback provider), then point
 ~/.local/share/vertrice-hermes/current at it, keeping the one before. If a step
 fails, current stays as it was and ~/.local/state/vertrice/notices/hermes says why.
@@ -84,14 +85,27 @@ def normal(name):
     return re.sub(r'[-_.]+', '-', name).lower()
 
 
+def release(version):
+    """A plain release number as a tuple to compare, or None for anything else."""
+    return tuple(map(int, version.split('.'))) if re.fullmatch(r'\d+(\.\d+)*', version or '') else None
+
+
 def packaged(lock, installed):
-    """Locked packages that an installed py3-* package has at the same version."""
+    """Locked packages that an installed py3-* package has at the same version
+    or a newer release; an older one, or one that does not compare, is not."""
     have = {}
     for pkg in installed:
         if pkg.startswith('py3-') and '-' in pkg[4:]:
             name, version = pkg[4:].rsplit('-', 1)
             have[normal(name)] = re.sub(r'(p\d+|v\d+)+$', '', version)
-    return sorted(p['name'] for p in lock['package'] if have.get(normal(p['name'])) == p.get('version'))
+
+    def covers(p):
+        mine, locked = have.get(normal(p['name'])), p.get('version')
+        if mine is None or mine == locked:
+            return mine is not None
+        a, b = release(mine), release(locked)
+        return a is not None and b is not None and a > b
+    return sorted(p['name'] for p in lock['package'] if covers(p))
 
 
 def installed():

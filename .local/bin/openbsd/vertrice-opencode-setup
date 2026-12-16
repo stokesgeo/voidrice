@@ -204,7 +204,7 @@ def node_runtime(version):
             raise RuntimeError(f'Node {version}: {tarball} does not match SHASUMS256.txt')
         (dest / tarball).write_bytes(data)
         del data
-        run('tar', '-xJf', tarball, cwd=dest)
+        run('bsdtar', '-xf', tarball, cwd=dest)	# OpenBSD tar has no -J; libarchive is in pkglist
         (dest / tarball).unlink()
         return dest / f'node-v{version}'
     env = dict(os.environ, CC='cc', CXX='c++', CFLAGS='-idirafter /usr/local/include',
