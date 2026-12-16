@@ -47,3 +47,11 @@ fixture" "$(cat "$VT_STATE/sync-args")"
 }
 
 t_mail_runtime_native_passcmd_failure_never_authenticates() { mail_runtime_native_case test_native_passcmd_failure_never_authenticates; }
+t_mail_runtime_native_failure_reasons() { mail_runtime_native_case test_native_failure_reasons; }
+
+# Every mail test method is a case or listed as standalone (mail-wiring.py).
+t_mail_wiring() {
+	command -v python3 >/dev/null 2>&1 || skip 'no python3'
+	PYTHONDONTWRITEBYTECODE=1 python3 "$REPO/.local/share/vertrice/tests/mail-wiring.py" >"$T/out" 2>&1 ||
+		fail "$(tail -n 30 "$T/out")"
+}

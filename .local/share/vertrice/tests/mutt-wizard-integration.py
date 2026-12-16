@@ -530,7 +530,7 @@ class Profile(legacy.Overlay):
             cfg=self.home/('loopback-'+context)
             maildir=self.home/('loopback-maildir-'+context)
             for leaf in ('cur','new','tmp'): (maildir/leaf).mkdir(parents=True)
-            cfg.write_text('IMAPAccount fixture\nHost 127.0.0.1\nPort '+str(port)+'\nUser fixture\nSSLType None\nAuthMechs PLAIN\nPassCmd "'+command+'"\n\n'
+            cfg.write_text('IMAPAccount fixture\nHost 127.0.0.1\nPort '+str(port)+'\nUser fixture\nTLSType None\nAuthMechs PLAIN\nPassCmd "'+command+'"\n\n'
                            'IMAPStore remote\nAccount fixture\n\nMaildirStore local\nInbox '+str(maildir)+'\nSubFolders Verbatim\n\n'
                            'Channel fixture\nFar :remote:\nNear :local:\nSync Pull New\nCreate Near\nRemove None\nExpunge None\nSyncState *\n')
             env=dict(self.env,PATH=str(observer)+':/bin:/usr/bin:/usr/local/bin',CAPTURE=str(capture),
@@ -556,15 +556,18 @@ class Profile(legacy.Overlay):
         self.ok(self.runmw())
         self.ok(self.runmw(legacy.B))
         # Actual installed native client, ordinary default discovery, no -n/-F,
-        # no owner environment/config. Installed system path is /etc/mutt/Muttrc;
-        # it is absent on this host (not copied from owner configuration).
-        self.assertFalse(Path('/etc/mutt/Muttrc').exists())
+        # no owner environment/config. A system /etc/mutt/Muttrc would join in.
+        if Path('/etc/mutt/Muttrc').exists():
+            self.skipTest('/etc/mutt/Muttrc on this host joins the default discovery')
+        # The status line is ours, not NeoMutt's default: %m counts messages,
+        # %f names the open mailbox or prints "(no mailbox)".
+        status = ['-e', 'set status_format="VT-STATUS:msgs=%m:folder=%f"']
         env = dict(self.env, PATH='/bin:/usr/bin:/usr/local/bin', TERM='xterm')
         shared = self.home / '.config/mutt/muttrc'
         self.assertIn('set mailcap_sanitize = yes', self.read('.config/mutt/accounts/' + legacy.A + '.muttrc').decode())
         self.assertNotIn('/usr/local/share/mutt-wizard/mailcap', shared.read_text())
-        probe = ['-e', 'macro index X "<enter-command>set ?from<enter>"']
-        transcript = tty(self, probe, [(b'', b'[Msgs:0'),
+        probe = status + ['-e', 'macro index X "<enter-command>set ?from<enter>"']
+        transcript = tty(self, probe, [(b'', b'VT-STATUS:msgs=0'),
                           (b'X', legacy.A.encode()), (b'i2\r', b'Reading '),
                           (b'X', legacy.B.encode()), (b'i1\n', b'Reading '),
                           (b'X', legacy.A.encode())], env)
@@ -597,9 +600,8 @@ class Profile(legacy.Overlay):
         # missing-mailbox error, never be counted as an empty usable index.
         inbox = self.home / '.local/share/mail' / legacy.A / 'INBOX'
         inbox.rename(inbox.with_name('INBOX.saved'))
-        transcript = tty(self, [], [(b'', b'Unknown Mailbox')], env)
-        self.assertIn(b'Unable to open mailbox', transcript)
-        self.assertIn(b'(no mailbox)', transcript)  # Msgs:0 alone is NOT readiness
+        transcript = tty(self, status, [(b'', b'Unable to open mailbox')], env)
+        self.assertIn(b'VT-STATUS:msgs=0:folder=(no mailbox)', transcript)  # msgs=0 alone is NOT readiness
         self.assertEqual(self.before, self.git_snapshot())
 
     def test_integration_postcommit_inbox_refusal_recovery(self):

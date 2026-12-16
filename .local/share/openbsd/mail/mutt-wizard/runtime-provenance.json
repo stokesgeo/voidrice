@@ -6,14 +6,14 @@
   "package": "mutt-wizard-3.3.1p0v0",
   "package_url": "https://cdn.openbsd.org/pub/OpenBSD/8.0/packages/amd64/mutt-wizard-3.3.1p0v0.tgz",
   "input_provenance": "Public package scripts copied from root-owned files; hashes match installed package packing-list entries. Archive signature not independently reverified. Builds use only vendored originals by default.",
-  "modifications": "Vertrice adaptation, 2026-11-25: guarded local IMAP account enrollment/lifecycle, manual sync, source-owned assets and portable launcher routing; 2026-12-03: credentials in passage (age) instead of pass (GnuPG); 2026-12-05: sending through msmtp, every folder synced two-way, as upstream. GPL-3.0, without warranty.",
+  "modifications": "Vertrice adaptation, 2026-11-25: guarded local IMAP account enrollment/lifecycle, manual sync, source-owned assets and portable launcher routing; 2026-12-03: credentials in passage (age) instead of pass (GnuPG); 2026-12-05: sending through msmtp, every folder synced two-way, as upstream; 2026-12-16: TLSType for isync 1.5, no reader opened when answers come on stdin, sync advice names the vertrice mail commands. GPL-3.0, without warranty.",
   "components": {
     "mailsync": {
       "original": "originals/mailsync",
       "package_path": "bin/mailsync",
       "original_sha256": "197872ab89532771595a2cfc0e7b569ed777ee522063493ed36b405b2b24ccaf",
-      "patch_sha256": "78416a96b4e82c20918bb49a382311f2767bb456fffd07fe92322f1b1976ebe3",
-      "output_sha256": "c4aca296138e09a7fc74b0efa9c4f0dce0d1f0b70bd952c819ef491430527ce2"
+      "patch_sha256": "85f98f9c9658a4e08381ca82354ddb8503013e2a2012575f89b4b9c074b77998",
+      "output_sha256": "805aaee5fe35f273be87ae29b62a2c9d778e36abaaa96bd0861efdb760086c5c"
     },
     "openfile": {
       "original": "originals/openfile",
@@ -26,8 +26,8 @@
       "original": "originals/mw",
       "package_path": "bin/mw",
       "original_sha256": "9603e131b9ef798d930bb03c86dd9b0101f6fbbd8d47d9ce51aac13893cd907a",
-      "patch_sha256": "1831d2fa98b28a3d462e52f4844a525a988b85a0e54fed07ba760b5bcc07dfa9",
-      "output_sha256": "6f90eaeaadb01b5316270601ad361faa13c3a4ea5924cce9bbdfd69d3c4e0f9d"
+      "patch_sha256": "561bc5a6c5230e64159c651ee09a7870f9defd4097f043f57725deb9a700c1b2",
+      "output_sha256": "c4c36a6099cb70f09458be7737336ce1f834c194f89ade068640220d3c8d1358"
     }
   },
   "domains_sha256": "0faa3c69a2e791fdcebe977bb758f04e88345f0ef98279003aae83d6ca674c77"

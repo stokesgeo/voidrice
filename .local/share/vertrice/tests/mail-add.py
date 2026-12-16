@@ -30,6 +30,11 @@ XCLIP = r'''#!/bin/sh
 case "$*" in *-o*) cat "$STATE/clipboard" 2>/dev/null ;; *) cat >/dev/null; echo cleared >>"$STATE/xclip" ;; esac
 '''
 DIG = '#!/bin/sh\ncat "$STATE/mx" 2>/dev/null\n'
+# printf: OpenBSD sh has no printf builtin, so the scripts' printf is this
+# one, found on PATH. It logs its arguments, where a secret must never be.
+PRINTF = '#!/bin/sh\necho "$*" >>"$STATE/printf-argv"\nexec /usr/bin/printf "$@"\n'
+# Every secret a case gives; none may reach an argument list.
+SECRETS = (SECRET, 'typed secret', 'retyped')
 # curl: autoconfig fetches print $STATE/autoconfig; SMTP checks (config on
 # stdin) exit with $STATE/smtp-exit.
 CURL = r'''#!/bin/sh
@@ -87,7 +92,7 @@ class MailAdd(unittest.TestCase):
         (self.home / '.local/share/openbsd/mail/mutt-wizard').mkdir()
         shutil.copy(REPO / '.local/share/openbsd/mail/mutt-wizard/domains.csv', self.home / '.local/share/openbsd/mail/mutt-wizard')
         install(self.home)
-        for name, body in (('vertrice-mail', FORK), ('xclip', XCLIP), ('dig', DIG), ('curl', CURL)):
+        for name, body in (('vertrice-mail', FORK), ('xclip', XCLIP), ('dig', DIG), ('curl', CURL), ('printf', PRINTF)):
             (self.bin / name).write_text(body)
             (self.bin / name).chmod(0o755)
         prerequisites(self.bin, self.home)
@@ -99,8 +104,11 @@ class MailAdd(unittest.TestCase):
         self.tmp.cleanup()
 
     def add(self, addr, answers='\n', script='vertrice-mail-add', env=None):
-        return subprocess.run([SH, str(self.home / '.local/bin/openbsd' / script), *([addr] if addr else [])],
-                              input=answers, capture_output=True, text=True, timeout=30, env={**self.env, **(env or {})})
+        p = subprocess.run([SH, str(self.home / '.local/bin/openbsd' / script), *([addr] if addr else [])],
+                           input=answers, capture_output=True, text=True, timeout=30, env={**self.env, **(env or {})})
+        for secret in SECRETS:
+            self.assertNotIn(secret, self.read('printf-argv') or '', 'a secret in printf arguments')
+        return p
 
     def read(self, name):
         p = self.state / name
@@ -119,6 +127,30 @@ class MailAdd(unittest.TestCase):
         self.assertEqual((self.home / '.local/state/vertrice/mail/someone@gmail.com').read_text(), 'google\n')
         self.assertIn('Mail works for someone@gmail.com. Read and send it', p.stdout)
         self.assertNotIn(SECRET, p.stdout + p.stderr)
+
+    def test_printf_stand_in_is_the_one_run(self):
+        # Without this, a shell with a printf builtin would pass the argument
+        # checks in add() unobserved; that shell has no arguments to leak.
+        subprocess.run([SH, '-c', 'printf %s observed'], env=self.env, capture_output=True, check=True)
+        if self.read('printf-argv') != '%s observed\n':
+            self.skipTest(f'{SH} has printf built in: no printf arguments to observe')
+        (self.state / 'printf-argv').unlink()
+        self.add('someone@gmail.com')
+        self.assertIsNotNone(self.read('fork-stdin'), 'setup went on')
+
+    @unittest.skipUnless(os.access('/usr/bin/ktrace', os.X_OK), 'needs OpenBSD ktrace')
+    def test_secret_in_no_argument_or_environment(self):
+        # ktrace -i follows every command the setup runs: x records each
+        # one's arguments, X its environment.
+        trace = self.state / 'ktrace.out'
+        p = subprocess.run(['/usr/bin/ktrace', '-i', '-t', 'xX', '-f', str(trace),
+                            SH, str(self.home / '.local/bin/openbsd/vertrice-mail-add'), 'someone@gmail.com'],
+                           input='\n', capture_output=True, text=True, timeout=60, env=self.env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        dump = subprocess.run(['/usr/bin/kdump', '-t', 'xX', '-f', str(trace)],
+                              capture_output=True, text=True, check=True).stdout.replace('\\\n\t', '')
+        self.assertIn('vertrice-mail', dump)
+        self.assertNotIn(SECRET, dump)
 
     def test_icloud_starttls(self):
         p = self.add('me@icloud.com')
@@ -376,8 +408,11 @@ class RealSmtp(unittest.TestCase):
         self.bin.mkdir()
         (self.bin / 'vertrice-mail').write_text('#!/bin/sh\n[ "$1" = -l ] && exit 1\ncat >/dev/null\n')
         (self.bin / 'vertrice-mail').chmod(0o755)
+        (self.bin / 'printf').write_text(PRINTF)
+        (self.bin / 'printf').chmod(0o755)
         prerequisites(self.bin, self.home)
         self.cert = t / 'cert.pem'
+        self.state = t
 
     def serve(self, ctx):
         import base64
@@ -412,9 +447,12 @@ class RealSmtp(unittest.TestCase):
 
     def run_add(self, secret):
         env = {'HOME': str(self.home), 'PATH': f'{self.bin}:/usr/bin:/bin:/usr/local/bin', 'DISPLAY': '',
-               'SSL_CERT_FILE': str(self.cert), 'LC_ALL': 'C'}
-        return subprocess.run([SH, str(self.home / '.local/bin/openbsd/vertrice-mail-add'), 'me@fixture.test'],
-                              input=f't\n{secret}\n', capture_output=True, text=True, timeout=60, env=env)
+               'SSL_CERT_FILE': str(self.cert), 'LC_ALL': 'C', 'STATE': str(self.state)}
+        p = subprocess.run([SH, str(self.home / '.local/bin/openbsd/vertrice-mail-add'), 'me@fixture.test'],
+                           input=f't\n{secret}\n', capture_output=True, text=True, timeout=60, env=env)
+        log = self.state / 'printf-argv'
+        self.assertNotIn(secret, log.read_text() if log.exists() else '', 'the secret in printf arguments')
+        return p
 
     def test_right_secret(self):
         p = self.run_add('right one')

@@ -39,7 +39,7 @@
  
  for x in "/etc/ssl/certs/ca-certificates.crt" \
  	"/etc/pki/tls/certs/ca-bundle.crt" "/etc/ssl/cert.pem" \
-@@ -25,246 +31,508 @@
+@@ -25,246 +31,514 @@
  	"/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem" \
  	"/usr/local/share/ca-certificates/"; do
  	[ -f "$x" ] && sslcert="$x" && break
@@ -113,7 +113,7 @@
  AuthMechs LOGIN
 -SSLType ${imapssl:-IMAPS}
 -CertificateFile $sslcert
-+SSLType IMAPS
++TLSType IMAPS
 +CertificateFile \"$sslcert\"
  
  MaildirStore $fulladdr-local
@@ -670,7 +670,7 @@
 +		awk '
 +		tolower($1)=="passcmd" && /[;{[:space:]](\/usr\/bin\/)?printf[[:space:]]/ {bad=1}
 +		END {exit bad}' "$mbsyncrc" || {
-+			mw_fail 'Selected managed account has an old or unsupported PassCmd; run mw -e ADDRESS before downloading. No credential command executed.'
++			mw_fail 'Selected managed account has an old or unsupported PassCmd; run vertrice mail -e ADDRESS before downloading. No credential command executed.'
 +			return 1
 +		}
 +	fi
@@ -680,7 +680,7 @@
 +	   mw_syncpath=${mw_syncpath%/*}/mailsync ;;
 +	esac
 +	[ -f "$mw_syncpath" ] && [ ! -L "$mw_syncpath" ] && [ -x "$mw_syncpath" ] &&
-+	    [ "$(/bin/sha256 -q "$mw_syncpath")" = c4aca296138e09a7fc74b0efa9c4f0dce0d1f0b70bd952c819ef491430527ce2 ] || {
++	    [ "$(/bin/sha256 -q "$mw_syncpath")" = 805aaee5fe35f273be87ae29b62a2c9d778e36abaaa96bd0861efdb760086c5c ] || {
 +		mw_fail 'reviewed sibling mailsync missing or mismatched; build/install coherent owned bundle; refusing PATH fallback'
 +		return 1
 +	}
@@ -701,6 +701,12 @@
 +	printf '%s\n' 'Your account is configured. Downloading every folder now; the first time takes a while.' >&2
 +	while :; do
 +		if mw_sync <&3; then
++			# Answers on stdin (vertrice mail add) leave no terminal for a
++			# reader: the download finishes setup and the caller says how to read.
++			if [ "$mw_stdin" = yes ]; then
++				printf '%s\n' 'Download finished.' >&2
++				return 0
++			fi
 +			printf '%s\n' 'Download finished. Opening the selected inbox in NeoMutt.' 'In NeoMutt: Enter reads a message; m writes one; q goes back or exits; O syncs mail.' >&2
 +			neomutt -F "$live_muttrc" -e "source $(mw_neoq "$live_accdir/$fulladdr.muttrc")" -f "$maildir/$fulladdr/INBOX" <&3 && return 0
 +			mw_fail 'Account remains configured; NeoMutt could not open the selected inbox.'
@@ -723,7 +729,7 @@
  
  setact() { if [ -n "${action+x}" ] && [ "$action" != "$1" ]; then
  		echo "Running $1 with $action..."
-@@ -275,104 +543,1118 @@
+@@ -275,104 +549,1118 @@
  	fi; }
  
  mwinfo() { cat << EOF
@@ -749,8 +755,8 @@
 +NeoMutt sends through msmtp. Add downloads every folder of the account and opens its NeoMutt INBOX.
 +Sync is two-way for every folder (Gmail's All Mail excepted), as upstream.
 +POP, automatic sync/cron (-t/-T), numeric reorder (-r) and -x are unsupported.
-+--password-stdin as FIRST option is for synthetic fixtures only; normal passwords
-+use the terminal.
++--password-stdin as FIRST option reads the answers and password from stdin
++(vertrice mail add does); add then opens no reader. Otherwise they come from the terminal.
 +EOF
 +}
  
@@ -1442,7 +1448,7 @@
 +	else
 +		if [ "$mw_operation" = add ]; then
 +			[ ! -e "$accdir/$fulladdr.muttrc" ] || {
-+				printf 'Account already configured: %s\nRead mail: neomutt\nSync it: mw -y %s\nChange its app password or settings: mw -e %s\n' "$fulladdr" "$fulladdr" "$fulladdr" >&2
++				printf 'Account already configured: %s\nRead mail: neomutt\nSync it: vertrice mail sync %s\nChange its app password or settings: vertrice mail -e %s\n' "$fulladdr" "$fulladdr" "$fulladdr" >&2
 +				return 1
 +			}
 +		else

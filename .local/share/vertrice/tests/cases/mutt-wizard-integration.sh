@@ -21,3 +21,4 @@ t_mutt_wizard_integration_attachment() { mutt_wizard_integration_case Plumbing.t
 t_mutt_wizard_integration_profile() { mutt_wizard_integration_case Profile.test_integration_enrollment_default_switch_compose; }
 t_mutt_wizard_integration_inbox_recovery() { mutt_wizard_integration_case Profile.test_integration_postcommit_inbox_refusal_recovery; }
 t_mutt_wizard_integration_namespace_pass() { mutt_wizard_integration_case Profile.test_integration_namespace_native_bound_passcmd; }
+t_mutt_wizard_integration_help() { mutt_wizard_integration_case Plumbing.test_integration_help_contract; }

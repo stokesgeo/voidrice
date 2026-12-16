@@ -73,8 +73,13 @@ if name=='passage':
     os.execv('/bin/sh',['sh',os.environ['MW_PASSAGE']]+sys.argv[1:])
 if name=='neomutt':
     if fault=='parser' or fault=='parser-once' and once('parser'): sys.exit(1)
-    assert '-Q' in sys.argv
+    if '-Q' not in sys.argv:
+        # A reader, not a parser probe: record it and fail as before.
+        (h/'reader-started').write_text(json.dumps(sys.argv[1:])); sys.exit(1)
     os.execv('/usr/local/bin/neomutt',['neomutt']+sys.argv[1:])
+if name=='mbsync' and '--list-stores' not in sys.argv and os.environ.get('MBSYNC_DOWNLOAD')=='ok':
+    # A download that succeeds, for the first download after add.
+    (h/'downloaded').write_text(json.dumps(sys.argv[1:])); sys.exit(0)
 if name in ['mbsync','msmtp']:
     assert '--list-stores' in sys.argv if name=='mbsync' else '--pretend' in sys.argv
     os.execv('/usr/local/bin/'+name,[name]+sys.argv[1:])
@@ -1168,6 +1173,53 @@ maildir=/synthetic/mail
         self.assertIn('Subject: Fixture subject',data); self.assertIn('Synthetic body',data)
         log=self.read('.config/msmtp/msmtp.log').decode()
         self.assertIn('exitcode=EX_OK',log); self.assertNotIn('Synthetic-MW-Canary',log)
+
+    def test_mail_add_answers_drive_a_first_download(self):
+        # vertrice mail add's own argv and answers, through a reviewed sibling
+        # mailsync and a download that succeeds: setup finishes and no reader
+        # starts on the pipe the answers came from.
+        bundle=self.home/'bundle'; bundle.mkdir()
+        shutil.copy2(self.candidate,bundle/'mw')
+        subprocess.run(['sh',str(ASSETS/'build'),'--component','mailsync',str(bundle/'mailsync')],
+                       check=True,capture_output=True,env=dict(os.environ,HOME=str(self.home)))
+        self.candidate=bundle/'mw'
+        self.env['MBSYNC_DOWNLOAD']='ok'
+        p=self.runmw(data='yes\n'+SECRET+'\nlater\n',
+                     extra=['-a',A,'-i','imap.example.invalid','-I','993','-s','smtp.example.invalid','-S','465'])
+        self.ok(p)
+        self.assertEqual(json.loads((self.home/'downloaded').read_text())[-1],A)
+        self.assertFalse((self.home/'reader-started').exists(),'a reader started on the answers pipe')
+        self.assertIn('Download finished.',p.stderr)
+        self.assertEqual(self.show(A),SECRET+'\n')
+        self.assertFalse(self.pending.exists())
+
+    def test_generated_configs_parse_clean_with_native_tools(self):
+        # Real isync and msmtp read every generated account, sending by
+        # implicit TLS, STARTTLS and a pinned bridge, with nothing on stderr:
+        # no error, and no notice of a deprecated keyword.
+        cert,_=self.fixture_cert()
+        self.ok(self.runmw())
+        self.ok(self.runmw(B,extra=['-a',B,'-i','imap.example.invalid','-s','smtp.example.invalid','-S','587']))
+        self.env['SSL_CERT_FILE']=str(cert)
+        C='carol@example.invalid'
+        self.ok(self.runmw(C,extra=['-a',C,'-i','localhost','-I','1143','-s','localhost','-S','1025']))
+        sync=self.home/'.mbsyncrc'
+        self.assertIn('TLSType IMAPS\n',sync.read_text())
+        # msmtp --pretend runs passwordeval; parse a copy without it, as mw does.
+        msmtp=self.home/'parse-msmtp'
+        msmtp.write_text(''.join(x for x in self.read('.config/msmtp/config').decode().splitlines(True)
+                                 if not x.startswith('passwordeval ')))
+        msmtp.chmod(0o600)
+        for email in [A,B,C]:
+            with self.subTest(email=email):
+                p=subprocess.run(['/usr/local/bin/mbsync','-c',str(sync),'--list-stores',email+'-local'],
+                                 env=self.env,capture_output=True,text=True,timeout=30,stdin=subprocess.DEVNULL)
+                self.assertEqual((p.returncode,p.stderr),(0,''))
+                p=subprocess.run(['/usr/local/bin/msmtp','--file='+str(msmtp),'--account='+email,'--pretend',
+                                  'recipient@example.invalid'],env=self.env,capture_output=True,text=True,
+                                 timeout=30,stdin=subprocess.DEVNULL)
+                self.assertEqual((p.returncode,p.stderr),(0,''))
+                self.assertNotIn(SECRET,p.stdout)
 
     def test_build_and_continuity(self):
         drift=self.home/'drift'; drift.write_text('# drift\n')

@@ -50,7 +50,8 @@ hashes are in runtime-provenance.json. GPLv3 applies; see LICENSE. Vertrice
 modified these helpers on 2026-11-25 for bounded manual sync diagnostics and
 private attachment retention, and on 2026-12-03 to keep credentials in passage
 (age) instead of pass (GnuPG), and on 2026-12-05 to send through msmtp and
-sync every folder, as upstream does. No warranty is provided.
+sync every folder, as upstream does, and on 2026-12-16 to write isync 1.5's
+TLSType. No warranty is provided.
 
 Path checks assume a cooperating same-user environment, not race isolation.
 Native configuration and MIME viewers are trusted code, not sandboxes.

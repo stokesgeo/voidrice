@@ -76,13 +76,19 @@ readsecret() {
 }
 
 # The sending login, checked now so a bad secret shows before anything is
-# written. The secret goes to curl on stdin, never on its command line.
+# written. The secret goes to curl on stdin, never on a command line: the
+# shell's own print writes it, as OpenBSD sh has no printf builtin and the
+# external printf would carry the secret in its arguments.
 smtpcheck() {
 	[ -n "$smtp" ] && command -v curl >/dev/null 2>&1 || return 0
 	host=${smtp%:*} port=${smtp##*:}
 	case $port in 587 | 25 | 1025) url=smtp://$host:$port tls=ssl-reqd ;; *) url=smtps://$host:$port tls= ;; esac
-	esc=$(printf '%s' "$1:$secret" | sed 's/\\/\\\\/g; s/"/\\"/g')
-	{ printf 'url = "%s"\nuser = "%s"\nconnect-timeout = 10\nmax-time = 30\nsilent\n' "$url" "$esc"
+	esc=$(print -rn -- "$1:$secret" | sed 's/\\/\\\\/g; s/"/\\"/g')
+	{ print -r -- "url = \"$url\"
+user = \"$esc\"
+connect-timeout = 10
+max-time = 30
+silent"
 	  [ -n "$tls" ] && printf '%s\n' "$tls"
 	  [ -n "${SSL_CERT_FILE-}" ] && printf 'cacert = "%s"\n' "$SSL_CERT_FILE"; } |
 	    curl --disable --config - >/dev/null 2>&1
@@ -169,8 +175,9 @@ readsecret
 smtpcheck "$addr"
 
 # Answers for vertrice-mail, on stdin: resume an interrupted setup of this
-# address, confirm the server, the secret, and "later" for opening NeoMutt
-# (this command prints how to read it instead).
+# address, confirm the server, the secret, and "later" if the first download
+# fails. With answers on stdin vertrice-mail opens no reader; this command
+# prints how to read mail instead.
 pending=${XDG_CONFIG_HOME:-$HOME/.config}/mutt/.mw-pending
 resume=
 if [ -f "$pending/record" ] && [ ! -e "$pending/committed" ] &&
@@ -180,7 +187,9 @@ fi
 set -- --password-stdin -a "$addr"
 set -- "$@" -i "${imap%:*}" -I "${imap##*:}" -s "${smtp%:*}" -S "${smtp##*:}"
 [ -n "${SSL_CERT_FILE-}" ] && export SSL_CERT_FILE
-printf '%syes\n%s\nlater\n' "$resume" "$secret" | vertrice-mail "$@"
+print -r -- "${resume}yes
+$secret
+later" | vertrice-mail "$@"
 status=$?
 secret=
 [ $status -eq 0 ] || die "setup stopped (above). Run 'vertrice mail add $addr' again to pick up where it stopped." $status

@@ -72,6 +72,11 @@ class Runtime(unittest.TestCase):
                              record['patch_sha256'])
             for shell in ('/bin/sh', '/bin/ksh'):
                 self.assertEqual(self.run_cmd([shell, '-n', str(output)]).returncode, 0)
+        # The launchers run the committed runtime/, not a build: it must be
+        # the build's exact output, or the tests prove a different script.
+        for name in ('mw', 'mailsync', 'openfile'):
+            self.assertEqual(hashlib.sha256((ASSETS / 'runtime' / name).read_bytes()).hexdigest(),
+                             manifest['components'][name]['output_sha256'], 'runtime/' + name)
         # Continuity: original operands select native channels, not a new service.
         self.mock_sync()
         self.assertEqual(self.sync('beta@example.invalid').returncode, 0)
@@ -264,6 +269,40 @@ SyncState *
         self.mock_sync()
         self.assertEqual(self.sync('alpha').returncode, 0)
 
+    def test_native_failure_reasons(self):
+        # Real isync 1.5 failures, each read back as its reason: a keyword
+        # isync does not know, and a server that refuses the connection.
+        maildir = self.root / 'maildir'
+        for leaf in ('cur', 'new', 'tmp'):
+            (maildir / leaf).mkdir(parents=True)
+        listener = socket.socket()
+        listener.bind(('127.0.0.1', 0))
+        closed = listener.getsockname()[1]
+        listener.close()
+        for store, reason in [
+                ('MaildirStore remote\nPath %s/\nUnknownFixtureKeyword yes\n' % maildir,
+                 b'native configuration unsupported; review mbsyncrc and installed isync version'),
+                ('IMAPStore remote\nHost 127.0.0.1\nPort %d\nUser fixture\nPass fixture\nTLSType None\n' % closed,
+                 b'connection failed; check server/network and retry: vertrice mail sync')]:
+            with self.subTest(reason=reason):
+                self.cfg.write_text(store + f'''
+MaildirStore local
+Inbox {maildir}
+SubFolders Verbatim
+
+Channel alpha
+Far :remote:
+Near :local:
+Sync Pull New
+Create Near
+Remove None
+Expunge None
+SyncState *
+''')
+                p = self.sync('alpha')
+                self.assertNotEqual(p.returncode, 0)
+                self.assertIn(b'mailsync: alpha: ' + reason + b'\n', p.stderr)
+
     def opener(self):
         self.script('xdg-open', 'sleep 0.15\nprintf "%s" "$1" > "$CALLS"\n')
 
@@ -397,7 +436,7 @@ unset value first
 Host 127.0.0.1
 Port {port}
 User fixture
-SSLType None
+TLSType None
 AuthMechs PLAIN
 PassCmd "{password_command}"
 
@@ -430,6 +469,13 @@ SyncState *
             self.assertEqual(auth, [])
         self.assertNotIn(b'synthetic-password', p.stdout + p.stderr)
         self.assertNotIn(b'fixture-metadata', p.stdout + p.stderr)
+        # The reason comes from isync's own words: a refused login, or
+        # "Skipping account fixture, PassCmd exited with status N".
+        if mode == 'metadata':
+            reason = b'authentication rejected; change the app password: vertrice mail -e fixture'
+        else:
+            reason = b'credential unlock failed/cancelled; check the mail passage identity and retry: vertrice mail sync'
+        self.assertIn(b'mailsync: fixture: ' + reason + b'\n', p.stderr)
 
 
 if __name__ == '__main__':
