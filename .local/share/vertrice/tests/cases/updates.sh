@@ -300,6 +300,42 @@ t_update_user_pulls() {
 	[ ! -e "$HOME/.local/state/vertrice/update.pid" ] || fail "left its pid"
 }
 
+# vertrice update with no arguments: the system (doas vertrice-upgrade),
+# then yours. A failed system part still lets yours run and record its
+# time; the exit status is the system's.
+t_update_whole() {
+	command -v git >/dev/null 2>&1 || skip 'no git'
+	home_repo
+	printf '#!/bin/sh\necho "doas $*" >>"$VT_STATE/log"\nexit "$(cat "$VT_STATE/rc.doas" 2>/dev/null || echo 0)"\n' >"$HOME/.local/bin/doas"
+	chmod +x "$HOME/.local/bin/doas"
+	echo 1 >"$VT_STATE/rc.doas"
+	upstream_commit two
+	"$VT_SH" "$REPO/.local/bin/openbsd/vertrice-update" >"$T/out" 2>&1
+	eq "the system's status" 1 "$?"
+	logged '^doas /usr/local/sbin/vertrice-upgrade$'
+	eq "yours pulled" two "$(cat "$HOME/notes")"
+	logged '^vertrice-pi-setup $'
+	logged '^nvim --headless'
+	[ -s "$HOME/.local/state/vertrice/updated" ] || fail "no heartbeat for your part"
+	[ ! -e "$HOME/.local/state/vertrice/notices/update" ] || fail "your part counted as failed"
+	rm "$VT_STATE/rc.doas"
+	"$VT_SH" "$REPO/.local/bin/openbsd/vertrice-update" >"$T/out" 2>&1 || fail "update failed: $(cat "$T/out")"
+}
+
+# A path upstream adds to sparse-checkout reaches the home on the next
+# update: how a new part of Vertrice gets to an installed machine.
+t_update_user_new_path() {
+	command -v git >/dev/null 2>&1 || skip 'no git'
+	home_repo
+	echo new >"$T/upstream/added"
+	echo /added >>"$T/upstream/.local/share/openbsd/sparse-checkout"
+	git -C "$T/upstream" add -A
+	git -C "$T/upstream" -c user.name=t -c user.email=t@t commit -qm added
+	"$VT_SH" "$REPO/.local/bin/openbsd/vertrice-update" --user >"$T/out" 2>&1 || fail "update failed: $(cat "$T/out")"
+	eq "the new path checked out" new "$(cat "$HOME/added" 2>&1)"
+	[ ! -e "$HOME/other" ] || fail "an unlisted file came too"
+}
+
 # A home with no harness installed yet: the update installs all five.
 t_update_user_installs_harnesses() {
 	command -v git >/dev/null 2>&1 || skip 'no git'
@@ -338,6 +374,15 @@ t_update_user_offline() {
 boot_update() {
 	home_repo
 	cp "$VT_MOCKS/sysctl" "$HOME/.local/bin/"
+	# GNU stat (the Linux lane) reads -f as file-system mode: a stand-in
+	# answers vertrice-update's BSD stat -f %m FILE with stat -c %Y FILE.
+	if stat -c %Y / >/dev/null 2>&1; then
+		printf '#!/bin/sh
+[ "$1 $2" = "-f %%m" ] && exec /usr/bin/stat -c %%Y "$3"
+exec /usr/bin/stat "$@"
+' >"$HOME/.local/bin/stat"
+		chmod +x "$HOME/.local/bin/stat"
+	fi
 	setsysctl kern.boottime $(($(date +%s) - 60))
 	mkdir -p "$T/db/vertrice"
 	touch -m -t 202601010000 "$T/db/vertrice/boot-done"
@@ -376,7 +421,7 @@ t_update_user_missed_night() {
 	touch "$T/db/vertrice/boot-done"
 	cp "$VT_MOCKS/date" "$HOME/.local/bin/"
 	s=$HOME/.local/state/vertrice day=86400 n=13800	# 03:50
-	# VT_SLEEP: off OpenBSD, stat -f cannot read boot-done; do not wait for it.
+	# VT_SLEEP: a wait here could only slow the case, not change it.
 	at() {
 		_t=$1; shift
 		TZ=UTC VT_SLEEP=0 VT_EPOCH=$((1796083200 + _t)) "$VT_SH" "$upd" --user "$@" >"$T/out" 2>&1 ||

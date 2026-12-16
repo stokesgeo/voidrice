@@ -42,8 +42,11 @@ try "/var/db/hotplug-disk readable, for hotplug-watch" test -r /var/db/hotplug-d
 try "staff class: datasize 4096M" eval '[ "$(ulimit -d)" -ge 4194304 ]'
 try "touchpad off (mouse.tp.disable=1)" eval '[ "$(wsconsctl -n mouse.tp.disable)" = 1 ]'
 try "webcam: /dev/video0 yours" test -O /dev/video0
-try "root's crontab counts updates" eval 'doas crontab -l | grep -q /var/db/updates'
-while read -r p; do try "package $p" pkg_info -qe "$p-*"; done <~/.local/share/openbsd/pkglist
+try "root's crontab counts updates" eval 'doas crontab -l | grep -q "vertrice-upgrade --check # vertrice"'
+# A pkglist line names a stem as pkg_add takes it: --flavour (-- alone: no
+# flavour) and %branch are not pkg_info -e syntax, so query the stem's
+# installed package. Which flavour or branch resolves is install_pkglist's.
+while read -r p; do s=${p%%--*}; s=${s%%%*}; try "package $p" pkg_info -qe "$s-*"; done <~/.local/share/openbsd/pkglist
 
 print "== X"
 try "cwm accepts the cwmrc" cwm -n -c ~/.config/cwm/cwmrc

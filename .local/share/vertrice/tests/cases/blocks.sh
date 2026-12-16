@@ -211,13 +211,14 @@ t_sb_mailbox() {
 	: >"$box/1"; : >"$box/2"
 	eq "two unread" "📬2" "$(sb-mailbox)"
 	# Middle click: the fork's sync where it is installed, else mutt-wizard's
-	# (the Mac). On an installed Vertrice the fork is on PATH: take its
-	# directories out to see the Mac's branch.
+	# (the Mac). The runner's wrappers and an installed Vertrice put the fork
+	# on PATH: take those directories out and run the repository's block
+	# directly to see the Mac's branch.
 	nofork=
 	for d in $(printf '%s\n' "$PATH" | tr : ' '); do
 		[ -x "$d/vertrice-mail-sync" ] || nofork=$nofork${nofork:+:}$d
 	done
-	PATH=$nofork BLOCK_BUTTON=2 sb-mailbox >/dev/null
+	PATH=$nofork BLOCK_BUTTON=2 "$VT_SH" "$REPO/.local/bin/statusbar/sb-mailbox" >/dev/null
 	logged '^detach mw -Y$'
 	ln -s "$VT_MOCKS/_log" "$T/bin/vertrice-mail-sync"
 	BLOCK_BUTTON=2 sb-mailbox >/dev/null

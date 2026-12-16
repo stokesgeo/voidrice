@@ -139,8 +139,9 @@ interp() {
 track() { echo "$1" >>"$T/.pids"; }
 
 # killstate: stop the tracked processes and every process whose command
-# line names this case's scratch directory (entr watchers). The runner
-# calls it after each case.
+# line names this case's scratch directory (entr watchers), for a case that
+# needs them gone before it ends. The runner does not call it: it stops each
+# case's whole process group when the case ends.
 killstate() {
 	for _p in $(cat "$T/.pids" 2>/dev/null) $("$VT_REAL_PGREP" -f "$T/" 2>/dev/null); do
 		kill "$_p" 2>/dev/null

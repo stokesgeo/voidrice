@@ -90,14 +90,25 @@ t_cwmrc_terminal_here() {
 }
 
 t_cwmrc_function_names() {
-	c=$CWM_SRC/conf.c
-	[ -r "$c" ] || skip "no cwm source (set CWM_SRC to the directory with conf.c)"
 	# cwm runs a bare word it does not know as a command, so a misspelt
 	# function would pass cwm -n. Each bare word must be a function in
 	# conf.c's table, or a program: in this repository or listed here.
-	funcs=$(sed -n 's/.*FUNC_[CS]C(\([a-z0-9-]*\),.*/\1/p' "$c")
+	# Without the source, the functions are cwmrc(5)'s BIND FUNCTION LIST,
+	# where group-only-[n] stands for group-only-1 to group-only-9.
+	c=$CWM_SRC/conf.c
+	if [ -r "$c" ]; then
+		funcs=$(sed -n 's/.*FUNC_[CS]C(\([a-z0-9-]*\),.*/\1/p' "$c")
+	else
+		c=${CWM_MAN:-$(man -w cwmrc 2>/dev/null | head -n 1)}
+		[ -r "$c" ] || c=/usr/X11R6/man/man5/cwmrc.5
+		[ -r "$c" ] || skip "no cwm source or cwmrc(5) (set CWM_SRC or CWM_MAN)"
+		funcs=$(awk '/^\.Sh / { on = $0 == ".Sh BIND FUNCTION LIST" }
+		    on && $1 == ".It" { n = $2 == "Ic" ? $3 : $2
+			if (sub(/-\[n\]$/, "-", n)) for (i = 1; i <= 9; i++) print n i
+			else print n }' "$c")
+	fi
 	[ -n "$funcs" ] || fail "no functions found in $c"
-	external="qutebrowser video"
+	external="qutebrowser video xlock"
 	bad=
 	for w in $(awk '$1 == "bind-key" || $1 == "bind-mouse" { if ($3 !~ /^"/) print $3 }' \
 	    "$REPO/.config/cwm/cwmrc"); do

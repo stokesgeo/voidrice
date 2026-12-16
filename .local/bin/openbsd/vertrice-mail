@@ -3,4 +3,8 @@
 # vertrice:args=[OPTION...]
 
 # vertrice-mail: set up and manage mail accounts (Vertrice's mutt-wizard).
+# The sync configuration is the profile's, also when it is not loaded: the
+# cron download reads that file.
+MBSYNCRC=${MBSYNCRC:-${XDG_CONFIG_HOME:-$HOME/.config}/mbsync/config}
+export MBSYNCRC
 exec /bin/ksh "$(dirname "$0")/../../share/openbsd/mail/mutt-wizard/runtime/mw" "$@"

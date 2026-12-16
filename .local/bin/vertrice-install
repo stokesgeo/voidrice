@@ -6,7 +6,8 @@
 # services. Read it, then run it as root:
 #	doas sh ~/.local/bin/vertrice-install
 # Before doas.conf exists, use: su -, then sh ~you/.local/bin/vertrice-install
-# It asks before changing anything; -y, for scripts, does not.
+# It asks before changing anything; -y, for scripts, does not, and has
+# pkg_add ask nothing either.
 # It stops on failure; a second run keeps configuration lines once.
 #
 # On a fresh OpenBSD, ~/.local/share/openbsd/bootstrap puts this script and
@@ -21,7 +22,12 @@ printf '%s\n' \
     'It overwrites system configuration and firewall rules, loads the firewall,' \
     'and resets service settings and power tuning to the shipped defaults.' \
     'This is not routine maintenance; earlier changes are not rolled back on failure.' >&2
-if [ "${1-}" != -y ]; then
+# -y: nobody answers, so pkg_add runs -I: a name it would ask about (an
+# ambiguous flavour or branch) fails the install instead of waiting for ever.
+unattended=
+if [ "${1-}" = -y ]; then
+	unattended=-I
+else
 	printf 'Type yes to continue: ' >&2
 	if ! IFS= read -r answer || [ "$answer" != yes ]; then
 		echo 'vertrice-install: cancelled; no changes made' >&2
@@ -41,7 +47,7 @@ case $u in
 	exit 1 ;;
 esac
 cd "$(dirname "$0")/../share/openbsd" || exit
-pkg_add -l pkglist			# the optional rest: pkg_add -l pkglist.extra
+pkg_add $unattended -l pkglist		# the optional rest: pkg_add -l pkglist.extra
 # The joined doas rules and pf rules are syntax-checked before installation.
 # Parsing does not establish that the rules preserve access.
 cp doas.conf /etc/doas.new

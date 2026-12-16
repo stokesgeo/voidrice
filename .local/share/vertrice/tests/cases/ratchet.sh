@@ -12,10 +12,11 @@ ratchet() {
 t_ratchet_classes() { ratchet classes 'a class outside the baseline, or a baseline line to strike'; }
 t_ratchet_javascript() { ratchet javascript 'JavaScript outside Pi, or a baseline line to strike'; }
 t_ratchet_gone() { ratchet gone 'a retired path or name came back'; }
-t_ratchet_migrations() { ratchet migrations 'a migration step over 90 days old: delete it and list its old path in retired'; }
+t_ratchet_migrations() { ratchet migrations 'a migration step over 90 days older than the HEAD commit: delete it and list its old path in retired'; }
 
 # The push gate: pre-push refuses a commit the full suite has not passed;
-# pass-from takes a pass only from a log whose total says nothing failed.
+# pass-from takes a pass only from a log whose total says nothing failed on
+# OpenBSD.
 t_ratchet_push_gate() {
 	command -v git >/dev/null 2>&1 || skip 'no git'
 	tests=$REPO/.local/share/vertrice/tests
@@ -26,14 +27,16 @@ t_ratchet_push_gate() {
 	push() { printf 'refs/heads/master %s refs/heads/master %s\n' "$1" "$sha" | "$VT_SH" "$tests/pre-push"; }
 	push "$sha" 2>"$T/err" && fail 'pushed with no pass recorded'
 	has 'says why' 'has not passed' "$(cat "$T/err")"
-	printf '== 3 cases: 2 passed, 1 failed, 0 expected failures, 0 unexpected passes, 0 skipped\nsuite-pass %s\n' "$sha" >"$T/bad"
+	printf '== 3 cases: 2 passed, 1 failed, 0 expected failures, 0 unexpected passes, 0 skipped on OpenBSD\nsuite-pass %s\n' "$sha" >"$T/bad"
 	"$VT_SH" "$tests/pass-from" "$T/bad" 2>/dev/null && fail 'took a pass from a failing log'
-	printf '== 3 cases: 3 passed, 0 failed, 0 expected failures, 0 unexpected passes, 0 skipped\n' >"$T/prefix"
+	printf '== 3 cases: 3 passed, 0 failed, 0 expected failures, 0 unexpected passes, 0 skipped on OpenBSD\n' >"$T/prefix"
 	"$VT_SH" "$tests/pass-from" "$T/prefix" 2>/dev/null && fail 'took a pass from a log with no suite-pass line'
-	printf '== 3 cases: 3 passed, 0 failed, 0 expected failures, 0 unexpected passes, 0 skipped\nsuite-pass %s\n' \
+	printf '== 3 cases: 3 passed, 0 failed, 0 expected failures, 0 unexpected passes, 0 skipped on OpenBSD\nsuite-pass %s\n' \
 		0123456789012345678901234567890123456789 >"$T/other"
 	"$VT_SH" "$tests/pass-from" "$T/other" 2>/dev/null && fail 'took a pass for a commit not in the repository'
-	printf '== 3 cases: 3 passed, 0 failed, 0 expected failures, 0 unexpected passes, 0 skipped\nsuite-pass %s\n' "$sha" >"$T/good"
+	printf '== 3 cases: 3 passed, 0 failed, 0 expected failures, 0 unexpected passes, 0 skipped on OpenBSD\nsuite-pass %s\n' "$sha" >"$T/good"
+	sed 's/ on OpenBSD$/ on Linux/' "$T/good" >"$T/linux"
+	"$VT_SH" "$tests/pass-from" "$T/linux" 2>/dev/null && fail 'took a pass from a run off OpenBSD'
 	"$VT_SH" "$tests/pass-from" "$T/good" >/dev/null || fail 'refused a passing log'
 	push "$sha" || fail 'refused the commit that passed'
 	echo b >a && git -c user.name=t -c user.email=t@t commit -qam b || fail 'commit'

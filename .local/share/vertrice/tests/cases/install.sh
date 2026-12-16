@@ -77,12 +77,64 @@ t_install_eof() {
 	inst_cancelled
 }
 
-# -y, for a script (the bootstrap): no question, even with stdin closed.
+# -y, for a script (the bootstrap): no question, even with stdin closed,
+# and none from pkg_add (-I). Asked, the install leaves pkg_add's questions
+# to whoever answered (the other cases log pkg_add -l pkglist, no -I).
 t_install_yes() {
 	inst_setup
 	"$VT_SH" "$T/x/bin/vertrice-install" -y <&- >"$T/out" 2>&1 || fail "-y did not install: $(cat "$T/out")"
 	hasnt "no question" 'Type yes' "$(cat "$T/out")"
-	logged '^pkg_add -l pkglist$'
+	logged '^pkg_add -I -l pkglist$'
+}
+
+# The owner check: root, or a name that is not a login, stops the install
+# before anything runs.
+t_install_owner_refused() {
+	inst_setup
+	for owner in root '' '-x' 'a b'; do
+		printf '%s\n' "$owner" >"$VT_STATE/out.stat"
+		: >"$VT_STATE/log"
+		inst && fail "owner [$owner] accepted"
+		has "says why" 'script owner must be a nonroot Unix login name' "$(cat "$T/out")"
+		notlogged '^(pkg_add|doas|pfctl|crontab|rcctl)'
+	done
+}
+
+# Each service enabled outside base comes from a package in pkglist, or
+# rcctl fails on the machine (here it is a mock). provides SERVICE:PACKAGE.
+t_install_services_packaged() {
+	inst_setup; inst || fail "install failed: $(cat "$T/out")"
+	base=' apmd hotplugd unwind '
+	provides=' messagebus:dbus obsdfreqd:obsdfreqd '
+	services=$(sed -n 's/^rcctl enable //p' "$VT_STATE/log")
+	[ -n "$services" ] || fail 'no service enabled'
+	for s in $services; do
+		case $base in *" $s "*) continue ;; esac
+		case $provides in *" $s:"*) ;; *) fail "service $s: no package named here" ;; esac
+		p=${provides#*" $s:"}; p=${p%% *}
+		grep -Fxq "$p" "$data/pkglist" || fail "service $s: its package $p is not in pkglist"
+	done
+}
+
+# The incident of 2026-12-15: pkglist named neomutt after it grew flavours,
+# and python3 after it became python%3; the first boot stopped. pkg_add -n
+# -I resolves every name against the machine's mirror without installing,
+# and an ambiguous or missing one is an error. OpenBSD and online only.
+t_install_pkglist_resolves() {
+	[ "$VT_HOST" = OpenBSD ] || skip 'pkg_add is OpenBSD'
+	PATH=/usr/sbin:/usr/bin:/sbin:/bin	# the real route, pkg_info and pkg_add
+	route -n get default >/dev/null 2>&1 || skip 'offline: no default route'
+	[ -n "$(pkg_info -Q quirks 2>/dev/null)" ] || skip 'the package mirror is unreachable'
+	bad=
+	for list in pkglist pkglist.extra; do
+		out=$(pkg_add -n -I -l "$REPO/.local/share/openbsd/$list" 2>&1); rc=$?
+		names=$(printf '%s\n' "$out" | grep -E "^(Ambiguous|Can't find)")
+		[ -z "$names" ] || bad="$bad
+$list: $names"
+		[ "$rc" -eq 0 ] || [ -n "$names" ] || bad="$bad
+$list: pkg_add -n exited $rc: $(printf '%s\n' "$out" | tail -n 5)"
+	done
+	eq "names pkg_add cannot resolve" "" "${bad#?}"
 }
 
 t_install_system() {
@@ -369,4 +421,27 @@ t_apm_suspend_no_x() {
 	# (apmd.c, do_etc_file), so suspend goes ahead either way.
 	sh "$REPO/.local/share/openbsd/apm-suspend"
 	logged '^pkill -USR1 -x xidle$'
+}
+
+t_install_cron_mail_reads_the_setup_config() {
+	# The cron download, as cron runs it (env -i, PATH=/usr/bin:/bin), reads
+	# the configuration setup uses when the profile is not loaded. Both go
+	# through mw's one mbsyncrc: setup writes it, mw -Y syncs it.
+	[ -x /bin/sha256 ] || skip 'mw checks its mailsync with OpenBSD sha256'
+	h=$T/cronhome bin=$T/cronhome/.local/bin/openbsd
+	mkdir -p "$bin" "$h/.local/share/openbsd/mail/mutt-wizard" "$h/.config/mbsync"
+	cp "$REPO/.local/bin/openbsd/vertrice-mail" "$REPO/.local/bin/openbsd/vertrice-mail-sync" "$bin/"
+	cp -R "$REPO/.local/share/openbsd/mail/mutt-wizard/runtime" "$h/.local/share/openbsd/mail/mutt-wizard/"
+	# The launchers put their own directory first: this mbsync is found there.
+	printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"$HOME/mbsync-calls"\n' >"$bin/mbsync"
+	chmod +x "$bin/mbsync"
+	printf 'Channel fixture\n' >"$h/.config/mbsync/config"
+	env -i HOME="$h" PATH="$bin:/usr/bin:/bin" "$bin/vertrice-mail" -Y >"$T/out" 2>&1 ||
+		fail "setup's sync failed: $(cat "$T/out")"
+	job=$(sed -n 's/^\*\/15	\*	\*	\*	\*	-ns \(.*vertrice-mail-sync\) # vertrice$/\1/p' "$REPO/.local/share/openbsd/user.cron")
+	[ -n "$job" ] || fail 'no mail line in user.cron'
+	env -i HOME="$h" PATH=/usr/bin:/bin /bin/sh -c "$job" >"$T/out" 2>&1 ||
+		fail "cron's sync failed: $(cat "$T/out")"
+	eq 'setup and cron sync one file' "-c $h/.config/mbsync/config fixture
+-c $h/.config/mbsync/config fixture" "$(cat "$h/mbsync-calls")"
 }

@@ -13,9 +13,11 @@ javascript  JavaScript only where the host fixes it (Pi): a .js/.mjs/.cjs/.ts
 gone        retired paths and names, one per line in gone, must not come
             back, except in the one-shot migrations that move them
             (.local/share/openbsd/migrations/) and their test.
-migrations  a migration step more than 90 days old fails: check that every
-            machine has run it, then delete it and add its old path to
-            retired, which stops an update while the old path exists."""
+migrations  a migration step more than 90 days older than the HEAD commit
+            fails: check that every machine has run it, then delete it and
+            add its old path to retired, which stops an update while the old
+            path exists. Age is from the commit's date, not today's, so a
+            commit's verdict never changes."""
 import datetime
 import os
 import re
@@ -101,11 +103,17 @@ def gone(paths):
 
 
 
-def migrations(paths, today):
+def committed():
+    out = subprocess.run(['git', '-C', repo, 'log', '-1', '--format=%cs', 'HEAD'],
+                         check=True, capture_output=True, text=True).stdout
+    return datetime.date.fromisoformat(out.strip())
+
+
+def migrations(paths, day):
     bad = []
     for p in paths:
         m = STEP.match(p[len(MIGRATIONS):]) if p.startswith(MIGRATIONS) else None
-        if m and (today - datetime.date.fromisoformat(m.group(1))).days > MAX_AGE:
+        if m and (day - datetime.date.fromisoformat(m.group(1))).days > MAX_AGE:
             bad.append(f'{p}: older than {MAX_AGE} days: once every machine has run it, delete it '
                        f'and add its old path to {MIGRATIONS}retired')
     return bad
@@ -119,7 +127,7 @@ elif check == 'javascript':
 elif check == 'gone':
     bad = gone(paths)
 elif check == 'migrations':
-    bad = migrations(paths, datetime.date.today())
+    bad = migrations(paths, committed())
 else:
     sys.exit(__doc__)
 for line in bad:
