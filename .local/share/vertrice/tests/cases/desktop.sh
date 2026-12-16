@@ -52,10 +52,10 @@ t_hotplug_login_after_attach() {
 	"$VT_SH" "$attach" 2 sd0
 	started
 	waitfor 5 watching || fail "entr never started"
-	"$VT_REAL_SLEEP" 0.5
-	notlogged '^notify-send 💾 Unknown disk sd0'
 	"$VT_SH" "$attach" 2 sd2
 	waitfor 5 seen '^notify-send 💾 Unknown disk sd2' || fail "no notice for a later attach"
+	# entr runs one at a time: a first run at login would have come before.
+	notlogged '^notify-send 💾 Unknown disk sd0'
 	notlogged 'usbctl fstab'
 }
 
@@ -413,6 +413,100 @@ t_nsxiv_rotate_flip() {
 	logged "^mogrify -rotate -90 $T/pic\.jpg\$"
 	logged "^mogrify -flop $T/pic\.jpg\$"
 	notlogged '^magick'
+}
+
+# The other keys, on marked images (one path a line on stdin). kh KEY
+# FILE...: Ctrl-x then KEY, in $T. xclip keeps what it was given.
+kh() {
+	k=$1; shift
+	printf '%s\n' "$@" | (cd "$T" && "$VT_SH" "$REPO/.config/nsxiv/exec/key-handler" "$k")
+}
+kh_setup() {
+	mkdir -p "$T/pics" "$T/dest" "$XDG_CONFIG_HOME/shell"
+	printf 'pc %s/dest # pictures\nno %s/missing\n' "$T" "$T" >"$XDG_CONFIG_HOME/shell/bm-dirs"
+	for f in a.jpg 'b c.png'; do printf '%s\n' "$f" >"$T/pics/$f"; done
+	printf '#!/bin/sh\necho "xclip $*" >>"$VT_STATE/log"; cat >"$VT_STATE/clip"\n' >"$T/bin/xclip"
+	chmod +x "$T/bin/xclip"
+	ln -s "$VT_MOCKS/_log" "$T/bin/setbg"
+}
+
+t_nsxiv_copy_move() {
+	kh_setup
+	answers "$T/dest"
+	kh c pics/a.jpg 'pics/b c.png'
+	waitfor 2 test -f "$T/dest/b c.png" || fail "not copied"
+	eq "one question for all" 1 "$(cat "$VT_STATE/dmenu.n")"
+	eq "bookmarks offered, comments cut" "$T/dest
+$T/missing" "$(cat "$VT_STATE/menu.1")"
+	[ -f "$T/pics/a.jpg" ] && [ -f "$T/dest/a.jpg" ] || fail "copy left a file out"
+	for f in a.jpg 'b c.png'; do
+		waitfor 2 grep -qxF "notify-send -i $T/pics/$f pics/$f copied to $T/dest." "$VT_STATE/log" ||
+			fail "no notice for $f"
+	done
+	rm -f "$VT_STATE/dmenu.n" "$T/dest/"*
+	answers "$T/dest"
+	kh m pics/a.jpg
+	waitfor 2 test -f "$T/dest/a.jpg" || fail "not moved"
+	[ ! -e "$T/pics/a.jpg" ] || fail "move kept the original"
+	rm -f "$VT_STATE/dmenu.n"; : >"$VT_STATE/log"
+	answers "$T/missing"
+	kh m 'pics/b c.png'
+	logged "^notify-send $T/missing is not a directory, cancelled\.\$"
+	[ -f "$T/pics/b c.png" ] || fail "cancelled move took the file"
+}
+
+t_nsxiv_yank_names() {
+	kh_setup
+	kh y 'pics/b c.png'
+	waitfor 2 grep -q '^notify-send pics/b c.png copied to clipboard$' "$VT_STATE/log" ||
+		fail "no notice for the name"
+	logged '^xclip -selection clipboard$'
+	eq "the name, no newline" "b c.png." "$(cat "$VT_STATE/clip"; echo .)"
+	kh Y 'pics/b c.png'
+	waitfor 2 grep -q "^notify-send $T/pics/b c.png copied to clipboard\$" "$VT_STATE/log" ||
+		fail "no notice for the path"
+	eq "the full path, no newline" "$T/pics/b c.png." "$(cat "$VT_STATE/clip"; echo .)"
+}
+
+t_nsxiv_delete_wallpaper() {
+	kh_setup
+	answers No
+	kh d pics/a.jpg
+	logged '^dmenu -i -p Really delete pics/a.jpg\?$'
+	eq "asked No or Yes, No first" "No
+Yes" "$(cat "$VT_STATE/menu.1")"
+	[ -f "$T/pics/a.jpg" ] || fail "No deleted the file"
+	rm -f "$VT_STATE/dmenu.n"; answers Yes
+	kh d pics/a.jpg
+	[ ! -e "$T/pics/a.jpg" ] || fail "Yes kept the file"
+	logged '^notify-send pics/a\.jpg deleted\.$'
+	kh w 'pics/b c.png'
+	waitfor 2 grep -q '^setbg pics/b c.png$' "$VT_STATE/log" || fail "w did not set the wallpaper"
+}
+
+# dmenuunicode (Super+grave): the character files in dmenu, text from ";" on
+# cut; the pick's first word goes to the clipboard, or is typed with an
+# argument.
+t_dmenuunicode() {
+	printf '#!/bin/sh\necho "xclip $*" >>"$VT_STATE/log"; cat >"$VT_STATE/clip"\n' >"$T/bin/xclip"
+	chmod +x "$T/bin/xclip"
+	answers '😀 grinning face'
+	dmenuunicode || fail "dmenuunicode failed"
+	logged '^dmenu -i -l 30$'
+	grep -qx '😀 grinning face' "$VT_STATE/menu.1" || fail "emoji not offered"
+	grep -q ' accessible-icon$' "$VT_STATE/menu.1" || fail "font-awesome not offered, or not cut at ;"
+	hasnt "no ; left" ";" "$(cat "$VT_STATE/menu.1")"
+	eq "the character alone" "😀." "$(cat "$VT_STATE/clip"; echo .)"
+	logged "^notify-send '😀' copied to clipboard\.\$"
+	: >"$VT_STATE/log"; rm -f "$VT_STATE/dmenu.n" "$VT_STATE/clip"
+	answers '😀 grinning face'
+	dmenuunicode insert
+	logged '^xdotool type 😀$'
+	[ ! -e "$VT_STATE/clip" ] || fail "insert also copied"
+	: >"$VT_STATE/log"; rm -f "$VT_STATE/dmenu.n"
+	answers
+	dmenuunicode; eq "Escape: exit 0" 0 "$?"
+	notlogged '^xclip|^xdotool|^notify-send'
 }
 
 t_slider_convert() {

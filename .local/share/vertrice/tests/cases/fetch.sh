@@ -296,13 +296,27 @@ three" "$("$VT_SH" "$scope" "$T/notes.txt" 80 3 0 0)"
 t_fetch_scope_troff() {
 	command -v mandoc >/dev/null 2>&1 || skip "no mandoc"
 	scope=$(scope_path)
-	printf '#!/bin/sh\necho "text/troff; charset=us-ascii"\n' >"$T/bin/file"
-	chmod +x "$T/bin/file"
+	# What File::MimeInfo calls a man page by its name (*.[1-9], *.man).
+	printf '#!/bin/sh\necho application/x-troff-man\n' >"$T/bin/mimetype"
+	chmod +x "$T/bin/mimetype"
 	# man as OpenBSD's: the host's may read a path as a file.
 	printf '#!/bin/sh\nfor a; do echo "man: No entry for $a in the manual." >&2; done\nexit 1\n' >"$T/bin/man"
 	chmod +x "$T/bin/man"
 	printf '.Dd $Mdocdate$\n.Dt VTX 1\n.Os\n.Sh NAME\n.Nm vtx\n.Nd a test page\n' >"$T/vtx.1"
 	has "the page rendered" "vtx - a test page" "$("$VT_SH" "$scope" "$T/vtx.1" 80 30 0 0 2>&1)"
+}
+
+# Perl, TOML and YAML sources are text, though File::MimeInfo files them
+# under application/ (mock/mimetype answers as it does): shown, cut to $3.
+t_fetch_scope_application_text() {
+	scope=$(scope_path)
+	printf '#!/bin/sh\nexit 1\n' >"$T/bin/highlight"
+	chmod +x "$T/bin/highlight"
+	for f in tool.pl conf.toml conf.yaml; do
+		printf '%s one\n%s two\n%s three\n' "$f" "$f" "$f" >"$T/$f"
+		eq "$f shown" "$f one
+$f two" "$("$VT_SH" "$scope" "$T/$f" 80 2 0 0)"
+	done
 }
 
 # With highlight: coloured (ANSI), plain for an unknown syntax, cut to
@@ -354,10 +368,12 @@ t_fetch_scope_archives() {
 }
 
 # No image previewer installed: a message, not a blank pane.
+# Stand-ins that fail take the place of whatever this host has installed.
 t_fetch_scope_image_message() {
-	command -v mediainfo >/dev/null 2>&1 && skip "this host has mediainfo"
 	printf '#!/bin/sh\necho "image/png"\n' >"$T/bin/file"
-	chmod +x "$T/bin/file"
+	printf '#!/bin/sh\nexit 1\n' >"$T/bin/mediainfo"
+	printf '#!/bin/sh\nexit 1\n' >"$T/bin/chafa"
+	chmod +x "$T/bin/file" "$T/bin/mediainfo" "$T/bin/chafa"
 	: >"$T/pic.png"
 	out=$("$VT_SH" "$REPO/.config/lf/scope" "$T/pic.png" 80 20 41 1)
 	has "names the file" "pic.png" "$out"

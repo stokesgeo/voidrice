@@ -152,6 +152,19 @@ if name == 'detach': os.execvp(sys.argv[1], sys.argv[1:])
         check('chafa preview without ueberzug ' + name, 'chafa-drew -f symbols --polite on --animate off -s 79x20 -- ' in p.stdout, {'status': p.returncode, 'stdout': p.stdout[:240], 'stderr': p.stderr[:240]})
         p = run([source / '.config/lf/scope', data / name, '80', '20', '0', '0'], env=dict(env, PATH=str(scratch / 'chafa-fails') + ':' + env['PATH']), timeout=20)
         check('details preview where chafa cannot draw ' + name, 'no image preview installed' in p.stdout or 'General' in p.stdout or 'Image' in p.stdout, {'status': p.returncode, 'stdout': p.stdout[:240], 'stderr': p.stderr[:240]})
+    # Text File::MimeInfo files by name, some of it under application/: the
+    # real scope and the real mimetype show each, not an empty pane.
+    texts = {'page.1': ('.Dd $Mdocdate$\n.Dt VTX 1\n.Os\n.Sh NAME\n.Nm vtx\n.Nd a test page\n', 'a test page'),
+             'tool.pl': ('print "perl token\\n";\n', 'perl token'),
+             'conf.toml': ('key = "toml token"\n', 'toml token'),
+             'conf.yaml': ('key: yaml token\n', 'yaml token'),
+             'page.html': ('<!doctype html>\n<html><body><p>html token</p></body></html>\n', 'html token')}
+    for name, (body, token) in texts.items():
+        f = data / name
+        f.write_text(body)
+        mime = run(['mimetype', '-b', f]).stdout.strip()
+        p = run([source / '.config/lf/scope', f, '80', '20', '0', '0'], env=env, timeout=20)
+        check('text preview through mimetype ' + name, token in p.stdout, {'mime': mime, 'status': p.returncode, 'stdout': p.stdout[:240], 'stderr': p.stderr[:240]})
     for name, ok, detail in results:
         print(('PASS ' if ok else 'FAIL ') + name + ('' if ok else ': ' + json.dumps(detail)))
     print(f"{sum(ok for _, ok, _ in results)}/{len(results)} passed")

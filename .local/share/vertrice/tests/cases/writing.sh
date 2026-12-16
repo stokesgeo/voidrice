@@ -207,10 +207,25 @@ unsaved view' "$(cat "$T/buffer-state")"
 # compiler's Markdown order, the owner's pick: lowdown into groff, then
 # pandoc if installed, else a message. groffdown (no port) is gone.
 cm_mock() { for v; do ln -s "$VT_MOCKS/_log" "$T/bin/$v"; done; }
+# cm_nohost CMD...: PATH as it is, but without CMD, whatever this host has
+# installed. A directory holding one is replaced by links to the rest of it.
 cm_nohost() {
-	for v; do
-		PATH=$syspath command -v "$v" >/dev/null 2>&1 && skip "this host has $v"
+	_path= _n=0
+	for _d in $(printf '%s\n' "$PATH" | tr : ' '); do
+		for v; do
+			[ -x "$_d/$v" ] || continue
+			_n=$((_n + 1)); mkdir "$T/path$_n"
+			for _f in "$_d"/*; do
+				for v; do [ "${_f##*/}" = "$v" ] && continue 2; done
+				ln -s "$_f" "$T/path$_n/"
+			done
+			_d=$T/path$_n
+			break
+		done
+		_path=$_path${_path:+:}$_d
 	done
+	PATH=$_path
+	for v; do command -v "$v" >/dev/null 2>&1 && fail "$v still on PATH"; done
 	return 0
 }
 

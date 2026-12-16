@@ -217,10 +217,14 @@ t_sb_show() {
 }
 
 t_sbar_real_blocks() {
-	# The real blocks, on the mocks: each shows up in its place.
+	# The real blocks, on the mocks: each shows up in its place, once, and
+	# nothing else does. 2026-09-29 03:25 UTC for the clock. Blocks that read
+	# the host rather than the mocks (/var/db, transmission's daemon,
+	# newsboat's feeds) show nothing here, whatever this host has.
 	memory_fixture
-	out=$(sbar -1)
-	for want in "🌡 52°C" "🧠6.00GiB/8.00GiB 🐌 2.00/6.00GiB" "🔉50%" "🔋87%" "📶 71%" "❎" "🔒"; do
-		has "$want" "$want" "$out"
+	for b in sb-updates sb-torrent sb-news; do
+		printf '#!/bin/sh\nexit 0\n' >"$T/bin/$b"; chmod +x "$T/bin/$b"
 	done
+	eq "the whole line" "🌡 52°C | 🧠6.00GiB/8.00GiB 🐌 2.00/6.00GiB | 🌅 | 🔻   0B 🔺   0B | 🔉50% | 🔋87% | 📶 71% ❎ 🔒 | 2026 Sep 29 (Tue) 🕒03:25 | ❓" \
+		"$(VT_EPOCH=1790652300 sbar -1)"
 }

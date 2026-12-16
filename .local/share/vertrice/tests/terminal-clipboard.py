@@ -134,10 +134,12 @@ with open(os.environ["CAPTURE"], "ab", buffering=0) as output:
                 key("click", "--repeat", "2", "--delay", "120", "1")
             finally:
                 key("keyup", "Shift_L")
-            assert capture.read_bytes() == b"", (name, "Shift selection reached application")
-            assert selection("primary").strip() == b"ShiftCopyToken", name
+            wait_for(lambda: selection("primary").strip() == b"ShiftCopyToken")
+            # The wheel report must be the first input: Shift's clicks, had they
+            # reached the application late, would come before it.
             key("click", "4")
-            wait_for(lambda: capture.read_bytes().startswith(b"\x1b[M`"))
+            wait_for(lambda: len(capture.read_bytes()) >= 4)
+            assert capture.read_bytes().startswith(b"\x1b[M`"), (name, "Shift selection reached application", capture.read_bytes())
             capture.write_bytes(b"")
             os.kill(int(ready.read_text()), signal.SIGUSR2)
             time.sleep(.1)

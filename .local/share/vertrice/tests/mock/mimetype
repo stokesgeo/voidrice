@@ -1,6 +1,6 @@
 #!/bin/sh
-# Existing scope cases supply file's MIME result. Native MIME discrimination
-# itself is tested separately; this adapter preserves their fixture contract.
+# Existing scope cases supply file's MIME result, but for the names below,
+# which go by name as in File::MimeInfo. Native mimetype runs in desktop-workflow.py.
 while [ "$#" -gt 0 ]; do
 	case $1 in
 	-b|--brief|-L|--dereference) shift ;;
@@ -10,4 +10,13 @@ while [ "$#" -gt 0 ]; do
 done
 # Unlike OpenBSD file, File::MimeInfo recognizes directories as directories.
 if [ -d "$1" ]; then printf '%s\n' inode/directory; exit 0; fi
+# File::MimeInfo goes by the name before the contents. These names it files
+# under application/, as mimetype -b printed on OpenBSD -current, where
+# file(1) says text.
+case $1 in
+*.[1-9]|*.man) printf '%s\n' application/x-troff-man; exit 0 ;;
+*.pl) printf '%s\n' application/x-perl; exit 0 ;;
+*.toml) printf '%s\n' application/toml; exit 0 ;;
+*.yaml) printf '%s\n' application/yaml; exit 0 ;;
+esac
 file -bL --mime-type -- "$@" | cut -d';' -f1

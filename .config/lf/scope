@@ -65,8 +65,10 @@ case "$mime" in
 			OpenBSD) html-to-text "$1" "$2" ;;
 			*) lynx -width="$2" -display_charset=utf-8 -dump "$1" ;;
 		esac ;; # $2 is the preview width; keep the Mac's old caller.
-	text/troff) mandoc "$1" | col -b ;;	# Format the local source directly.
-	text/* | */xml | application/json | application/x-ndjson) { highlight -O ansi --force "$1" || cat -- "$1"; } 2>/dev/null | head -n "$3" ;;
+	# File::MimeInfo names man pages (*.[1-9], *.man) application/x-troff-man.
+	text/troff | application/x-troff-man) mandoc "$1" | col -b ;;	# Format the local source directly.
+	# Text it files under application/: Perl, TOML and YAML sources.
+	text/* | */xml | application/json | application/x-ndjson | application/x-perl | application/toml | application/yaml) { highlight -O ansi --force "$1" || cat -- "$1"; } 2>/dev/null | head -n "$3" ;;
 	audio/* | application/octet-stream) mediainfo "$1" || exit 1 ;;
 	video/* )
 		cache "$1"

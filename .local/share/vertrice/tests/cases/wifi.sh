@@ -13,9 +13,21 @@ wifi_setup() {
 		nwid \$(reboot) chan 2 bssid 00:11:22:33:44:dd -62dBm 54M privacy,wpa2
 EOF
 }
-# wifi_run TYPED: run it in a terminal, typing TYPED there.
+# wifi_run TYPED: run it in a terminal, typing TYPED there. A key is typed
+# once stty has turned echo off (a case's own stty stays), so a slow start
+# cannot make the terminal echo it.
 wifi_run() {
-	( "$VT_REAL_SLEEP" 0.5; printf '%s\n' "$1"; "$VT_REAL_SLEEP" 1 ) |
+	if [ ! -e "$T/bin/stty" ]; then
+		cat >"$T/bin/stty" <<EOF
+#!/bin/sh
+$(PATH=$syspath command -v stty) "\$@" || exit
+[ "\$1" != -echo ] || : >"$T/.noecho"
+EOF
+		chmod +x "$T/bin/stty"
+	fi
+	rm -f "$T/.noecho"
+	( if [ -n "$1" ]; then waitfor 5 test -e "$T/.noecho"; else "$VT_REAL_SLEEP" 0.5; fi
+	  printf '%s\n' "$1"; "$VT_REAL_SLEEP" 1 ) |
 		pty "$VT_KSH $wifi" >"$T/tty.out" 2>&1
 }
 

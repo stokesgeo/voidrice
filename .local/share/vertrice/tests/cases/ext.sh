@@ -1,6 +1,6 @@
 # ext: every archive type it names, through bsdtar and bsdcat (libarchive).
-# Archives are built here with the usual tools; a case whose tools are
-# missing on this host is skipped.
+# Archives are built here with the usual tools, zip, 7z and ISO images with
+# bsdtar itself; a case whose tools are missing on this host is skipped.
 
 # tree: a small directory to archive, d/f.txt holding "hello".
 tree() { mkdir -p "$T/src/d" && echo hello >"$T/src/d/f.txt"; }
@@ -58,17 +58,15 @@ t_ext_single_Z() {
 t_ext_zip() {
 	need
 	tree; cd "$T/src" || exit 1
-	if command -v zip >/dev/null 2>&1; then zip -qr a.zip d
-	elif command -v 7z >/dev/null 2>&1; then 7z a -tzip a.zip d >/dev/null
-	else skip "nothing here makes a zip"; fi
+	bsdtar --format=zip -cf a.zip d || fail "bsdtar cannot make a zip"
 	cp a.zip a.jar; cp a.zip a.epub
 	for a in a.zip a.jar a.epub; do unpacks "$a"; done
 }
 
 t_ext_7z() {
-	need 7z
+	need
 	tree; cd "$T/src" || exit 1
-	7z a a.7z d >/dev/null
+	bsdtar --format=7zip -cf a.7z d || fail "bsdtar cannot make a 7z"
 	unpacks a.7z
 	# bsdtar -k: a file that exists is kept, not overwritten.
 	echo keep >"$T/x/d/f.txt"
@@ -86,13 +84,10 @@ t_ext_rar() {
 t_ext_iso() {
 	need
 	tree; cd "$T/src" || exit 1
-	if command -v xorriso >/dev/null 2>&1; then xorriso -as mkisofs -quiet -r -J -o a.iso d
-	elif command -v mkisofs >/dev/null 2>&1; then mkisofs -quiet -r -J -o a.iso d
-	elif command -v genisoimage >/dev/null 2>&1; then genisoimage -quiet -r -J -o a.iso d
-	else skip "nothing here makes an ISO image"; fi
-	# mkisofs puts the contents of d at the image root.
-	mkdir -p "$T/x" && cp a.iso "$T/x/" && (cd "$T/x" && ext a.iso) || fail "ext a.iso"
-	eq "a.iso extracted" hello "$(cat "$T/x/f.txt" 2>/dev/null)"
+	# Rock Ridge (on by default) keeps the names as they are.
+	bsdtar --format=iso9660 -cf a.iso d || fail "bsdtar cannot make an ISO image"
+	unpacks a.iso
+	chmod -R u+w "$T/x"	# read-only on the image, so on disk
 }
 
 t_ext_no_overwrite() {

@@ -183,10 +183,14 @@ EOF
 	[ ! -e "$HOME/app-receipt" ] || fail 'app search Escape executed app'
 	search_pick 'vt-nav-app; vt-nav-app' Return
 	[ ! -e "$HOME/app-receipt" ] || fail 'app search executed typed shell text'
+	# The picks before this one, had they run late, would show here too: one
+	# line is this pick alone.
 	search_pick vt-nav-app Return
-	eq 'app search ran one executable' executed "$(cat "$HOME/app-receipt")"
+	waitfor 3 test -s "$HOME/app-receipt" || fail 'app search did not run the executable'
+	eq 'app search ran one executable, and nothing before it' executed "$(cat "$HOME/app-receipt")"
 	rm -f "$HOME/app-receipt"
 	search_pick 'system status' Return
+	waitfor 3 test -s "$HOME/app-receipt" || fail 'app search did not run the system action'
 	eq 'app search ran one system action' action "$(cat "$HOME/app-receipt")"
 	[ ! -s "$T/cwm.log" ] || fail 'cwm diagnostics (see cwm.log)'
 	echo 'PASS Win+Space app/action selection, cancellation and non-shell input'
