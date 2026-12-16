@@ -74,6 +74,16 @@ with tempfile.TemporaryDirectory(prefix='hermes-guard-') as scratch:
     _, _, rule = answer('read_file', {'path': '/etc/passwd'})
     if rule != 'vertrice-guard:outside:/etc':
         bad.append(f'outside rule key: {rule}')
+    # Where Hermes's approval module cannot say who answers (it changed),
+    # private paths and npm are refused and the rest runs.
+    presence = approval._presence
+    del approval._presence
+    for tool, args, want in [('read_file', key, 'block'), ('terminal', {'command': 'npm install foo'}, 'block'),
+                             ('terminal', {'command': 'pip install x'}, 'run'), ('read_file', {'path': 'src/a.c'}, 'run')]:
+        action, message, _ = answer(tool, args)
+        if action != want:
+            bad.append(f'{tool} {args} without _presence: {action} {message!r}, want {want}')
+    approval._presence = presence
     # No guard: refused, with the reason.
     module.GUARD = Path(home) / 'missing/guard.py'
     action, message, _ = answer('read_file', {'path': 'src/a.c'})

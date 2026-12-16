@@ -28,6 +28,10 @@ What each assistant does with a verdict, and how it calls `guard.py`:
   prompt. Where nobody can answer, or approvals are off (yolo), it refuses
   private paths, npm installs and npm list edits, and allows the rest.
 
-If the guard cannot run, Pi, Crush and Hermes refuse the call and OpenCode
-does not start (Crush only once its hook runs: with no `python3` the hook
-fails and Crush goes on).
+Pi's subagents with tools load `guards.ts` too, in print mode: private
+paths and npm are refused there. Hermes's patch tool names its files inside
+the patch; each is judged as a write.
+
+If the guard cannot run, Pi and Hermes refuse the call, and Crush and
+OpenCode do not start (their launchers run it first). Where Hermes cannot
+say whether anyone answers, the plugin refuses private paths and npm.

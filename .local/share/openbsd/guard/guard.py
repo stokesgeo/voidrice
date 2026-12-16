@@ -25,9 +25,15 @@ RULES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rules')
 PRIVATE = os.path.join(os.path.dirname(RULES), 'private')
 
 # Tool names across the assistants that call judge(): Pi, Crush, Hermes.
+# Crush's download saves to file_path, lsp_replace_symbol edits file_path and
+# lsp_rename renames across the directory at path: writes.
 READ = {'read', 'ls', 'find', 'grep', 'view', 'glob', 'read_file', 'search_files'}
-WRITE = {'edit', 'write', 'multiedit', 'write_file', 'patch'}
+WRITE = {'edit', 'write', 'multiedit', 'write_file', 'patch', 'download', 'lsp_replace_symbol', 'lsp_rename'}
 SHELL = {'bash': 'command', 'terminal': 'command', 'execute_code': 'code'}
+STRENGTH = ['private', 'npm', 'npm-list', 'add', 'outside', 'allow']
+# The files a V4A patch (Hermes's patch tool, mode patch) adds, changes,
+# deletes or moves to.
+PATCH_FILE = re.compile(r'^\*\*\* (?:Add File|Update File|Delete File|Move to): *(.+?) *$', re.M)
 
 REASON = {
     'npm': 'npm dependencies are high risk (install scripts, deep trees); ask the owner to approve this one.',
@@ -129,7 +135,11 @@ def judge(tool, args, cwd, project=None, home=None, rules=None, entries=None):
                            f'The command names {hit}, which ~/.agents/private lists as private; ask the user first.',
                            f'{tool} names {hit}, which ~/.agents/private lists as private. Allow this once?')
         if tool not in SHELL:
-            return verdict('allow', None, None, None)
+            # Each file the patch names is judged as a write; the strongest
+            # verdict stands.
+            found = [judge(tool, {'path': p}, cwd, project, home, rules, entries)
+                     for p in PATCH_FILE.findall(text)]
+            return min(found, key=lambda v: STRENGTH.index(v['verdict']), default=verdict('allow', None, None, None))
         for kind in ('npm', 'add'):
             if any(command_re(words).search(text) for k, words in rules if k == kind):
                 return verdict(kind, text, REASON[kind], QUESTION[kind])

@@ -31,3 +31,9 @@
 ~/.config/crush/crush.json
 ~/.hermes/.env
 ~/.hermes/auth.json
+# OpenCode: its database holds the credentials (auth.json held them before);
+# a channel build names it opencode-CHANNEL.db, and globs are not looked
+# for in commands, so the usual name is listed too
+~/.local/share/opencode/auth.json
+~/.local/share/opencode/opencode.db
+~/.local/share/opencode/opencode*.db*

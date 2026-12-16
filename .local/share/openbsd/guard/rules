@@ -29,6 +29,8 @@ npm npm install
 npm npm i
 npm npm add
 npm npm ci
+npm npm exec
+npm npm x
 npm npx
 npm pnpm add
 npm pnpm install
@@ -50,6 +52,10 @@ add python3 -m pip install
 add uv add
 add uv pip install
 add uv tool install
+add uv tool run
+add uvx
+add pipx install
+add pipx run
 add go get
 add go install
 add cargo add

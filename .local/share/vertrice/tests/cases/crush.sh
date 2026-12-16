@@ -13,6 +13,9 @@ crush_home() {
 		"$HOME/.ssh" "$HOME/.config/crush" "$HOME/.agents" "$HOME/proj" "$HOME/other"
 	cp -R "$REPO/.local/src/box" "$HOME/.local/src/box"
 	ln -s generations/gen-t "$HOME/.local/share/vertrice-crush/current"
+	mkdir -p "$HOME/.local/share/openbsd"
+	ln -s "$REPO/.local/share/openbsd/guard" "$HOME/.local/share/openbsd/guard"
+	export PYTHONDONTWRITEBYTECODE=1
 	echo secret >"$HOME/.ssh/id_ed25519"
 	echo 'option ui compact true' >"$HOME/.config/crush/crushrc"
 	echo 'shared' >"$HOME/.agents/AGENTS.md"
@@ -79,9 +82,29 @@ t_crush_box_refuses_home() {
 	has "not installed" 'run vertrice crush setup' "$out"
 }
 
+# Without a guard that runs, Crush does not start: crushrc adds the hook only
+# where guard.py is.
+t_crush_box_refuses_without_guard() {
+	crush_home
+	printf '#!/bin/sh\necho ran\n' >"$HOME/.local/share/vertrice-crush/generations/gen-t/crush"
+	chmod 700 "$HOME/.local/share/vertrice-crush/generations/gen-t/crush"
+	out=$(cd "$HOME/proj" && "$VT_SH" "$launcher" 2>&1) || fail "with the guard: $out"
+	eq 'ran with the guard' ran "$out"
+	rm "$HOME/.local/share/openbsd/guard"
+	mkdir "$HOME/.local/share/openbsd/guard"
+	echo 'bad rule' >"$HOME/.local/share/openbsd/guard/rules"
+	cp "$REPO/.local/share/openbsd/guard/guard.py" "$REPO/.local/share/openbsd/guard/private" \
+		"$HOME/.local/share/openbsd/guard/"
+	out=$(cd "$HOME/proj" && "$VT_SH" "$launcher" 2>&1) && fail 'ran with a guard that cannot read its rules'
+	has 'says why, broken' 'agent guard could not run' "$out"
+	rm -r "$HOME/.local/share/openbsd/guard"
+	out=$(cd "$HOME/proj" && "$VT_SH" "$launcher" 2>&1) && fail 'ran without the guard'
+	has 'says why, missing' 'agent guard could not run' "$out"
+}
+
 t_crush_box_real() {
 	crush_home
-	[ -n "$VT_REAL_CRUSH" ] || skip 'no Crush (system or packaged)'
+	[ -n "$VT_REAL_CRUSH" ] || not_built crush 'no Crush built by vertrice-crush-setup'
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
 	cp -R "$REPO/.config/crush/." "$HOME/.config/crush/"
 	python3 "$REPO/.local/share/openbsd/crush/check.py" "$launcher" "$VT_REAL_CRUSH" ||
@@ -90,7 +113,7 @@ t_crush_box_real() {
 
 # Real Crush finds the owner's instructions and ~/.agents/skills.
 t_crush_agents() {
-	[ -n "$VT_REAL_CRUSH" ] || skip 'no Crush (system or packaged)'
+	[ -n "$VT_REAL_CRUSH" ] || not_built crush 'no Crush built by vertrice-crush-setup'
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
 	python3 "$REPO/.local/share/vertrice/tests/crush-agents.py" "$VT_REAL_CRUSH" || fail 'Crush with ~/.agents'
 }
@@ -113,4 +136,10 @@ t_crush_guard_hook() {
 t_crush_npm_approved() {
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
 	python3 "$REPO/.local/share/vertrice/tests/dependencies.py" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+}
+
+# Crush's day and night themes: every token, and the contrast each pair needs.
+t_crush_theme_assets() {
+	command -v python3 >/dev/null 2>&1 || skip 'no python3'
+	python3 "$REPO/.local/share/vertrice/tests/crush-theme-assets.py" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
 }

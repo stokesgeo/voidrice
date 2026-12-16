@@ -4,8 +4,10 @@ option ui compact true
 # reason and the model asks you: anything the guard lists as private, npm
 # installs and npm list edits, and glob and grep outside the project. Crush
 # itself asks before view or ls go outside it, and before edits and commands.
+# The matcher names every Crush tool the guard judges (crush-guard.py checks).
+# The crush launcher does not start Crush without a guard that runs.
 if [[ -f "$HOME/.local/share/openbsd/guard/guard.py" ]]; then
-  hook add PreToolUse --matcher '^(view|ls|glob|grep|edit|write|multiedit|bash)$' --command 'python3 "$HOME/.local/share/openbsd/guard/guard.py" --crush' --name vertrice-guard
+  hook add PreToolUse --matcher '^(view|ls|glob|grep|edit|write|multiedit|download|lsp_replace_symbol|lsp_rename|bash)$' --command 'python3 "$HOME/.local/share/openbsd/guard/guard.py" --crush' --name vertrice-guard
 fi
 # Optional shared instructions, read after Crush's own context files.
 option global-context-path "$HOME/.config/crush/CRUSH.md"

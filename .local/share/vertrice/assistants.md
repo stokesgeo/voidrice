@@ -13,7 +13,7 @@ sign in to the chosen provider inside it, and try a harmless request.
 | --- | --- | --- |
 | Files and maintenance | Native file/shell tools, `ask_user`, `admin_step` | Normal user access; administrator approval is not an OS sandbox. |
 | Writing | `ipe-pi FILE`, `ipe_editor` | Live unsaved buffer; revision-checked edits and explicit save are separate. Opening a seat does not authorize prose changes. |
-| Delegation | Worker, scout, reviewer, tool-free reader | Separate subprocess contexts, not OS compartments. The reader has no fetch tools. |
+| Delegation | Worker, scout, reviewer, tool-free reader | Separate subprocess contexts, not OS compartments; each child with tools checks the agent guard. The reader has no fetch tools. |
 
 See `~/.config/ipe-pi/README.md` for editing and recovery. Pi loads
 `~/.agents/AGENTS.md` and the skills in `~/.agents/skills`; the owner's records

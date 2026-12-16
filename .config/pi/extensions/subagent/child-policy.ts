@@ -1,5 +1,6 @@
 // Native-child launch policy. Cooperative checks, not an OS sandbox.
 import type { ChildProcess } from "node:child_process";
+import path from "node:path";
 
 const allowed = new Set(["read", "grep", "find", "ls", "bash", "edit", "write"]);
 
@@ -10,8 +11,12 @@ export function childArgs(tools: string[], model?: string, thinking?: string): s
 		"--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files",
 		"--model", model];
 	if (thinking) args.push("--thinking", thinking);
+	// A child with tools loads the guards extension and nothing else, so the
+	// agent guard judges its calls as it does the parent's; with no one to
+	// answer, private paths and npm are refused. A child with no tools has
+	// nothing to guard.
 	if (tools.length) {
-		args.push("--tools", tools.join(","));
+		args.push("-e", path.resolve(__dirname, "../guards.ts"), "--tools", tools.join(","));
 	} else args.push("--no-tools");
 	return args;
 }

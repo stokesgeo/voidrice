@@ -172,16 +172,16 @@ class Setup(unittest.TestCase):
         self.g['node_version'] = lambda node: None
         self.g['node_sums'] = lambda v: {f'node-v{v}.tar.xz': 'ab' * 32}
         self.g['NODE_BUILD'] = self.home / 'missing'
-        idents = []
-        for text in ('one\n', 'two\n'):
-            (self.assets / 'node.patch').write_text(text)
-            try:
-                self.g['node_runtime']('26.4.0')
-            except RuntimeError:
-                pass
-            idents.append(self.g['sha256'](' '.join(['ab' * 32, self.g['sha256'](text.encode()),
-                                                       *self.g['CONFIGURE']]).encode())[:12])
-        self.assertNotEqual(*idents)
+        sha = self.g['sha256']
+        (self.assets / 'node.patch').write_text('one\n')
+        ident = '26.4.0-' + sha(' '.join(['ab' * 32, sha(b'one\n'), *self.g['CONFIGURE']]).encode())[:12]
+        built = self.home / 'nodes' / ident / 'node'
+        built.parent.mkdir(parents=True)
+        built.write_text('')
+        self.assertEqual(self.g['node_runtime']('26.4.0'), (str(built), ident), 'the Node built with this patch')
+        (self.assets / 'node.patch').write_text('two\n')
+        with self.assertRaisesRegex(RuntimeError, 'needs a build'):
+            self.g['node_runtime']('26.4.0')  # not the Node built with the other patch
 
     # --- selection ---
 

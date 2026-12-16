@@ -5,7 +5,7 @@ pi_app() {
 	app=$HOME/.local/share/vertrice-pi
 	mkdir -p "$app/generations/g/node_modules/.bin"
 	ln -s generations/g "$app/current"
-	printf '#!/bin/sh\necho "pi $* $PI_SKIP_VERSION_CHECK $PI_TELEMETRY ${PI_SELF_UPDATE_COMMAND##*/}" >>"$VT_STATE/log"\n' \
+	printf '#!/bin/sh\necho "pi $* $PI_SKIP_VERSION_CHECK $PI_TELEMETRY ${PI_SELF_UPDATE_COMMAND##*/}" >>"$VT_STATE/log"\necho "$PI_CODING_AGENT_DIR $PI_CODING_AGENT_SESSION_DIR" >"$VT_STATE/pi-dirs"\n' \
 		>"$app/generations/g/node_modules/.bin/pi"
 	chmod +x "$app/generations/g/node_modules/.bin/pi"
 }
@@ -14,6 +14,11 @@ t_pi_launch() {
 	pi_app
 	"$VT_SH" "$REPO/.local/bin/openbsd/pi" --continue </dev/null >/dev/null 2>&1 || fail 'launch'
 	logged '^pi --continue 1 0 vertrice-pi-setup$'
+	# Pi's extensions (the guard among them) and sign-in are where the
+	# launcher points it, not in ~/.pi.
+	eq 'agent and session directories' "$XDG_CONFIG_HOME/pi $XDG_DATA_HOME/pi/sessions" "$(cat "$VT_STATE/pi-dirs")"
+	(unset XDG_CONFIG_HOME XDG_DATA_HOME; "$VT_SH" "$REPO/.local/bin/openbsd/pi" </dev/null >/dev/null 2>&1) || fail 'launch'
+	eq 'agent and session directories without XDG' "$HOME/.config/pi $HOME/.local/share/pi/sessions" "$(cat "$VT_STATE/pi-dirs")"
 }
 
 t_pi_launch_missing() {
@@ -29,7 +34,7 @@ t_pi_setup() {
 # The installed stock Pi answers a loopback provider with this tree's
 # ~/.config/pi (extensions, settings) and ~/.agents/skills in place.
 t_pi_real() {
-	[ -n "$VT_REAL_PI" ] || skip 'no Pi installed by vertrice-pi-setup'
+	[ -n "$VT_REAL_PI" ] || not_built pi 'no Pi installed by vertrice-pi-setup'
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
 	mkdir -p "$HOME/.config" "$HOME/.agents"
 	cp -R "$REPO/.config/pi" "$HOME/.config/pi"

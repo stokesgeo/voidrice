@@ -25,14 +25,16 @@ def load():
 
 def nobody_answers():
     """True where Hermes has no one to ask (one-shot, cron, unattended), or
-    asks no one (yolo, approvals off): Hermes's own reading of it."""
+    asks no one (yolo, approvals off): Hermes's own reading of it. Where
+    Hermes cannot say (its approval module changed), True: Hermes's prompt
+    might approve by itself in yolo, so private paths and npm are refused."""
     try:
         from tools import approval, approval_context
         _, cli, gateway, ask = approval._presence()
         off = approval._yolo_active() or approval_context._get_approval_mode() == 'off'
         return off or not (cli or gateway or ask)
     except Exception:
-        return False  # then Hermes's prompt decides, and refuses when no one answers
+        return True
 
 
 def pre_tool_call(tool_name='', args=None, **_):

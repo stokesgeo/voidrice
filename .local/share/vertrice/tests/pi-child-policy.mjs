@@ -30,12 +30,18 @@ for (const forbidden of ["subagent", "codemode", "mcp__anything", "+bash", "*"])
 }
 const readonly = childArgs(["read", "grep", "find", "ls"], "qualification/fixture");
 assert.equal(readonly[readonly.indexOf("--tools") + 1], "read,grep,find,ls"); checks++;
-assert(!readonly.includes("-e")); checks++;
 assert(!readonly.includes("--no-tools")); checks++;
-for (const tool of ["write", "edit"]) {
-	const writer = childArgs(["read", tool], "qualification/fixture");
-	assert.equal(writer[writer.indexOf("--tools") + 1], `read,${tool}`); checks++;
+// A child with tools loads the guards extension, the one -e, and it is there.
+const guards = path.join(root, ".config/pi/extensions/guards.ts");
+for (const tools of [["read", "grep", "find", "ls"], ["read", "write"], ["read", "edit"], ["bash"]]) {
+	const child = childArgs(tools, "qualification/fixture");
+	assert.equal(child[child.indexOf("--tools") + 1], tools.join(",")); checks++;
+	assert.deepEqual(child.flatMap((a, i) => a === "-e" ? [child[i + 1]] : []), [guards], tools.join(",")); checks++;
+	assert(child.includes("--no-extensions")); checks++;
 }
+assert(fs.existsSync(guards)); checks++;
+// With no tools, nothing to guard: no extension at all.
+assert(!args.includes("-e")); checks++;
 
 const agentsSource = stripTypeScriptTypes(readFileSync(root + "/.config/pi/extensions/subagent/agents.ts", "utf8"));
 const fn = agentsSource.slice(agentsSource.indexOf("export function parseToolList"), agentsSource.indexOf("function loadAgentsFromDir")).replace("export function", "function");

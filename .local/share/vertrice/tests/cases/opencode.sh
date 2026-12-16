@@ -44,11 +44,13 @@ t_opencode_launch() {
 	has 'says what to do' 'run vertrice opencode setup' "$(cat "$T/err")"
 }
 
-# The agent guard's rules as OpenCode permissions, judged the way OpenCode
-# 2.3.2 judges them: a private key refused, npm asked about, the rest as before.
+# The agent guard's rules as OpenCode permissions, judged the way the OpenCode
+# release the test models judges them: a private key refused, npm asked
+# about, the rest as before. With an OpenCode built, it must be that release.
 t_opencode_guard() {
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
-	python3 "$REPO/.local/share/vertrice/tests/opencode-guard.py" "$REPO" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+	python3 "$REPO/.local/share/vertrice/tests/opencode-guard.py" "$REPO" ${VT_REAL_OPENCODE:+"$VT_REAL_OPENCODE"} >"$T/out" 2>&1 ||
+		fail "$(cat "$T/out")"
 }
 
 # vertrice-node-install runs as root with no password (doas.conf): it takes
@@ -70,7 +72,7 @@ t_opencode_node_install_ids() {
 }
 
 t_opencode_real() {
-	[ -n "$VT_REAL_OPENCODE" ] || skip 'no OpenCode built by vertrice-opencode-setup'
+	[ -n "$VT_REAL_OPENCODE" ] || not_built opencode 'no OpenCode built by vertrice-opencode-setup'
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
 	python3 "$REPO/.local/share/openbsd/opencode/check.py" "$VT_REAL_OPENCODE" ||
 		fail 'OpenCode against a loopback provider'

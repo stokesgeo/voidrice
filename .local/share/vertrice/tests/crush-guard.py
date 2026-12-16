@@ -4,6 +4,7 @@ refuses (exit 2) and leaves to Crush (exit 0), with a scratch home holding
 the guard's private list. Usage: crush-guard.py REPO"""
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -48,4 +49,20 @@ with tempfile.TemporaryDirectory(prefix='crush-privacy-') as scratch:
     r = subprocess.run([sys.executable, str(hook), '--crush'], input='not json', capture_output=True, text=True,
                        env={'HOME': str(home), 'PATH': os.environ['PATH']})
     assert r.returncode == 2 and 'could not run' in r.stderr, (r.returncode, r.stderr)
-print(f'PASS crush guard hook: {len(cases)} calls refused or left to Crush as intended')
+
+# crushrc's matcher sends the hook every Crush tool the guard judges, and
+# only those: Crush's tools as crush.patch's tests list them for each agent.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(hook.parent))
+import guard  # noqa: E402
+crushrc = (repo / '.config/crush/crushrc').read_text()
+matcher = re.search(r"hook add PreToolUse --matcher '([^']+)' --command '[^']*guard\.py\" --crush'", crushrc)
+assert matcher, 'crushrc adds no guard hook'
+crush_tools = {t for line in (repo / '.local/share/openbsd/crush/crush.patch').read_text().splitlines()
+               if line.startswith('+') and 'AllowedTools' in line for t in re.findall(r'"([a-z_]+)"', line)}
+assert {'bash', 'view', 'download'} <= crush_tools, crush_tools
+judged = crush_tools & (guard.READ | guard.WRITE | set(guard.SHELL))
+hooked = {t for t in crush_tools if re.fullmatch(matcher.group(1), t)}
+assert hooked == judged, f'matcher misses {sorted(judged - hooked)}, adds {sorted(hooked - judged)}'
+print(f'PASS crush guard hook: {len(cases)} calls refused or left to Crush as intended; '
+      f'crushrc hooks the {len(judged)} Crush tools the guard judges')

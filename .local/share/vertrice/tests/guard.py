@@ -52,6 +52,17 @@ with tempfile.TemporaryDirectory(prefix='guard-') as scratch:
         ('write_file', {'path': '~/.config/pi/auth.json', 'content': 'x'}, 'private'),
         ('patch', {'mode': 'patch', 'patch': '*** Update File: ~/.ssh/config\n'}, 'private'),
         ('patch', {'mode': 'patch', 'patch': '*** Update File: src/a.c\n'}, 'allow'),
+        # Each file a V4A patch names is judged as a write.
+        ('patch', {'mode': 'patch', 'patch': '*** Begin Patch\n*** Update File: package.json\n@@\n-a\n+b\n'}, 'npm-list'),
+        ('patch', {'mode': 'patch', 'patch': '*** Add File: ../other/x\n+x\n'}, 'outside'),
+        ('patch', {'mode': 'patch', 'patch': '*** Update File: src/a.c\n*** Move to: ../other/a.c\n'}, 'outside'),
+        ('patch', {'mode': 'patch', 'patch': '*** Delete File: web/package.json\n*** Add File: ../x\n'}, 'npm-list'),
+        # Crush's tools that write a file or a directory.
+        ('download', {'url': 'https://example.invalid/k', 'file_path': '~/.ssh/authorized_keys'}, 'private'),
+        ('download', {'url': 'https://example.invalid/k', 'file_path': 'vendor/k'}, 'allow'),
+        ('download', {'url': 'https://example.invalid/k', 'file_path': '../other/k'}, 'outside'),
+        ('lsp_replace_symbol', {'symbol': 'f', 'file_path': '~/.password-store/x.c'}, 'private'),
+        ('lsp_rename', {'symbol': 'f', 'new_name': 'g', 'path': home + '/other'}, 'outside'),
         # Commands: private paths named in them, then installs by tier.
         ('bash', {'command': 'cat ~/.ssh/config'}, 'private'),
         ('bash', {'command': 'ls $HOME/.password-store'}, 'private'),
@@ -63,13 +74,15 @@ with tempfile.TemporaryDirectory(prefix='guard-') as scratch:
         ('terminal', {'command': 'pkg_add foo'}, 'allow'),
     ]
     for c in ['npm install left-pad', 'npm i -D x', 'cd web && npm ci', 'echo x; npm install', 'npx create-thing',
+              'npm exec create-thing', 'npm x create-thing',
               'pnpm add x', 'yarn add x', 'bun add x', 'bunx x', '/usr/local/bin/npm install x']:
         cases.append(('bash', {'command': c}, 'npm'))
     for c in ['npm test', 'npm run build', 'npm audit signatures', 'ls node_modules', 'npm installer']:
         cases.append(('bash', {'command': c}, 'allow'))
     for c in ['pip install requests', 'python3 -m pip install requests', '.venv/bin/pip install requests',
               'uv pip install requests', 'uv add httpx', 'uv tool install ruff', 'go get example.com/x',
-              'go install example.com/x@latest', 'cargo add serde', 'cargo install ripgrep']:
+              'go install example.com/x@latest', 'cargo add serde', 'cargo install ripgrep',
+              'uvx ruff', 'uv tool run ruff', 'pipx install black', 'pipx run black']:
         cases.append(('bash', {'command': c}, 'add'))
     for c in ['uv sync --frozen', 'go mod download', 'go build ./...', 'cargo build --locked']:
         cases.append(('bash', {'command': c}, 'allow'))
@@ -79,6 +92,13 @@ with tempfile.TemporaryDirectory(prefix='guard-') as scratch:
         cases.append(('write_file', {'path': p}, 'npm-list'))
     for p in ['.local/share/openbsd/pkglist', 'pyproject.toml', 'go.mod', 'Cargo.toml', 'uv.lock', 'src/a.c']:
         cases.append(('edit', {'path': p}, 'allow'))
+    # Each assistant's sign-in: read, written or named in a command.
+    for p in ['~/.config/pi/auth.json', '~/.local/share/crush/crush.json', '~/.hermes/.env',
+              '~/.local/share/opencode/auth.json', '~/.local/share/opencode/opencode.db',
+              '~/.local/share/opencode/opencode.db-wal']:
+        cases.append(('read', {'path': p}, 'private'))
+        cases.append(('write', {'path': p, 'content': 'x'}, 'private'))
+        cases.append(('bash', {'command': f'cat {p}'}, 'private'))
     cases.append(('read', {'path': 'package.json'}, 'allow'))  # reading is not adding
     cases.append(('websearch', {'query': '~/.ssh'}, 'allow'))  # not a file or shell tool
     bad = [f'{tool} {args}: {kind(tool, args)}, want {want}' for tool, args, want in cases

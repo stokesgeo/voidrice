@@ -28,7 +28,7 @@ t_hermes_launch() {
 }
 
 t_hermes_real() {
-	[ -n "$VT_REAL_HERMES" ] || skip 'no Hermes built by vertrice-hermes-setup'
+	[ -n "$VT_REAL_HERMES" ] || not_built hermes 'no Hermes built by vertrice-hermes-setup'
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'
 	python3 "$REPO/.local/share/openbsd/hermes/check.py" "$VT_REAL_HERMES" || fail 'Hermes against a loopback provider'
 }

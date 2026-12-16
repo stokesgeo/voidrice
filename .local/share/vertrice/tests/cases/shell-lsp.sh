@@ -5,6 +5,16 @@ t_shell_lsp_setup() {
 	python3 "$REPO/.local/share/vertrice/tests/shell-lsp-setup.py" 2>&1 || fail 'vertrice-lsp-setup checks'
 }
 
+# The shell linter vertrice-lsp-setup built: shell-check and the language
+# server, on good, bad and OpenBSD-only ksh.
+t_shell_lsp_real() {
+	[ "$VT_HOST" = OpenBSD ] || skip 'OpenBSD ksh only'
+	[ -n "${VT_REAL_SHELL_LSP:-}" ] || not_built shell-lsp 'no shell linter built by vertrice-lsp-setup'
+	command -v python3 >/dev/null 2>&1 || skip 'python3 required'
+	python3 "$REPO/.local/share/vertrice/tests/shell-lsp-native.py" "$VT_REAL_SHELL_LSP" >"$T/out" 2>&1 ||
+		fail "$(cat "$T/out")"
+}
+
 t_shell_lsp_shell_check_wrapper() {
 	bin=$HOME/.local/share/vertrice-shell-lsp/current/shell-lsp-oksh
 	mkdir -p "${bin%/*}"
