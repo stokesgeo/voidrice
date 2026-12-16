@@ -88,7 +88,7 @@ t_crush_box_refuses_without_guard() {
 	crush_home
 	printf '#!/bin/sh\necho ran\n' >"$HOME/.local/share/vertrice-crush/generations/gen-t/crush"
 	chmod 700 "$HOME/.local/share/vertrice-crush/generations/gen-t/crush"
-	out=$(cd "$HOME/proj" && "$VT_SH" "$launcher" 2>&1) || fail "with the guard: $out"
+	out=$(cd "$HOME/proj" && "$VT_SH" "$launcher" 2>"$T/err") || fail "with the guard: $(cat "$T/err")"
 	eq 'ran with the guard' ran "$out"
 	rm "$HOME/.local/share/openbsd/guard"
 	mkdir "$HOME/.local/share/openbsd/guard"

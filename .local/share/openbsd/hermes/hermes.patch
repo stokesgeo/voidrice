@@ -1,39 +1,8 @@
-diff --git a/hermes_cli/gateway_runtime_service.py b/hermes_cli/gateway_runtime_service.py
-index 6d2e5c35..aaa57d73 100644
---- a/hermes_cli/gateway_runtime_service.py
-+++ b/hermes_cli/gateway_runtime_service.py
-@@ -300,8 +300,11 @@ def _no_supervisor(home: Path, deadline: float) -> None:
- def discover_existing_gateway_service(home: Path, *, deadline: float) -> ExistingService | None:
-     from hermes_cli.service_manager import _s6_running
- 
--    backend = _s6 if _s6_running() else {"linux": _systemd, "darwin": _launchd, "win32": _windows,
--                                         "android": _no_supervisor}.get(sys.platform)
-+    backend = _s6 if _s6_running() else (
-+        _no_supervisor if sys.platform.startswith("openbsd") else
-+        {"linux": _systemd, "darwin": _launchd, "win32": _windows,
-+         "android": _no_supervisor}.get(sys.platform)
-+    )
-     if backend is None:
-         raise RuntimeStartError("unsupported_supervisor_platform")
-     try:
-diff --git a/tools/browser_harness_dirs.py b/tools/browser_harness_dirs.py
-index cc517e38..bc054164 100644
---- a/tools/browser_harness_dirs.py
-+++ b/tools/browser_harness_dirs.py
-@@ -45,7 +45,7 @@ def daemon_env(env: dict, identity: tuple[str, ...]) -> dict:
- def socket_dir_budget(platform: str) -> Optional[int]:
-     """The runtime-dir byte budget on ``platform`` (a ``sys.platform`` value) where the harness binds
-     AF_UNIX sockets, else None."""
--    if platform == "darwin":
-+    if platform == "darwin" or platform.startswith("openbsd"):
-         return _MACOS_SOCKET_DIR_BUDGET
-     if platform.startswith("linux"):
-         return _LINUX_SOCKET_DIR_BUDGET
-diff --git a/tools/browser_launcher.py b/tools/browser_launcher.py
-index 9262d0ae..37827a98 100644
---- a/tools/browser_launcher.py
-+++ b/tools/browser_launcher.py
-@@ -820,6 +820,15 @@ def stop_all_browsers() -> None:
+diff --git a/browser/launcher.py b/browser/launcher.py
+index efc2a16..6466f16 100644
+--- a/browser/launcher.py
++++ b/browser/launcher.py
+@@ -905,6 +905,15 @@ def stop_all_browsers() -> None:
  
  def _ephemeral_root(home: str) -> Path:
      """Where ``home``'s throwaway profiles live; the reaper deletes nothing outside it."""
@@ -49,17 +18,17 @@ index 9262d0ae..37827a98 100644
      return Path(home) / "cache" / "browser" / "chromium"
  
  
-diff --git a/tools/browser_session.py b/tools/browser_session.py
-index dca23f44..34d8cbb0 100644
---- a/tools/browser_session.py
-+++ b/tools/browser_session.py
+diff --git a/browser/session.py b/browser/session.py
+index c2b3036..c922390 100644
+--- a/browser/session.py
++++ b/browser/session.py
 @@ -76,6 +76,15 @@ def build_browser_env() -> dict:
-     from tools.environments.local import served_profile_child_env
+     from terminal_backends.local import served_profile_child_env
      env = add_loopback_no_proxy(desktop_env(served_profile_child_env(inherit_credentials=False)))
      env["TMPDIR"] = socket_safe_tmpdir()
 +    import sys
 +    if sys.platform.startswith("openbsd"):
-+        from tools.browser_launcher import _ephemeral_root, _private_dir
++        from browser.launcher import _ephemeral_root, _private_dir
 +        root = _ephemeral_root(hermes_home_key()).parent
 +        runtime = _private_dir(root / "runtime")
 +        if runtime is None or runtime.stat().st_mode & 0o077:
@@ -69,3 +38,34 @@ index dca23f44..34d8cbb0 100644
      return env
  
  
+diff --git a/hermes_cli/gateway_runtime_service.py b/hermes_cli/gateway_runtime_service.py
+index e3585ae..9e06123 100644
+--- a/hermes_cli/gateway_runtime_service.py
++++ b/hermes_cli/gateway_runtime_service.py
+@@ -317,8 +317,11 @@ def _no_supervisor(home: Path, deadline: float) -> None:
+ def discover_existing_gateway_service(home: Path, *, deadline: float) -> ExistingService | None:
+     from hermes_cli.service_manager import _s6_running
+ 
+-    backend = _s6 if _s6_running() else {"linux": _systemd, "darwin": _launchd, "win32": _windows,
+-                                         "android": _no_supervisor}.get(sys.platform)
++    backend = _s6 if _s6_running() else (
++        _no_supervisor if sys.platform.startswith("openbsd") else
++        {"linux": _systemd, "darwin": _launchd, "win32": _windows,
++         "android": _no_supervisor}.get(sys.platform)
++    )
+     if backend is None:
+         raise RuntimeStartError("unsupported_supervisor_platform")
+     try:
+diff --git a/tools/browser_harness_dirs.py b/tools/browser_harness_dirs.py
+index cc517e3..bc05416 100644
+--- a/tools/browser_harness_dirs.py
++++ b/tools/browser_harness_dirs.py
+@@ -45,7 +45,7 @@ def daemon_env(env: dict, identity: tuple[str, ...]) -> dict:
+ def socket_dir_budget(platform: str) -> Optional[int]:
+     """The runtime-dir byte budget on ``platform`` (a ``sys.platform`` value) where the harness binds
+     AF_UNIX sockets, else None."""
+-    if platform == "darwin":
++    if platform == "darwin" or platform.startswith("openbsd"):
+         return _MACOS_SOCKET_DIR_BUDGET
+     if platform.startswith("linux"):
+         return _LINUX_SOCKET_DIR_BUDGET

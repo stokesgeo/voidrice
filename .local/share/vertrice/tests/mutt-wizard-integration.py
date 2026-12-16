@@ -600,7 +600,9 @@ class Profile(legacy.Overlay):
         # missing-mailbox error, never be counted as an empty usable index.
         inbox = self.home / '.local/share/mail' / legacy.A / 'INBOX'
         inbox.rename(inbox.with_name('INBOX.saved'))
-        transcript = tty(self, status, [(b'', b'Unable to open mailbox')], env)
+        # The account's mailboxes line fails first and NeoMutt waits for a
+        # key; only after it does NeoMutt try the INBOX and say it cannot.
+        transcript = tty(self, status, [(b'', b'Unknown Mailbox'), (b'\x07', b'Unable to open mailbox')], env)
         self.assertIn(b'VT-STATUS:msgs=0:folder=(no mailbox)', transcript)  # msgs=0 alone is NOT readiness
         self.assertEqual(self.before, self.git_snapshot())
 

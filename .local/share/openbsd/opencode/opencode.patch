@@ -1,17 +1,39 @@
 OpenCode for OpenBSD (git apply in the release's source).
 
 - target.ts: openbsd-x64 is a Node target. Its PTY is node-pty, compiled by
-  vertrice-opencode-setup; there are no file-watcher, FFF or persistent-PTY
-  binaries for it, so OpenCode runs without them as it does when they fail.
+  vertrice-opencode-setup; there are no file-watcher, FFF, persistent-PTY or
+  ripgrep binaries for it, so OpenCode runs without them as it does when they
+  fail, and finds ripgrep on PATH (the ripgrep package).
 - node-assets.ts, vite.node.config.ts: stage and point at only the native
-  assets a target has.
+  assets a target has; ripgrep.ts, which runs on Bun, is loaded only for a
+  target that ships rg.
 - verify-artifact.ts: Node has no Bun.file.
 
 diff --git a/packages/cli/script/node-assets.ts b/packages/cli/script/node-assets.ts
-index 30220227..ddc4fa32 100644
+index e8ccd7f..3726238 100644
 --- a/packages/cli/script/node-assets.ts
 +++ b/packages/cli/script/node-assets.ts
-@@ -32,9 +32,9 @@ export async function collectNodeAssets(target: NodeTarget) {
+@@ -6,7 +6,6 @@ import { getNodeAssets } from "@opentui/core/node-assets"
+ import { attentionSoundAssets, type NodeTarget, photonWasmAsset } from "../src/node/target"
+ import { collectFiles } from "./files"
+ import { resolveOpencodePty } from "./opencode-pty"
+-import { resolveRipgrep } from "./ripgrep"
+ 
+ const dir = path.resolve(import.meta.dirname, "..")
+ 
+@@ -25,7 +24,10 @@ export async function collectNodeAssets(target: NodeTarget) {
+     arch: target.arch,
+     ...(target.platform === "linux" ? { libc: "glibc" as const } : {}),
+   })
+-  const ripgrep = await resolveRipgrep({ os: target.platform, arch: target.arch })
++  // ripgrep.ts runs on Bun: imported only for a target that ships rg.
++  const ripgrep = target.ripgrepAsset
++    ? await (await import("./ripgrep")).resolveRipgrep({ os: target.platform, arch: target.arch })
++    : undefined
+   const ptyEntry = fileURLToPath(import.meta.resolve(target.nodePtyPackage))
+   const ptyRoot = path.resolve(path.dirname(ptyEntry), "..")
+   const assets: NodeAsset[] = [
+@@ -34,9 +36,9 @@ export async function collectNodeAssets(target: NodeTarget) {
        arch: target.arch,
        ...(target.platform === "linux" ? { libc: "glibc" as const } : {}),
      }),
@@ -25,7 +47,7 @@ index 30220227..ddc4fa32 100644
        key: photonWasmAsset,
        source: fileURLToPath(import.meta.resolve(photonWasmAsset)),
 diff --git a/packages/cli/script/verify-artifact.ts b/packages/cli/script/verify-artifact.ts
-index 68b8e9c2..28defe1c 100644
+index 68b8e9c..28defe1 100644
 --- a/packages/cli/script/verify-artifact.ts
 +++ b/packages/cli/script/verify-artifact.ts
 @@ -1,3 +1,4 @@
@@ -48,10 +70,10 @@ index 68b8e9c2..28defe1c 100644
      if (leaked) throw new Error(`Artifact file ${file} contains forbidden simulation payload: ${leaked}`)
      trailing = text.slice(-overlap)
 diff --git a/packages/cli/src/node/target.ts b/packages/cli/src/node/target.ts
-index 4fba2d42..f60c93b5 100644
+index f753ebf..c62ce87 100644
 --- a/packages/cli/src/node/target.ts
 +++ b/packages/cli/src/node/target.ts
-@@ -1,12 +1,29 @@
+@@ -1,12 +1,30 @@
 -const platforms = ["darwin", "linux", "win32"] as const
 +const platforms = ["darwin", "linux", "win32", "openbsd"] as const
  
@@ -67,7 +89,7 @@ index 4fba2d42..f60c93b5 100644
      throw new Error(`Unsupported Node executable target: ${platform}-${arch}`)
    }
  
-+  // OpenBSD: node-pty built from source; no watcher, FFF or persistent PTY binaries.
++  // OpenBSD: node-pty built from source; no watcher, FFF, persistent PTY or ripgrep binaries.
 +  if (platform === "openbsd")
 +    return {
 +      platform: "openbsd" as const,
@@ -78,16 +100,17 @@ index 4fba2d42..f60c93b5 100644
 +      fffAsset: undefined,
 +      fffFfiAsset: undefined,
 +      opencodePtyAsset: undefined,
++      ripgrepAsset: undefined,
 +    }
 +
    const targetPlatform = platform as (typeof platforms)[number]
    const targetArch = arch as "arm64" | "x64"
    const nodePtyPackage = `@lydell/node-pty-${targetPlatform}-${targetArch}`
 diff --git a/packages/cli/vite.node.config.ts b/packages/cli/vite.node.config.ts
-index 071e2445..9f5eef27 100644
+index 7083038..9cc5be3 100644
 --- a/packages/cli/vite.node.config.ts
 +++ b/packages/cli/vite.node.config.ts
-@@ -235,10 +235,10 @@ if (__ocIsSea()) {
+@@ -237,11 +237,11 @@ if (__ocIsSea()) {
  process.env.OPENCODE_NODE_ASSETS_DIR = __ocAssetRoot
  process.env.OTUI_ASSET_ROOT = __ocAssetRoot
  process.env.OPENCODE_NODE_PTY_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.nodePtyEntryAsset)})
@@ -96,8 +119,10 @@ index 071e2445..9f5eef27 100644
  process.env.OPENCODE_PHOTON_WASM_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(photonWasmAsset)})
 -process.env.FFF_BINARY_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.fffAsset)})
 -process.env.OPENCODE_FFF_FFI_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.fffFfiAsset)})
+-process.env.OPENCODE_RIPGREP_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.ripgrepAsset)})
 +${input.target.fffAsset ? `process.env.FFF_BINARY_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.fffAsset)})` : ""}
 +${input.target.fffFfiAsset ? `process.env.OPENCODE_FFF_FFI_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.fffFfiAsset)})` : ""}
++${input.target.ripgrepAsset ? `process.env.OPENCODE_RIPGREP_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.ripgrepAsset)})` : ""}
  if (__ocPersistentPty && !process.env.OPENCODE_PTY_BIN) process.env.OPENCODE_PTY_BIN = __ocPath.join(__ocAssetRoot, __ocPersistentPty)
  try {
    globalThis.__OPENCODE_FFF_FFI = require(process.env.OPENCODE_FFF_FFI_PATH)

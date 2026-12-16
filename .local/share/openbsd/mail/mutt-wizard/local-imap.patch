@@ -729,7 +729,7 @@
  
  setact() { if [ -n "${action+x}" ] && [ "$action" != "$1" ]; then
  		echo "Running $1 with $action..."
-@@ -275,104 +549,1118 @@
+@@ -275,104 +549,1123 @@
  	fi; }
  
  mwinfo() { cat << EOF
@@ -832,7 +832,10 @@
 +	# Non-credential actions need no passage access or network. Record grammar
 +	# retains inert placeholders, not account credentials or a second registry.
 +	imap=unused.invalid; iport=993; login=$fulladdr; realname=unused
-+	PASSAGE_DIR=$mailpassage/store
++	# The store and its identity, as checkbasics sets them: resuming another
++	# account's setup from here reads its saved credential.
++	PASSAGE_DIR=$mailpassage/store PASSAGE_IDENTITIES_FILE=$mailpassage/identities
++	export PASSAGE_DIR PASSAGE_IDENTITIES_FILE
 +	mw_begin || return 1
 +	case "$mw_operation" in add|edit)
 +		hostname=${fulladdr#*@}
@@ -1304,7 +1307,9 @@
 +	unset MW_SECRET
 +	printf '%s\n' 'mw: credential-saved; unlike usual passage insert, NOT Git staged/committed.' >&2
 +}
-+mw_writer() { ps -p "$1" -o uid=,pid=,lstart= | sed 's/^ *//; s/  */ /g; s/ *$//'; }
++# The start time in UTC: a writer and its checker may differ in TZ, and a
++# live writer must never read as stale.
++mw_writer() { TZ=UTC ps -p "$1" -o uid=,pid=,lstart= | sed 's/^ *//; s/  */ /g; s/ *$//'; }
 +mw_acquire() {
 +	mw_path "$mw_lock" || return 1
 +	# Prepare a complete identity before the single atomic link. SIGKILL before

@@ -6,7 +6,7 @@
   "package": "mutt-wizard-3.3.1p0v0",
   "package_url": "https://cdn.openbsd.org/pub/OpenBSD/8.0/packages/amd64/mutt-wizard-3.3.1p0v0.tgz",
   "input_provenance": "Public package scripts copied from root-owned files; hashes match installed package packing-list entries. Archive signature not independently reverified. Builds use only vendored originals by default.",
-  "modifications": "Vertrice adaptation, 2026-11-25: guarded local IMAP account enrollment/lifecycle, manual sync, source-owned assets and portable launcher routing; 2026-12-03: credentials in passage (age) instead of pass (GnuPG); 2026-12-05: sending through msmtp, every folder synced two-way, as upstream; 2026-12-16: TLSType for isync 1.5, no reader opened when answers come on stdin, sync advice names the vertrice mail commands. GPL-3.0, without warranty.",
+  "modifications": "Vertrice adaptation, 2026-11-25: guarded local IMAP account enrollment/lifecycle, manual sync, source-owned assets and portable launcher routing; 2026-12-03: credentials in passage (age) instead of pass (GnuPG); 2026-12-05: sending through msmtp, every folder synced two-way, as upstream; 2026-12-16: TLSType for isync 1.5, no reader opened when answers come on stdin, sync advice names the vertrice mail commands, writer identity in UTC, resume from -R/-D reads the mail identity. GPL-3.0, without warranty.",
   "components": {
     "mailsync": {
       "original": "originals/mailsync",
@@ -26,8 +26,8 @@
       "original": "originals/mw",
       "package_path": "bin/mw",
       "original_sha256": "9603e131b9ef798d930bb03c86dd9b0101f6fbbd8d47d9ce51aac13893cd907a",
-      "patch_sha256": "561bc5a6c5230e64159c651ee09a7870f9defd4097f043f57725deb9a700c1b2",
-      "output_sha256": "c4c36a6099cb70f09458be7737336ce1f834c194f89ade068640220d3c8d1358"
+      "patch_sha256": "3a37735d0d6fc1d80e09fa37b814ffca5236afadadaa80031b3330b126036df5",
+      "output_sha256": "c4f8e52aaef4080c8689fe78e52dab110b61e1fe7f51c10ccaba0869f35868a8"
     }
   },
   "domains_sha256": "0faa3c69a2e791fdcebe977bb758f04e88345f0ef98279003aae83d6ca674c77"

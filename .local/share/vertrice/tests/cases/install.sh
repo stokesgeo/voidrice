@@ -131,6 +131,11 @@ t_install_pkglist_resolves() {
 		names=$(printf '%s\n' "$out" | grep -E "^(Ambiguous|Can't find)")
 		[ -z "$names" ] || bad="$bad
 $list: $names"
+		# A dry run installs nothing, so a package whose @tag is defined by a
+		# dependency (texlive_mktexlsr's mktexlsr) fails with "@tag NAME
+		# definition not found" and drags its dependants with it; a real
+		# install defines the tag first. That failure says nothing of names.
+		printf '%s\n' "$out" | grep -q '^Error in .*: @tag .* definition not found$' && rc=0
 		[ "$rc" -eq 0 ] || [ -n "$names" ] || bad="$bad
 $list: pkg_add -n exited $rc: $(printf '%s\n' "$out" | tail -n 5)"
 	done

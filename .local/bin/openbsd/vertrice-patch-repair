@@ -182,7 +182,10 @@ def carry(name, tag, src, patch, failure, checks, scratch, strip):
                       f'name a faster one in {choice})', '')
     account = done.stdout.strip()
     if done.returncode:
-        raise Refused(f'Pi failed ({done.returncode}): {done.stderr.strip()[-300:]}', account)
+        # Pi's first line says why (no key for the model's provider, say);
+        # the rest points at its documentation. The setups quote one line.
+        why = next((line.strip() for line in done.stderr.splitlines() if line.strip()), f'exit {done.returncode}')
+        raise Refused(f'Pi could not run the repair with {model()} ({why[:200]})', account)
     # The rejects and backups the partial apply made; never upstream's own files.
     made = git(src, 'ls-files', '-z', '--others').stdout.split('\0')
     for leftover in made:

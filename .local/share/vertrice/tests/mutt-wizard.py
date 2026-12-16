@@ -563,11 +563,15 @@ class Overlay(unittest.TestCase):
     def test_core_stale_and_live_writer_identity(self):
         parent=self.home/'.config/mutt'; parent.mkdir(parents=True)
         lock=parent/'.mw-active'
+        # This live process, named as mw names a writer: start time in UTC.
         identity=subprocess.run(['ps','-p',str(os.getpid()),'-o','uid=,pid=,lstart='],
-                                text=True,capture_output=True,check=True).stdout
+                                text=True,capture_output=True,check=True,env=dict(os.environ,TZ='UTC')).stdout
         identity=' '.join(identity.split())+'\n'
         lock.write_text(identity); lock.chmod(0o600)
+        # A checker in another time zone still sees the writer live.
+        self.env['TZ']='JST-9'
         self.failed(self.runmw()); self.assertEqual(lock.read_text(),identity)
+        del self.env['TZ']
         # Existing PID is not enough: an old start identity is recoverable.
         lock.write_text(f'{os.getuid()} {os.getpid()} Mon Jan 1 00:00:00 1990\n')
         self.ok(self.runmw())

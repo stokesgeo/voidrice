@@ -44,7 +44,7 @@ CHECK = 'import os, sys\nsys.exit(1 if os.path.exists(os.environ["STATE"] + "/fa
 PI = r'''#!/bin/sh
 for a; do :; done; printf '%s' "$a" >"$STATE/pi-brief"; pwd >"$STATE/pi-cwd"
 printf '%s\n' "$@" | head -n 8 >"$STATE/pi-args"
-[ -e "$STATE/pi-fails" ] && { echo 'no model' >&2; exit 1; }
+[ -e "$STATE/pi-fails" ] && { printf 'no model\n\nSee:\n  docs/models.md\n' >&2; exit 1; }
 cp "$STATE/pi-writes" "$STATE/pi-patch" 2>/dev/null
 echo 'Carried the moved hunk onto the new file.'
 '''
@@ -233,7 +233,7 @@ class Setup(unittest.TestCase):
         (self.state / 'fail-test').touch()
         (self.state / 'pi-fails').touch()
         self.assertEqual(self.setup('--tag', 'v2.0.0').returncode, 1)
-        self.assertIn('Pi failed', self.notice.read_text())
+        self.assertIn('Pi could not run the repair with openai/gpt-6-luna (no model)', self.notice.read_text())
         self.assertIn("the patch's tests fail", (self.state / 'pi-brief').read_text())
         (self.state / 'pi-fails').unlink()
         self.setup('--tag', 'v2.0.0')  # Pi changes nothing

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """OpenCode's side of the agent guard: guard.py --opencode's permissions,
 judged as OpenCode MODEL judges a tool's request (packages/core/src:
-util/wildcard.ts match, permission.ts evaluate and evaluateInput) after the
-default agent's own rules (schema/src/agent.ts), with a scratch home
+util/wildcard.ts match, permission/policy.ts evaluate, last match wins
+across layers; case matters for paths on OpenBSD) after the default
+agent's own rules (schema/src/agent.ts), with a scratch home
 with the guard's private list. Given the generation vertrice-opencode-setup
 selected, it fails when that is another release: read those files in it and
 bring this model and MODEL up to date.
@@ -16,12 +17,12 @@ import sys
 import tempfile
 
 repo = Path(sys.argv[1])
-MODEL = 'v2.3.2'  # the OpenCode release this model was read from
+MODEL = 'v2.5.0'  # the OpenCode release this model was read from
 if len(sys.argv) > 2:
     built = json.loads((Path(sys.argv[2]) / 'installation.json').read_text())['tag']
     if built != MODEL:
         sys.exit(f'OpenCode {built} is installed; this model of its permissions is {MODEL}\'s. Read '
-                 'packages/core/src/util/wildcard.ts, permission.ts and schema/src/agent.ts in that release '
+                 'packages/core/src/util/wildcard.ts, permission/policy.ts and schema/src/agent.ts in that release '
                  'and bring opencode-guard.py up to date.')
 checker = repo / '.local/share/openbsd/guard/guard.py'
 DEFAULT = [{'action': '*', 'resource': '*', 'effect': 'allow'},

@@ -40,7 +40,8 @@ The rest follows upstream's own Node build (`script/build-node.ts
 Not there on OpenBSD: the web UI (`opencode web`; its build needs Bun), file
 watching, the FFF file finder and the persistent PTY daemon (upstream ships
 those only as Linux, macOS and Windows binaries). OpenCode runs without them,
-as it does when they fail to load.
+as it does when they fail to load. Upstream's bundled ripgrep is not there
+either: OpenCode uses the ripgrep package on PATH.
 
 The `opencode` launcher gives OpenCode the agent guard's rules (`../guard`,
 the ones Pi and Crush check) as permissions in `OPENCODE_CONFIG_CONTENT`,
