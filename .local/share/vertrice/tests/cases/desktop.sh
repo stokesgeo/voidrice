@@ -295,9 +295,11 @@ xo_setup() {
 
 t_xdgopen_defaults() {
 	xo_setup
-	# neomutt is in pkglist but may be missing where the tests run; the
-	# terminal entry only needs it to be installed.
-	command -v neomutt >/dev/null 2>&1 || ln -s "$VT_MOCKS/_log" "$T/bin/neomutt"
+	# neomutt and nvim are in pkglist but may be missing where the tests run;
+	# the terminal entries only need them to be installed.
+	for v in neomutt nvim; do
+		command -v $v >/dev/null 2>&1 || ln -s "$VT_MOCKS/_log" "$T/bin/$v"
+	done
 	printf '%%PDF-1.4\n' >"$T/doc.pdf"
 	printf '\211PNG\r\n\032\n\0\0\0\rIHDR\0\0\0\1\0\0\0\1\10\2\0\0\0' >"$T/pic.png"
 	printf 'hello\n' >"$T/notes.txt"

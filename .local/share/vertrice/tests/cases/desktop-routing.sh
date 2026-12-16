@@ -125,6 +125,9 @@ t_desktop_routing_link_services_remote() {
 
 t_desktop_routing_dmenu_video_operand() {
 	dr_setup
+	# The mpv routes run only where mpv is installed (ifinstalled); a stand-in
+	# on PATH makes it so here, whatever the host has.
+	ln -s dr-command "$T/bin/mpv"
 	printf 'original\n' > ./-dash.mp4
 	for path in '-dash.mp4' https://example.invalid/video.mp4; do
 		case $path in -*) expected=./$path ;; *) expected=$path ;; esac

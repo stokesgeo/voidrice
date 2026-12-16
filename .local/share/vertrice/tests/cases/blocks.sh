@@ -210,8 +210,14 @@ t_sb_mailbox() {
 	eq "empty new/: no find error" "" "$(sb-mailbox 2>&1)"
 	: >"$box/1"; : >"$box/2"
 	eq "two unread" "📬2" "$(sb-mailbox)"
-	# Middle click: the fork's sync where it is installed, else mutt-wizard's.
-	BLOCK_BUTTON=2 sb-mailbox >/dev/null
+	# Middle click: the fork's sync where it is installed, else mutt-wizard's
+	# (the Mac). On an installed Vertrice the fork is on PATH: take its
+	# directories out to see the Mac's branch.
+	nofork=
+	for d in $(printf '%s\n' "$PATH" | tr : ' '); do
+		[ -x "$d/vertrice-mail-sync" ] || nofork=$nofork${nofork:+:}$d
+	done
+	PATH=$nofork BLOCK_BUTTON=2 sb-mailbox >/dev/null
 	logged '^detach mw -Y$'
 	ln -s "$VT_MOCKS/_log" "$T/bin/vertrice-mail-sync"
 	BLOCK_BUTTON=2 sb-mailbox >/dev/null

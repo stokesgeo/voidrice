@@ -139,9 +139,19 @@ if name == 'detach': os.execvp(sys.argv[1], sys.argv[1:])
     es = events()[start:]
     check('LF multiple exact argv', any(e['cmd'] == 'workflow-editor' and e['argv'] == [str(first), str(second)] for e in es), es)
     check('ordinary LF Enter stays shell', 'map <enter> shell' in lfrc, 'map <enter> shell')
+    # Without ueberzug, scope draws with chafa, sized to the pane; where chafa
+    # cannot read the picture, it shows the file's details. A stand-in chafa
+    # for each, whatever the host has installed.
+    for kind, body in [('draws', 'printf "chafa-drew %s\\n" "$*"'), ('fails', 'exit 1')]:
+        d = scratch / ('chafa-' + kind)
+        d.mkdir(exist_ok=True)
+        (d / 'chafa').write_text('#!/bin/sh\n' + body + '\n')
+        (d / 'chafa').chmod(0o755)
     for name in ['image space.png', 'image space.jpg', 'image space.bmp', 'image space.tiff', 'document space.pdf', 'silent space.mp4']:
-        p = run([source / '.config/lf/scope', data / name, '80', '20', '0', '0'], env=env, timeout=20)
-        check('metadata preview without ueberzug ' + name, 'no image preview installed' in p.stdout or 'General' in p.stdout or 'Image' in p.stdout, {'status': p.returncode, 'stdout': p.stdout[:240], 'stderr': p.stderr[:240]})
+        p = run([source / '.config/lf/scope', data / name, '80', '20', '0', '0'], env=dict(env, PATH=str(scratch / 'chafa-draws') + ':' + env['PATH']), timeout=20)
+        check('chafa preview without ueberzug ' + name, 'chafa-drew -f symbols --polite on --animate off -s 79x20 -- ' in p.stdout, {'status': p.returncode, 'stdout': p.stdout[:240], 'stderr': p.stderr[:240]})
+        p = run([source / '.config/lf/scope', data / name, '80', '20', '0', '0'], env=dict(env, PATH=str(scratch / 'chafa-fails') + ':' + env['PATH']), timeout=20)
+        check('details preview where chafa cannot draw ' + name, 'no image preview installed' in p.stdout or 'General' in p.stdout or 'Image' in p.stdout, {'status': p.returncode, 'stdout': p.stdout[:240], 'stderr': p.stderr[:240]})
     for name, ok, detail in results:
         print(('PASS ' if ok else 'FAIL ') + name + ('' if ok else ': ' + json.dumps(detail)))
     print(f"{sum(ok for _, ok, _ in results)}/{len(results)} passed")
