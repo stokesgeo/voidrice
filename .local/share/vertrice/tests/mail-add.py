@@ -321,7 +321,7 @@ class MailAdd(unittest.TestCase):
         self.assertEqual(p.returncode, 2)
         self.assertIn('host:port', p.stderr)
 
-    def outlook(self, display=':0'):
+    def outlook(self, display=':0', run=True):
         """Stand-ins for a browser sign-in: pizauth has no token until the
         owner signs in, which the browser (xdg-open) does here, or, with no
         display, the wait itself (sleep). pizauth then runs its
@@ -332,7 +332,7 @@ class MailAdd(unittest.TestCase):
                            ('sleep', '#!/bin/sh\n' + (signed if not display else ''))):
             (self.bin / name).write_text(body)
             (self.bin / name).chmod(0o755)
-        return self.add('me@outlook.com', env={'DISPLAY': display})
+        return self.add('me@outlook.com', env={'DISPLAY': display}) if run else None
 
     def test_outlook_signs_in_through_the_browser(self):
         p = self.outlook()
@@ -366,8 +366,8 @@ class MailAdd(unittest.TestCase):
         if not all(tools):
             self.skipTest('needs age')
         shutil.rmtree(self.home / STORE)
-        p = self.outlook()
-        for tool in tools:
+        self.outlook(run=False)
+        for tool in tools:  # the real ones in place of the stand-ins, from the first key on
             (self.bin / Path(tool).name).unlink()
             (self.bin / Path(tool).name).symlink_to(tool)
         p = self.add('me@outlook.com')

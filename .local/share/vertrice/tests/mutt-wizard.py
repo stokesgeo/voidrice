@@ -344,6 +344,8 @@ class Tls(Fixture, unittest.TestCase):
         # The real mbsync with cyrus-sasl's XOAUTH2 plugin, as cron runs it.
         if not real('mbsync'):
             self.skipTest('needs mbsync')
+        if not any(list(Path(d).glob('libxoauth2*')) for d in ('/usr/local/lib/sasl2', '/usr/lib/sasl2')):
+            self.fail('cyrus-sasl-xoauth2 is not installed: run vertrice install again')
         self.assertEqual(self.add_oauth_here().returncode, 0)
         del self.logins[:]
         p = subprocess.run([real('mbsync'), '-c', self.env['MBSYNCRC'], '-l', 'a@example.org'], capture_output=True,
@@ -397,7 +399,8 @@ class Native(Fixture, unittest.TestCase):
                            capture_output=True, text=True, env=self.env, stdin=subprocess.DEVNULL, timeout=60)
         self.assertEqual((p.returncode, p.stderr), (0, ''), p.stdout)
         self.assertIn('set sendmail = "msmtp -a a@example.org"', p.stdout)
-        self.assertIn(f'set folder = "{self.home}/.local/share/mail/a@example.org"', p.stdout)
+        # neomutt prints the home directory as ~.
+        self.assertIn(f'set folder = "{self.home}/.local/share/mail/a@example.org"', p.stdout.replace('"~/', f'"{self.home}/'))
 
     def test_passage_and_age_keep_the_password_the_generated_command_reads(self):
         for name in ('age', 'age-keygen', 'bash'):
