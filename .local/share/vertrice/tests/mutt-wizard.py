@@ -299,9 +299,14 @@ class Tls(Fixture, unittest.TestCase):
                                 continue
                         elif verb == 'LIST':
                             f.write(LIST.encode())
+                        elif verb == 'LOGOUT':
+                            f.write(b'* BYE fixture\r\n')
                         f.write(f'{tag} OK done\r\n'.encode()); f.flush()
                         if verb == 'LOGOUT':
                             break
+                    # The file holds the socket open: close both, so a client
+                    # that waits for the server's close (mbsync) sees it.
+                    f.close()
             except (ssl.SSLError, OSError):
                 pass
 
