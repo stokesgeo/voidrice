@@ -14,7 +14,7 @@
  cachedir="${XDG_CACHE_HOME:-$HOME/.cache}/mutt-wizard"
  muttrc="${XDG_CONFIG_HOME:-$HOME/.config}/mutt/muttrc"
  accdir="${XDG_CONFIG_HOME:-$HOME/.config}/mutt/accounts"
-@@ -12,14 +13,16 @@
+@@ -12,32 +13,36 @@
  msmtplog="${XDG_STATE_HOME:-$HOME/.local/state}/msmtp/msmtp.log"
  mbsyncrc="${MBSYNCRC:-$HOME/.mbsyncrc}"
  mpoprc="${XDG_CONFIG_HOME:-$HOME/.config}/mpop/config"
@@ -33,7 +33,14 @@
  # With the use of templates, it's impossible to use parameter substitution.
  # Therefore, some default variables that might be otherwise overwritten are set
  # here.
-@@ -32,12 +35,12 @@
+ iport="993"
+ sport="465"
+ imapssl="IMAPS"
++imapauth="LOGIN"
++smtpauth="on"
+ tlsline="tls_starttls off"
+ maxmes="0"
+ 
  alias mbsync='mbsync -c "$mbsyncrc"'
  
  # mbsync >=1.4.0 requires "Far/Near" rather than "Master/Slave."
@@ -48,7 +55,7 @@
  if [ "${mbver}" -gt 14 ]; then
  	master="Far"
  	slave="Near"
-@@ -53,24 +56,33 @@
+@@ -53,24 +58,33 @@
  	"/usr/local/share/ca-certificates/"; do
  	[ -f "$x" ] && sslcert="$x" && break
  done || { echo "CA Certificate not found. Please install one or link it to /etc/ssl/certs/ca-certificates.crt" && exit 1; }
@@ -87,7 +94,7 @@
  }
  
  prepmbsync() {
-@@ -84,10 +96,6 @@
+@@ -84,10 +98,6 @@
  	envsubst <"$mpoptemp" >>"$mpoprc"
  }
  
@@ -98,7 +105,7 @@
  prepmutt() {
  	mkdir -p "${muttrc%/*}" "$accdir"
  	envsubst <"$mutttemp" >"$accdir/$fulladdr.muttrc"
-@@ -108,7 +116,6 @@
+@@ -108,7 +118,6 @@
  	pop) prepmpop ;;
  	*)
  		case "$iport" in
@@ -106,7 +113,7 @@
  		143) imapssl=STARTTLS ;;
  		esac
  		prepmbsync
-@@ -117,7 +124,6 @@
+@@ -117,7 +126,6 @@
  	prepmsmtp
  	prepmutt
  	prepnotmuch
@@ -114,7 +121,7 @@
  }
  
  parsedomains() {
-@@ -139,27 +145,26 @@
+@@ -139,27 +147,27 @@
  		echo "Select the account you would like to delete (by number):"
  		list || exit 1
  		read -r input
@@ -144,12 +151,13 @@
  	rm -f "$mpoprc"bu
 -	pass rm -f "$passprefix$fulladdr" >/dev/null 2>&1
 +	passage rm -f "$passprefix$fulladdr" >/dev/null 2>&1
++	pizauth revoke "$fulladdr" >/dev/null 2>&1
  	[ -n "${purge+x}" ] && safename="$(echo $fulladdr | sed 's/@/_/g')" && rm -rf "${cachedir:?}/${safename:?}" "${maildir:?}/${fulladdr:?}"
 +	return 0
  }
  
  askinfo() {
-@@ -171,7 +176,7 @@
+@@ -171,7 +179,7 @@
  	done
  	folder="$maildir/$fulladdr"
  	getaccounts
@@ -158,7 +166,7 @@
  		{ echo "$fulladdr has already been added" && exit 1; }
  	{ [ -z "$imap" ] || [ -z "$smtp" ]; } && parsedomains
  	[ -z "$imap" ] && echo "Give your email server's IMAP address (excluding the port number):" &&
-@@ -179,21 +184,26 @@
+@@ -179,21 +187,30 @@
  	[ -z "$smtp" ] && echo "Give your email server's SMTP address (excluding the port number):" &&
  		read -r smtp
  	case $sport in
@@ -174,7 +182,11 @@
  	hostname="${fulladdr#*@}"
  	login="${login:-$fulladdr}"
 -	if [ -n "${password+x}" ] && [ ! -f "$PASSWORD_STORE_DIR/$passprefix$fulladdr.gpg" ]; then
-+	if [ -n "${password+x}" ]; then
++	passcmd="PASSAGE_DIR=$PASSAGE_DIR PASSAGE_IDENTITIES_FILE=$PASSAGE_IDENTITIES_FILE passage show $passprefix$fulladdr"
++	if [ -n "${oauth+x}" ]; then
++		# -O: pizauth holds the sign-in token; there is no password to keep.
++		passcmd="pizauth show $fulladdr" imapauth=XOAUTH2 smtpauth=xoauth2
++	elif [ -n "${password+x}" ]; then
  		insertpass
 -	elif [ ! -f "$PASSWORD_STORE_DIR/$passprefix$fulladdr.gpg" ]; then
 +	elif [ ! -f "$PASSAGE_DIR/$passprefix$fulladdr.age" ]; then
@@ -189,7 +201,7 @@
  }
  
  errorexit() {
-@@ -212,21 +222,26 @@
+@@ -212,21 +229,31 @@
  }
  
  getpass() { while :; do
@@ -207,8 +219,13 @@
 +		# The login goes to curl as configuration on its standard input: a
 +		# command's arguments show in ps. No variable holds the password.
 +		info="$({
-+			printf 'user = "%s:' "$login"
-+			passage show "$passprefix$fulladdr" | sed 's/[\\"]/\\&/g;s/$/"/;q'
++			if [ -n "${oauth+x}" ]; then
++				echo "user = \"$login:\""
++				pizauth show "$fulladdr" | sed 's/^/oauth2-bearer = "/;s/$/"/;q'
++			else
++				printf 'user = "%s:' "$login"
++				passage show "$passprefix$fulladdr" | sed 's/[\\"]/\\&/g;s/$/"/;q'
++			fi
 +		} | curl --config - --cacert "$sslcert" --proxy "$proxy" --location-trusted -s -m 5 --url "${protocol:-imaps}://$imap:${iport:-993}")"
  		[ -z "$info" ] && errorexit
  		mailboxes="$(echo "$info" | grep -v HasChildren | sed "s/.*\" //;s/\"//g" | tr -d '\r')"
@@ -220,7 +237,7 @@
  		echo 0
  	); do
  		idnum=$((idnum + 1))
-@@ -259,7 +274,7 @@
+@@ -259,7 +286,7 @@
  		rm -f "$cron"bu
  	else
  		echo "Adding automatic mailsync every ${cronmin:-10} minutes..."
@@ -229,16 +246,17 @@
  	fi &&
  		crontab "$cron"
  	rm -f "$cron"
-@@ -294,7 +309,7 @@
+@@ -294,7 +321,8 @@
    -I	IMAP/POP server port
    -s	SMTP server address
    -S	SMTP server port
 -  -x	Password for account (recommended to be in double quotes)
 +  -x	Read the password for the account from standard input
++  -O	Sign in with an OAuth token from pizauth (Outlook), not a password
    -p	Add for a POP server instead of IMAP.
    -P	Pass Prefix (prefix of the file where password is stored)
    -X	Delete an account's local email too when deleting.
-@@ -305,17 +320,18 @@
+@@ -305,17 +333,18 @@
  NOTE: Once at least one account is added, you can run
  \`mbsync -a\` to begin downloading mail.
  
@@ -260,25 +278,29 @@
  	" "$muttrc" >>"$tempfile"
  	${EDITOR:-vim} "$tempfile" || exit 1
  	sed -i -e 's/#.*//' -e '/^$/d' "$tempfile"
-@@ -333,7 +349,7 @@
+@@ -333,7 +362,7 @@
  	' "$tempfile" >>"$muttrc"
  }
  
 -while getopts "rfpXlhodTYD:y:i:I:s:S:u:a:n:P:x:m:t:R:" o; do case "${o}" in
-+while getopts "rfpXlhodTYD:y:i:I:s:S:u:a:n:P:xm:t:R:" o; do case "${o}" in
++while getopts "rfpXlhoOdTYD:y:i:I:s:S:u:a:n:P:xm:t:R:" o; do case "${o}" in
  	l) setact list ;;
  	r) setact reorder ;;
  	R) proxy="$OPTARG" ;;
-@@ -399,7 +415,7 @@
+@@ -399,7 +428,11 @@
  		;;
  	x)
  		setact add
 -		password="$OPTARG"
 +		password=stdin
++		;;
++	O)
++		setact add
++		oauth=True
  		;;
  	X)
  		setact delete
-@@ -425,7 +441,7 @@
+@@ -425,7 +458,7 @@
  delete) delete ;;
  sync)
  	echo "\`mw -y\` and \`mw -Y\` are now deprecated and will be removed in a future update. Please switch to using \`mailsync\`."

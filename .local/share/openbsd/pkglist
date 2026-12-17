@@ -73,6 +73,8 @@ xz
 neomutt--
 isync
 msmtp
+pizauth
+cyrus-sasl-xoauth2
 age
 bash
 gnugetopt

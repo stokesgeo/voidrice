@@ -1,14 +1,16 @@
 --- share/mbsync-temp
 +++ share/mbsync-temp
-@@ -2,7 +2,7 @@
+@@ -2,8 +2,8 @@
  Host $imap
  Port $iport
  User $login
 -PassCmd "pass $passprefix$fulladdr"
-+PassCmd "PASSAGE_DIR=$PASSAGE_DIR PASSAGE_IDENTITIES_FILE=$PASSAGE_IDENTITIES_FILE passage show $passprefix$fulladdr"
- AuthMechs LOGIN
+-AuthMechs LOGIN
++PassCmd "$passcmd"
++AuthMechs $imapauth
  TLSType $imapssl
  CertificateFile $sslcert
+ 
 --- share/mpop-temp
 +++ share/mpop-temp
 @@ -5,4 +5,4 @@
@@ -19,15 +21,17 @@
 +passwordeval PASSAGE_DIR=$PASSAGE_DIR PASSAGE_IDENTITIES_FILE=$PASSAGE_IDENTITIES_FILE passage show $passprefix$fulladdr
 --- share/msmtp-temp
 +++ share/msmtp-temp
-@@ -3,7 +3,7 @@
+@@ -3,8 +3,8 @@
  port $sport
  from $fulladdr
  user $login
 -passwordeval "pass $passprefix$fulladdr"
-+passwordeval "PASSAGE_DIR=$PASSAGE_DIR PASSAGE_IDENTITIES_FILE=$PASSAGE_IDENTITIES_FILE passage show $passprefix$fulladdr"
- auth on
+-auth on
++passwordeval "$passcmd"
++auth $smtpauth
  tls on
  tls_trust_file	$sslcert
+ logfile $msmtplog
 --- share/mutt-temp
 +++ share/mutt-temp
 @@ -15,4 +15,4 @@

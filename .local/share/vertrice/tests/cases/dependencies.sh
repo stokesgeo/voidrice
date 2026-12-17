@@ -42,7 +42,7 @@ t_dependencies_mac_mime_unchanged() {
 # over age.
 t_dependencies_openbsd_assistants_and_mail() {
 	for p in uv rust libheif py3-cryptography py3-cffi py3-Pillow zig libffi xz \
-	    neomutt-- isync msmtp age bash gnugetopt curl; do
+	    neomutt-- isync msmtp pizauth cyrus-sasl-xoauth2 age bash gnugetopt curl; do
 		grep -Fxq "$p" "$REPO/.local/share/openbsd/pkglist" || fail "$p missing from core packages"
 	done
 	if grep -Fxq mutt-wizard "$REPO/.local/share/openbsd/pkglist" "$REPO/.local/share/openbsd/pkglist.extra"; then

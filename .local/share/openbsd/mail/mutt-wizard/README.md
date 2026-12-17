@@ -26,6 +26,10 @@ What the patches do:
 - No password in an argument: the login check gives curl its configuration
   on standard input, and `-x` reads the password from standard input instead
   of taking it as an argument.
+- `-O` adds an account that signs in with an OAuth token (Outlook): mbsync
+  (`AuthMechs XOAUTH2`) and msmtp (`auth xoauth2`) read it with
+  `pizauth show ADDRESS`, the login check gives it to curl on standard
+  input, and there is no password. `vertrice-mail-add` runs the sign-in.
 - Never plain IMAP: port 1143 is no longer `TLSType None`. curl checks the
   login against the same certificate file mbsync and msmtp get.
   `SSL_CERT_FILE` names a local bridge's own certificate (Proton), which
@@ -45,6 +49,8 @@ What the patches do:
 
 Needs neomutt, isync, msmtp, curl, age and the vendored passage
 (`../../passage`, which runs on bash and gnugetopt), all in `pkglist`.
+Outlook also needs pizauth and cyrus-sasl-xoauth2 (isync's XOAUTH2; msmtp's
+is built in).
 
 To take a newer upstream: copy its files over `originals/` (and the three
 unpatched share files in `runtime/share/`), run `sh build`, and mend any

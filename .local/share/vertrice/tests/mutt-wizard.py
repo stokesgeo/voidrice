@@ -6,6 +6,7 @@ real curl checks the login over verified TLS against a fake IMAP server;
 the real isync, msmtp, neomutt, passage and age take what it writes, where
 they are installed. Nothing reaches a real provider.
 Usage: mutt-wizard.py [CLASS.test_name ...]"""
+import base64
 import hashlib
 import os
 from pathlib import Path
@@ -41,6 +42,8 @@ esac
 # answers with $STATE/list.
 CURL = '#!/bin/sh\necho "$*" >"$STATE/curl-argv"\ncat >"$STATE/curl-config"\ncat "$STATE/list" 2>/dev/null\n'
 MBSYNC = '#!/bin/sh\n[ "$1" = -v ] && { echo "isync 1.5.1"; exit; }\necho "$*" >>"$STATE/mbsync"\nexit $(cat "$STATE/mbsync-exit" 2>/dev/null || echo 0)\n'
+# pizauth: logs its arguments; show prints the account's token.
+PIZAUTH = '#!/bin/sh\necho "$*" >>"$STATE/pizauth"\n[ "$1" != show ] || echo TOKEN-fixture\n'
 # Commands a password could pass through: each logs its arguments, then runs.
 LOGGED = ('sed', 'printf', 'echo', 'cat', 'head', 'tr', 'grep', 'awk')
 
@@ -51,7 +54,8 @@ def real(name):
 
 class Fixture(unittest.TestCase):
     """A home with mail's passage store, and stand-ins before the real commands."""
-    stand_ins = (('passage', PASSAGE), ('curl', CURL), ('mbsync', MBSYNC), ('neomutt', '#!/bin/sh\n'))
+    stand_ins = (('passage', PASSAGE), ('curl', CURL), ('mbsync', MBSYNC), ('neomutt', '#!/bin/sh\n'),
+                 ('pizauth', PIZAUTH))
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix='mw-')
@@ -164,6 +168,28 @@ class Mw(Fixture, unittest.TestCase):
         self.assertNotIn('insert', self.log('passage'))
         self.assertEqual(self.log('curl-config'), 'user = "a@example.org:saved"\n')
 
+    def test_oauth_account_reads_its_token_from_pizauth(self):
+        p = self.mw('-O', '-a', 'o@outlook.com', '-i', 'outlook.office365.com', '-s', 'smtp-mail.outlook.com', '-S', '587')
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        sync, send = self.text('.config/mbsync/config'), self.text('.config/msmtp/config')
+        for line in ('Host outlook.office365.com', 'AuthMechs XOAUTH2', 'PassCmd "pizauth show o@outlook.com"', 'TLSType IMAPS'):
+            self.assertIn(line + '\n', sync)
+        for line in ('host smtp-mail.outlook.com', 'auth xoauth2', 'passwordeval "pizauth show o@outlook.com"',
+                     'tls on', '# tls_starttls'):
+            self.assertIn(line + '\n', send)
+        # The login check: the token as curl's configuration on standard input.
+        self.assertEqual(self.log('curl-config'), 'user = "o@outlook.com:"\noauth2-bearer = "TOKEN-fixture"\n')
+        self.assertIn('--cacert /', self.log('curl-argv'))
+        for where in (self.log('curl-argv'), self.log('argv'), p.stdout, p.stderr, sync, send):
+            self.assertNotIn('TOKEN', where, 'the token outside curl\'s standard input')
+        self.assertEqual(self.log('passage'), '', 'no password is asked for or kept')
+        self.assertEqual(self.mw('-D', 'o@outlook.com').returncode, 0)
+        self.assertEqual(self.log('pizauth'), 'show o@outlook.com\nrevoke o@outlook.com\n')
+        # A password account beside it keeps LOGIN and passage.
+        self.assertEqual(self.add('a@example.org').returncode, 0)
+        self.assertIn('AuthMechs LOGIN\n', self.text('.config/mbsync/config'))
+        self.assertIn('auth on\n', self.text('.config/msmtp/config'))
+
     def test_no_passage_store_stops_before_asking(self):
         (self.store / 'store/.age-recipients').unlink()
         p = self.add('a@example.org')
@@ -211,12 +237,22 @@ class Mw(Fixture, unittest.TestCase):
                               capture_output=True, text=True, check=True).stdout.replace('\\\n\t', '')
         self.assertIn('curl', dump)
         self.assertNotIn('efgh', dump)
+        # The same for a sign-in token; the stand-in pizauth is the one command that prints it.
+        p = subprocess.run(['/usr/bin/ktrace', '-i', '-t', 'xX', '-f', str(trace), SH, str(MW / 'runtime/mw'),
+                            '-O', '-a', 'o@outlook.com', '-i', 'imap.example.org', '-s', 'smtp.example.org'],
+                           capture_output=True, text=True, timeout=60, env=self.env, stdin=subprocess.DEVNULL)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        dump = subprocess.run(['/usr/bin/kdump', '-t', 'xX', '-f', str(trace)],
+                              capture_output=True, text=True, check=True).stdout.replace('\\\n\t', '')
+        self.assertIn('pizauth', dump)
+        self.assertNotIn('TOKEN', dump)
 
 
 @unittest.skipUnless(real('curl') and shutil.which('openssl'), 'needs curl and openssl')
 class Tls(Fixture, unittest.TestCase):
     """Real curl against a fake implicit-TLS IMAP server on loopback."""
-    stand_ins = (('passage', PASSAGE), ('mbsync', MBSYNC), ('neomutt', '#!/bin/sh\n'))
+    stand_ins = (('passage', PASSAGE), ('mbsync', MBSYNC), ('neomutt', '#!/bin/sh\n'), ('pizauth', PIZAUTH))
+    caps = 'IMAP4rev1'
 
     def setUp(self):
         super().setUp()
@@ -251,7 +287,9 @@ class Tls(Fixture, unittest.TestCase):
                         tag, _, cmd = line.decode().strip().partition(' ')
                         verb = cmd.split(' ')[0].upper()
                         if verb == 'CAPABILITY':
-                            f.write(b'* CAPABILITY IMAP4rev1\r\n')
+                            f.write(f'* CAPABILITY {self.caps}\r\n'.encode())
+                        elif verb == 'AUTHENTICATE':
+                            self.logins.append(base64.b64decode(cmd.split(' ')[2]).decode())
                         elif verb == 'LOGIN':
                             self.logins.append(cmd)
                             if 'right' not in cmd:
@@ -289,6 +327,30 @@ class Tls(Fixture, unittest.TestCase):
         self.assertFalse((self.home / '.config/mbsync/config').exists())
 
 
+    def add_oauth_here(self):
+        self.caps = 'IMAP4rev1 SASL-IR AUTH=XOAUTH2'
+        return self.mw('-O', '-a', 'a@example.org', '-i', 'localhost', '-I', self.port, '-s', 'smtp.example.org',
+                       env={'SSL_CERT_FILE': str(self.cert)})
+
+    def test_oauth_token_is_the_xoauth2_login(self):
+        p = self.add_oauth_here()
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(self.logins, ['user=a@example.org\x01auth=Bearer TOKEN-fixture\x01\x01'])
+        self.assertIn('mailboxes "=INBOX" "=Sent"', self.text('.config/mutt/accounts/a@example.org.muttrc'))
+
+    def test_isync_signs_in_with_the_token(self):
+        # The real mbsync with cyrus-sasl's XOAUTH2 plugin, as cron runs it.
+        if not real('mbsync'):
+            self.skipTest('needs mbsync')
+        self.assertEqual(self.add_oauth_here().returncode, 0)
+        del self.logins[:]
+        p = subprocess.run([real('mbsync'), '-c', self.env['MBSYNCRC'], '-l', 'a@example.org'], capture_output=True,
+                           text=True, env=self.env, stdin=subprocess.DEVNULL, start_new_session=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(self.logins, ['user=a@example.org\x01auth=Bearer TOKEN-fixture\x01\x01'])
+        self.assertIn('INBOX', p.stdout)
+
+
 class Native(Fixture, unittest.TestCase):
     """What mw writes, read by the real programs."""
     def native(self, *names):
@@ -314,6 +376,17 @@ class Native(Fixture, unittest.TestCase):
                            stdin=subprocess.DEVNULL, timeout=60)
         self.assertEqual((p.returncode, p.stderr), (0, ''), p.stdout)
         self.assertRegex(p.stdout, r'tls\s+= on')
+
+    def test_msmtp_reads_an_oauth_account(self):
+        self.native('msmtp')
+        version = subprocess.run(['msmtp', '--version'], capture_output=True, text=True, env=self.env).stdout
+        self.assertIn('xoauth2', version.lower())
+        self.assertEqual(self.mw('-O', '-a', 'o@outlook.com', '-i', 'imap.example.org', '-s', 'smtp.example.org').returncode, 0)
+        p = subprocess.run(['msmtp', f'--file={self.home}/.config/msmtp/config', '--account=o@outlook.com', '--pretend',
+                            'someone@example.invalid'], capture_output=True, text=True, env=self.env,
+                           stdin=subprocess.DEVNULL, timeout=60)
+        self.assertEqual((p.returncode, p.stderr), (0, ''), p.stdout)
+        self.assertRegex(p.stdout, r'(?i)auth\s+= xoauth2')
 
     def test_neomutt_reads_the_generated_configuration(self):
         self.native('neomutt', 'mbsync')
@@ -379,6 +452,11 @@ class Runtime(Fixture, unittest.TestCase):
         self.assertEqual(sorted(self.log('mbsync').splitlines()),
                          [f'-c {config} -q a@example.org', f'-c {config} -q b@example.org'])
         self.assertFalse((self.state / 'profile-ran').exists(), 'no profile is evaluated')
+        # pizauth is started for Outlook's tokens, once mail add has written its configuration.
+        self.assertEqual(self.log('pizauth'), '')
+        (self.home / '.config/pizauth.conf').write_text('')
+        self.assertEqual(self.sync('a@example.org').returncode, 0)
+        self.assertEqual(self.log('pizauth'), 'server\n')
         (self.state / 'mbsync').unlink()
         self.assertEqual(self.sync('b@example.org').returncode, 0)
         self.assertEqual(self.log('mbsync'), f'-c {config} -q b@example.org\n')

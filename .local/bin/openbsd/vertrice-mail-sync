@@ -9,4 +9,6 @@
 PATH=$(dirname "$0"):$PATH:/usr/local/bin
 MBSYNCRC=${MBSYNCRC:-${XDG_CONFIG_HOME:-$HOME/.config}/mbsync/config}
 export MBSYNCRC
+# Outlook's sign-in tokens: cron starts pizauth too, so mail syncs after a boot with no login.
+[ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/pizauth.conf" ] || pizauth server 2>/dev/null
 exec /bin/sh "$(dirname "$0")/../../share/openbsd/mail/mutt-wizard/runtime/mailsync" "$@"

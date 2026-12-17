@@ -29,6 +29,8 @@ notmuchtemp="$muttshare/notmuch-temp"
 iport="993"
 sport="465"
 imapssl="IMAPS"
+imapauth="LOGIN"
+smtpauth="on"
 tlsline="tls_starttls off"
 maxmes="0"
 
@@ -163,6 +165,7 @@ delete() {
 	sed -ibu "/account $fulladdr$/,/^[[:space:]]*$/d" "$mpoprc" 2>/dev/null
 	rm -f "$mpoprc"bu
 	passage rm -f "$passprefix$fulladdr" >/dev/null 2>&1
+	pizauth revoke "$fulladdr" >/dev/null 2>&1
 	[ -n "${purge+x}" ] && safename="$(echo $fulladdr | sed 's/@/_/g')" && rm -rf "${cachedir:?}/${safename:?}" "${maildir:?}/${fulladdr:?}"
 	return 0
 }
@@ -194,7 +197,11 @@ tls_fingerprint $(openssl x509 -noout -fingerprint -sha256 -in "$sslcert" | sed 
 	[ -z "$passprefix" ] && passprefix=""
 	hostname="${fulladdr#*@}"
 	login="${login:-$fulladdr}"
-	if [ -n "${password+x}" ]; then
+	passcmd="PASSAGE_DIR=$PASSAGE_DIR PASSAGE_IDENTITIES_FILE=$PASSAGE_IDENTITIES_FILE passage show $passprefix$fulladdr"
+	if [ -n "${oauth+x}" ]; then
+		# -O: pizauth holds the sign-in token; there is no password to keep.
+		passcmd="pizauth show $fulladdr" imapauth=XOAUTH2 smtpauth=xoauth2
+	elif [ -n "${password+x}" ]; then
 		insertpass
 	elif [ ! -f "$PASSAGE_DIR/$passprefix$fulladdr.age" ]; then
 		getpass
@@ -233,8 +240,13 @@ getboxes() {
 		# The login goes to curl as configuration on its standard input: a
 		# command's arguments show in ps. No variable holds the password.
 		info="$({
-			printf 'user = "%s:' "$login"
-			passage show "$passprefix$fulladdr" | sed 's/[\\"]/\\&/g;s/$/"/;q'
+			if [ -n "${oauth+x}" ]; then
+				echo "user = \"$login:\""
+				pizauth show "$fulladdr" | sed 's/^/oauth2-bearer = "/;s/$/"/;q'
+			else
+				printf 'user = "%s:' "$login"
+				passage show "$passprefix$fulladdr" | sed 's/[\\"]/\\&/g;s/$/"/;q'
+			fi
 		} | curl --config - --cacert "$sslcert" --proxy "$proxy" --location-trusted -s -m 5 --url "${protocol:-imaps}://$imap:${iport:-993}")"
 		[ -z "$info" ] && errorexit
 		mailboxes="$(echo "$info" | grep -v HasChildren | sed "s/.*\" //;s/\"//g" | tr -d '\r')"
@@ -310,6 +322,7 @@ Options allowed with -a:
   -s	SMTP server address
   -S	SMTP server port
   -x	Read the password for the account from standard input
+  -O	Sign in with an OAuth token from pizauth (Outlook), not a password
   -p	Add for a POP server instead of IMAP.
   -P	Pass Prefix (prefix of the file where password is stored)
   -X	Delete an account's local email too when deleting.
@@ -349,7 +362,7 @@ reorder() {
 	' "$tempfile" >>"$muttrc"
 }
 
-while getopts "rfpXlhodTYD:y:i:I:s:S:u:a:n:P:xm:t:R:" o; do case "${o}" in
+while getopts "rfpXlhoOdTYD:y:i:I:s:S:u:a:n:P:xm:t:R:" o; do case "${o}" in
 	l) setact list ;;
 	r) setact reorder ;;
 	R) proxy="$OPTARG" ;;
@@ -416,6 +429,10 @@ while getopts "rfpXlhodTYD:y:i:I:s:S:u:a:n:P:xm:t:R:" o; do case "${o}" in
 	x)
 		setact add
 		password=stdin
+		;;
+	O)
+		setact add
+		oauth=True
 		;;
 	X)
 		setact delete

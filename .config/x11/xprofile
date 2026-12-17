@@ -48,6 +48,8 @@ for program in $autostart; do
 	pgrep -x "$program" >/dev/null || "$program" &
 done >/dev/null 2>&1
 
+# Outlook's sign-in tokens, once an Outlook account is added; cron's mail sync asks it too.
+[ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/pizauth.conf" ] || pizauth server 2>/dev/null
 remaps &			# once: OpenBSD has no udev to redo it on a new keyboard
 xset dpms 1800 1800 1800	# panel off with the lock: a blank lock is black pixels, backlight on
 pgrep -x xidle >/dev/null || xidle -no -timeout 1800 -program "/usr/X11R6/bin/xlock -lockdelay 0" &	# lock at 30m; suspend signal locks without grace

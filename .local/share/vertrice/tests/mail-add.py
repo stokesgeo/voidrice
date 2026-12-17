@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """vertrice mail add and status, with stand-ins for vertrice-mail (mutt-wizard,
-tested on its own), vertrice-mail-sync, xclip, dig and curl. Nothing reaches
+tested on its own), vertrice-mail-sync, pizauth, xclip, dig and curl. Nothing reaches
 a real provider.
 Usage: mail-add.py REPO [SHELL]"""
 import os
@@ -34,6 +34,20 @@ PRINTF = '#!/bin/sh\necho "$*" >>"$STATE/printf-argv"\nexec /usr/bin/printf "$@"
 SECRETS = (SECRET, 'typed secret', 'retyped')
 # curl: autoconfig fetches print $STATE/autoconfig.
 CURL = '#!/bin/sh\ncat "$STATE/autoconfig" 2>/dev/null || exit 22\n'
+# pizauth: no token until $STATE/signed-in; refresh gives the sign-in link,
+# as the real one words it.
+PIZAUTH = r"""#!/bin/sh
+echo "$*" >>"$STATE/pizauth"
+case $1 in
+server) [ ! -e "$STATE/pizauth-up" ] || exit 1; : >"$STATE/pizauth-up" ;;
+show) [ -e "$STATE/signed-in" ] && echo TOKEN-fixture ;;
+refresh) echo 'ERROR - Access token unavailable until authorised with URL https://login.example/authorize?client_id=x&state=y' >&2; exit 1 ;;
+dump) echo 'DUMP TOKEN-fixture' ;;
+restore) cat >"$STATE/restored" ;;
+esac
+"""
+# age: -R RECIPIENTS -o OUT stands for encrypting standard input to them.
+AGE = '#!/bin/sh\n[ "$1" = -R ] && [ "$3" = -o ] || exit 1\ncat >"$STATE/pizauth-dumped"\necho "encrypted to $2" >"$4"\n'
 SYNC = '#!/bin/sh\necho "$*" >"$STATE/sync-args"\n'
 # age-keygen: -pq only when $STATE/pq exists (age 1.3+), as older age
 # refuses the flag; -o never overwrites; -y prints the file's recipient.
@@ -307,14 +321,100 @@ class MailAdd(unittest.TestCase):
         self.assertEqual(p.returncode, 2)
         self.assertIn('host:port', p.stderr)
 
-    def test_outlook_prepares_pizauth_once(self):
-        for _ in range(2):
-            p = self.add('me@outlook.com')
-            self.assertEqual(p.returncode, 4)
+    def outlook(self, display=':0'):
+        """Stand-ins for a browser sign-in: pizauth has no token until the
+        owner signs in, which the browser (xdg-open) does here, or, with no
+        display, the wait itself (sleep). pizauth then runs its
+        token_event_cmd, as the real one does on a new token."""
+        signed = f'sh -c "$(sed -n \'s/^token_event_cmd = "\\(.*\\)";$/\\1/p\' "$HOME/.config/pizauth.conf")"; : >"$STATE/signed-in"\n'
+        for name, body in (('pizauth', PIZAUTH), ('age', AGE),
+                           ('xdg-open', '#!/bin/sh\necho "$1" >"$STATE/opened"\n' + signed),
+                           ('sleep', '#!/bin/sh\n' + (signed if not display else ''))):
+            (self.bin / name).write_text(body)
+            (self.bin / name).chmod(0o755)
+        return self.add('me@outlook.com', env={'DISPLAY': display})
+
+    def test_outlook_signs_in_through_the_browser(self):
+        p = self.outlook()
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        url = 'https://login.example/authorize?client_id=x&state=y'
+        self.assertIn(url, p.stdout)
+        self.assertEqual(self.read('opened'), url + '\n')
+        self.assertEqual(self.read('pizauth').splitlines()[:3], ['server', 'show -u me@outlook.com', 'refresh me@outlook.com'])
+        self.assertEqual(self.read('fork-args'), '-O -a me@outlook.com -i outlook.office365.com -I 993 -s smtp-mail.outlook.com -S 587\n')
+        self.assertEqual(self.read('fork-stdin'), '')
+        self.assertEqual(self.read('sync-args'), 'me@outlook.com\n')
+        # The token is saved for the next start encrypted to mail's key, and nowhere else.
+        dump = self.home / '.local/state/vertrice/mail/pizauth.age'
+        self.assertEqual(dump.read_text(), f'encrypted to {self.home}/{STORE}/store/.age-recipients\n')
+        for f in list(self.home.rglob('*')) + list(self.state.iterdir()):
+            if f.is_file() and f.name != 'pizauth-dumped':
+                self.assertNotIn(b'TOKEN', f.read_bytes(), f)
+        self.assertEqual(self.read('pizauth-dumped'), 'DUMP TOKEN-fixture\n', 'the stand-in age was given the dump')
         conf = (self.home / '.config/pizauth.conf').read_text()
+        self.assertIn(f'startup_cmd = "[ ! -s {dump} ] || age -d -i {self.home}/{STORE}/identities {dump} | pizauth restore";', conf)
+        # Signed in already (another run, or restored at login): no browser.
+        (self.state / 'opened').unlink()
+        (self.state / 'accounts').write_text('')
+        self.assertEqual(self.add('me@outlook.com').returncode, 0)
+        self.assertIsNone(self.read('opened'))
+        self.assertIn('reload', self.read('pizauth'))
+
+    def test_outlook_token_dump_is_read_back_only_with_mails_key(self):
+        # Real age: what pizauth.conf saves on a new token, its startup_cmd restores.
+        tools = [shutil.which(n, path='/usr/local/bin:/usr/bin:/bin') for n in ('age', 'age-keygen')]
+        if not all(tools):
+            self.skipTest('needs age')
+        shutil.rmtree(self.home / STORE)
+        p = self.outlook()
+        for tool in tools:
+            (self.bin / Path(tool).name).unlink()
+            (self.bin / Path(tool).name).symlink_to(tool)
+        p = self.add('me@outlook.com')
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        dump = self.home / '.local/state/vertrice/mail/pizauth.age'
+        self.assertIn(b'age-encryption.org', dump.read_bytes())
+        self.assertNotIn(b'TOKEN', dump.read_bytes())
+        conf = (self.home / '.config/pizauth.conf').read_text()
+        start = conf.split('startup_cmd = "')[1].split('";')[0]
+        subprocess.run(['sh', '-c', start], check=True, env=self.env, stdin=subprocess.DEVNULL, timeout=30)
+        self.assertEqual(self.read('restored'), 'DUMP TOKEN-fixture\n')
+
+    def test_outlook_without_a_display_prints_the_link_and_waits(self):
+        p = self.outlook(display='')
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn('https://login.example/authorize?client_id=x&state=y', p.stdout)
+        self.assertIsNone(self.read('opened'))
+        self.assertIn('-O -a me@outlook.com', self.read('fork-args'))
+
+    def test_outlook_never_signed_in_sets_nothing_up(self):
+        self.outlook()
+        for name in ('xdg-open', 'sleep'):  # a browser nobody signs in with
+            (self.bin / name).write_text('#!/bin/sh\n')
+        for name in ('signed-in', 'fork-args'):
+            (self.state / name).unlink()
+        p = self.add('me@outlook.com')
+        self.assertEqual(p.returncode, 1)
+        self.assertIn('no sign-in', p.stderr)
+        self.assertIsNone(self.read('fork-args'))
+
+    def test_outlook_client_id_is_in_one_place(self):
+        for addr in ('me@outlook.com', 'other@hotmail.com'):
+            self.outlook()
+            p = self.add(addr)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        script = (REPO / '.local/bin/openbsd/vertrice-mail-add').read_text()
+        self.assertEqual(script.count('9e5f94bc-e8a4-4e73-b8be-63364c29d753'), 1)
+        conf = (self.home / '.config/pizauth.conf').read_text()
+        self.assertEqual(conf.count('client_id = "9e5f94bc-e8a4-4e73-b8be-63364c29d753";'), 2)
+        self.assertEqual(conf.count('client_id'), 2)
         self.assertEqual(conf.count('account "me@outlook.com"'), 1)
-        self.assertIn('9e5f94bc-e8a4-4e73-b8be-63364c29d753', conf)
-        self.assertIn('pizauth show me@outlook.com', p.stdout)
+        self.assertEqual(conf.count('token_event_cmd'), 1)
+
+    def test_outlook_needs_pizauth(self):
+        p = self.add('me@outlook.com')
+        self.assertEqual(p.returncode, 1)
+        self.assertIn('install these first: pizauth', p.stderr)
 
     def test_proton_needs_bridge_certificate(self):
         p = self.add('me@proton.me')

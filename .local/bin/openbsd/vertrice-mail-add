@@ -7,6 +7,7 @@
 # secret from the clipboard and hands the rest to vertrice-mail (the secret
 # into passage, the login checked over TLS, the configuration), then
 # downloads the mail. A secret already in mail's passage store is not asked for.
+# Outlook has no such secret: it signs in through the browser (signin).
 
 die() { echo "vertrice mail: $*" >&2; exit "${2:-1}"; }
 [ $# -eq 1 ] || die 'usage: vertrice mail add ADDRESS' 2
@@ -75,30 +76,49 @@ readsecret() {
 	fi
 }
 
+# Microsoft takes only a browser sign-in (OAuth). pizauth holds its token in
+# memory and renews it; each change is saved encrypted to mail's key and read
+# back when pizauth starts, so a reboot does not ask again.
+# This is Thunderbird's public client id. To use your own Entra registration,
+# change this line (and client_id in pizauth.conf for accounts already added).
+msclient=9e5f94bc-e8a4-4e73-b8be-63364c29d753
+signin() {
+	conf=${XDG_CONFIG_HOME:-$HOME/.config}/pizauth.conf dump=$state/pizauth.age
+	mkdir -p "${conf%/*}"
+	[ -s "$conf" ] || cat >"$conf" <<EOF
+token_event_cmd = "pizauth dump | age -R $recipients -o $dump.new && mv $dump.new $dump";
+startup_cmd = "[ ! -s $dump ] || age -d -i $id $dump | pizauth restore";
+EOF
+	grep -q "account \"$addr\"" "$conf" || cat >>"$conf" <<EOF
+account "$addr" {
+	auth_uri = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
+	token_uri = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
+	client_id = "$msclient";
+	scopes = ["https://outlook.office.com/IMAP.AccessAsUser.All", "https://outlook.office.com/SMTP.Send", "offline_access"];
+	auth_uri_fields = { "login_hint": "$addr" };
+}
+EOF
+	pizauth server 2>/dev/null || pizauth reload || die "pizauth did not start; check $conf"
+	pizauth show -u "$addr" >/dev/null 2>&1 && return
+	url=$(pizauth refresh "$addr" 2>&1 | sed -n 's/.* URL //p')
+	if [ -n "$url" ]; then
+		echo "Sign in to $name in the browser (it opens if it can); this waits until you have:"
+		echo "  $url"
+		[ -z "${DISPLAY-}" ] || xdg-open "$url" >/dev/null 2>&1 &
+	fi
+	n=0
+	until pizauth show -u "$addr" >/dev/null 2>&1; do
+		n=$((n + 1))
+		[ $n -lt 150 ] || die "no sign-in after five minutes; run 'vertrice mail add $addr' again"
+		sleep 2
+	done
+}
+
 configured() { vertrice-mail -l 2>/dev/null | awk '{ print $2 }' | grep -Fxq "$addr"; }
 
 provider
 case $kind in
 none) die "$addr is $name mail, which has no IMAP: Vertrice cannot read it. Its own app is the only way in." 3 ;;
-oauth)
-	conf=${XDG_CONFIG_HOME:-$HOME/.config}/pizauth.conf
-	mkdir -p "${conf%/*}"
-	if ! grep -q "account \"$addr\"" "$conf" 2>/dev/null; then
-		cat >>"$conf" <<EOF
-account "$addr" {
-	auth_uri = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
-	token_uri = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
-	client_id = "9e5f94bc-e8a4-4e73-b8be-63364c29d753";
-	scopes = ["https://outlook.office.com/IMAP.AccessAsUser.All", "https://outlook.office.com/SMTP.Send", "offline_access"];
-	auth_uri_fields = { "login_hint": "$addr" };
-}
-EOF
-		echo "Added $addr to $conf."
-	fi
-	echo "Outlook signs in through the browser (pizauth, packages pizauth and cyrus-sasl-xoauth2):"
-	echo "  pizauth server; pizauth show $addr   # prints a link: open it and sign in"
-	die 'Vertrice mail cannot use that sign-in yet (the mail setup reads only passage); pizauth is ready for it.' 4
-	;;
 esac
 
 mkdir -p "$state"
@@ -108,7 +128,8 @@ if configured; then
 fi
 # What it and vertrice-mail need, checked before asking for anything.
 missing=
-for c in mbsync msmtp neomutt passage age age-keygen curl; do
+[ "$kind" != oauth ] || oauth=pizauth
+for c in mbsync msmtp neomutt passage age age-keygen curl ${oauth-}; do
 	command -v $c >/dev/null 2>&1 || missing="$missing $c"
 done
 [ -z "$missing" ] || die "install these first:$missing (mbsync is in the isync package, age-keygen in age)"
@@ -141,6 +162,7 @@ case $kind in
 app) echo "It needs an app password, not your usual password. Make one here (it may ask you to turn on 2-step sign-in first):"
 	echo "  $step" ;;
 password) echo "It takes your account password." ;;
+oauth) echo "It signs in through the browser, not with a password." ;;
 bridge) echo "It needs Proton's Bridge running (on this machine, or on the Mac with an ssh tunnel to ports ${imap##*:} and ${smtp##*:})."
 	echo "In Bridge, set IMAP to SSL, export its TLS certificate, and copy the mailbox password Bridge shows (not your Proton password):"
 	echo "  $step"
@@ -152,7 +174,10 @@ set -- -a "$addr" -i "${imap%:*}" -I "${imap##*:}" -s "${smtp%:*}" -S "${smtp##*
 # The secret goes to vertrice-mail on its standard input, never on a command
 # line: the shell's own print writes it, as OpenBSD sh has no printf builtin
 # and the external printf would carry the secret in its arguments.
-if [ -s "$mailpassage/store/$addr.age" ]; then
+if [ "$kind" = oauth ]; then
+	signin && vertrice-mail -O "$@" </dev/null
+	status=$?
+elif [ -s "$mailpassage/store/$addr.age" ]; then
 	echo "Its secret is already in mail's passage store; using that."
 	vertrice-mail "$@" </dev/null
 	status=$?
@@ -164,7 +189,7 @@ else
 	# A secret the server refused is not kept: the next run asks again.
 	[ $status -eq 0 ] || rm -f "$mailpassage/store/$addr.age"
 fi
-[ $status -eq 0 ] || die "setup stopped (above); nothing was set up. Check the secret was copied whole, then run 'vertrice mail add $addr' again." $status
+[ $status -eq 0 ] || die "setup stopped (above); nothing was set up. Check the secret was copied whole (for a browser sign-in: that IMAP is on in the account's settings), then run 'vertrice mail add $addr' again." $status
 printf '%s\n' "$name" >"$state/$addr"
 echo "Mail is set up for $addr. Downloading it now; the first time takes a while."
 vertrice-mail-sync "$addr" || echo "The download did not finish; try again with: vertrice mail sync $addr"

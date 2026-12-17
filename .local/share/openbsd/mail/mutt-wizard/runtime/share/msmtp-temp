@@ -3,8 +3,8 @@ host $smtp
 port $sport
 from $fulladdr
 user $login
-passwordeval "PASSAGE_DIR=$PASSAGE_DIR PASSAGE_IDENTITIES_FILE=$PASSAGE_IDENTITIES_FILE passage show $passprefix$fulladdr"
-auth on
+passwordeval "$passcmd"
+auth $smtpauth
 tls on
 tls_trust_file	$sslcert
 logfile $msmtplog

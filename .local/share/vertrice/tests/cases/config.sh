@@ -296,6 +296,18 @@ t_xprofile_autostart() {
 	notlogged '^(xcompmgr|picom)'
 }
 
+# pizauth holds Outlook's sign-in: xprofile starts it once mail add has
+# written its configuration, and not before.
+t_xprofile_starts_pizauth_once_outlook_is_added() {
+	grep 'pizauth server' "$REPO/.config/x11/xprofile" >"$T/block" || fail "xprofile does not start pizauth"
+	printf '#!/bin/sh\necho "pizauth $*" >>"$VT_STATE/log"\n' >"$T/bin/pizauth"; chmod +x "$T/bin/pizauth"
+	XDG_CONFIG_HOME=$T/config "$VT_SH" "$T/block"
+	notlogged '^pizauth'
+	mkdir -p "$T/config" && : >"$T/config/pizauth.conf"
+	XDG_CONFIG_HOME=$T/config "$VT_SH" "$T/block"
+	logged '^pizauth server$'
+}
+
 t_xprofile_idle_lock() {
 	sed -n '/^pgrep -x xidle /p' "$REPO/.config/x11/xprofile" >"$T/block"
 	printf '#!/bin/sh\nexit 1\n' >"$T/bin/pgrep"

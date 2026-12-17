@@ -2,8 +2,8 @@ IMAPStore $fulladdr-remote
 Host $imap
 Port $iport
 User $login
-PassCmd "PASSAGE_DIR=$PASSAGE_DIR PASSAGE_IDENTITIES_FILE=$PASSAGE_IDENTITIES_FILE passage show $passprefix$fulladdr"
-AuthMechs LOGIN
+PassCmd "$passcmd"
+AuthMechs $imapauth
 TLSType $imapssl
 CertificateFile $sslcert
 
