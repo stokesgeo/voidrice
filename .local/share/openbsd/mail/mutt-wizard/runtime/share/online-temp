@@ -1,0 +1,4 @@
+set imap_user = "$login"
+set imap_pass = "`PASSAGE_DIR=$PASSAGE_DIR PASSAGE_IDENTITIES_FILE=$PASSAGE_IDENTITIES_FILE passage show $passprefix$fulladdr`"
+set ssl_starttls = yes
+set ssl_force_tls = yes

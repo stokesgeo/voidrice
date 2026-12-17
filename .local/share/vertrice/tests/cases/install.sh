@@ -432,13 +432,12 @@ t_install_cron_mail_reads_the_setup_config() {
 	# The cron download, as cron runs it (env -i, PATH=/usr/bin:/bin), reads
 	# the configuration setup uses when the profile is not loaded. Both go
 	# through mw's one mbsyncrc: setup writes it, mw -Y syncs it.
-	[ -x /bin/sha256 ] || skip 'mw checks its mailsync with OpenBSD sha256'
 	h=$T/cronhome bin=$T/cronhome/.local/bin/openbsd
-	mkdir -p "$bin" "$h/.local/share/openbsd/mail/mutt-wizard" "$h/.config/mbsync"
+	mkdir -p "$bin" "$h/.local/share/openbsd/mail/mutt-wizard" "$h/.config/mbsync" "$h/.config/mutt"
 	cp "$REPO/.local/bin/openbsd/vertrice-mail" "$REPO/.local/bin/openbsd/vertrice-mail-sync" "$bin/"
 	cp -R "$REPO/.local/share/openbsd/mail/mutt-wizard/runtime" "$h/.local/share/openbsd/mail/mutt-wizard/"
 	# The launchers put their own directory first: this mbsync is found there.
-	printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"$HOME/mbsync-calls"\n' >"$bin/mbsync"
+	printf '#!/bin/sh\n[ "$1" = -v ] && exec echo isync 1.5.1\nprintf "%%s\\n" "$*" >>"$HOME/mbsync-calls"\n' >"$bin/mbsync"
 	chmod +x "$bin/mbsync"
 	printf 'Channel fixture\n' >"$h/.config/mbsync/config"
 	env -i HOME="$h" PATH="$bin:/usr/bin:/bin" "$bin/vertrice-mail" -Y >"$T/out" 2>&1 ||
@@ -447,6 +446,6 @@ t_install_cron_mail_reads_the_setup_config() {
 	[ -n "$job" ] || fail 'no mail line in user.cron'
 	env -i HOME="$h" PATH=/usr/bin:/bin /bin/sh -c "$job" >"$T/out" 2>&1 ||
 		fail "cron's sync failed: $(cat "$T/out")"
-	eq 'setup and cron sync one file' "-c $h/.config/mbsync/config fixture
--c $h/.config/mbsync/config fixture" "$(cat "$h/mbsync-calls")"
+	eq 'setup and cron sync one file' "-c $h/.config/mbsync/config -q fixture
+-c $h/.config/mbsync/config -q fixture" "$(cat "$h/mbsync-calls")"
 }

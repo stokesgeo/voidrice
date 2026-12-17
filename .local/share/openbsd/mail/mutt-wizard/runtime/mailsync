@@ -1,101 +1,123 @@
 #!/bin/sh
-# Manual, foreground mutt-wizard sync. No profile evaluation or message scanning.
-set -f
-LC_ALL=C
-export LC_ALL
-fail() { printf '%s\n' "$1" >&2; exit 1; }
-MBSYNCRC=${MBSYNCRC:-$HOME/.mbsyncrc}
-[ -f "$MBSYNCRC" ] && [ -r "$MBSYNCRC" ] || fail 'mailsync: unreadable configuration'
-# Enumerate literal Channel names only. This is not a config evaluator or a
-# replacement for the native parser. Refuse every Group (including its Channel
-# parameters): native groups hide same-named channels. No includes/quoted keys.
-accounts=$(awk '
-    /^[[:space:]]*($|#)/ { next }
-    {
-        key=tolower($1)
-        if ($1 !~ /^[A-Za-z][A-Za-z0-9]*$/ || key == "include" || key == "group") bad=1
-        if (key == "channel") {
-            if (NF != 2 || $2 !~ /^[A-Za-z0-9][A-Za-z0-9_.@+-]*$/ || seen[$2]++) bad=1
-            else print $2
-        }
-    }
-    END { if (bad) exit 1 }
-' "$MBSYNCRC") || fail 'mailsync: unsupported channel configuration'
-[ -n "$accounts" ] || fail 'mailsync: no channels configured'
-# Validate the complete request before invoking any child. No options, groups,
-# wildcard patterns or mailbox suffixes are forwarded to mbsync.
-for account do
-    case "$account" in ''|[!A-Za-z0-9]*|*[!A-Za-z0-9_.@+-]*) fail 'mailsync: invalid account';; esac
-    found=false
-    oldifs=$IFS
-    IFS='
+
+# - Syncs mail for all accounts, or a single account given as an argument.
+# - Displays a notification showing the number of new mails.
+# - Displays a notification for each new mail with its subject displayed.
+# - Runs notmuch to index new mail.
+# - This script can be set up as a cron job for automated mail syncing.
+
+# There are many arbitrary and ugly features in this script because it is
+# inherently difficult to pass environmental variables to cronjobs and other
+# issues. It also should at least be compatible with Linux (and maybe BSD) with
+# Xorg and MacOS as well.
+
+# Run only if not already running in other instance
+pgrep mbsync >/dev/null && { echo "mbsync is already running."; exit ;}
+
+# Vertrice: vertrice-mail-sync sets MBSYNCRC and PATH, also for cron; no
+# profile is searched. Mail's passage key has no passphrase to unlock.
+
+[ -n "$MBSYNCRC" ] && alias mbsync="mbsync -c $MBSYNCRC" || MBSYNCRC="$HOME/.mbsyncrc"
+[ -n "$MPOPRC" ] || MPOPRC="$HOME/.config/mpop/config"
+
+lastrun="${XDG_CONFIG_HOME:-$HOME/.config}/mutt/.mailsynclastrun"
+
+# Settings are different for MacOS (Darwin) systems.
+case "$(uname)" in
+	Darwin) notify() { osascript -e "display notification \"$2\" with title \"$1\"" ;} ;;
+	*)
+	case "$(readlink -f /sbin/init)" in
+		*systemd*|*openrc*) export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus ;;
+	esac
+	# remember if a display server is running since `ps` doesn't always contain a display
+	pgrepoutput="$(pgrep -x X\(\|org\|wayland\))"
+	displays="$(echo "$pgrepoutput" | grep -wo "[0-9]*:[0-9]\+" | sort -u)"
+	[ -z "$displays" ] && [ -d /tmp/.X11-unix ] && displays=$(cd /tmp/.X11-unix && for x in X*; do echo ":${x#X}"; done)
+
+	notify() { [ -n "$pgrepoutput" ] && for x in ${displays:-:0}; do
+			export DISPLAY="$x"
+			notify-send --app-name="mutt-wizard" -- "$1" "$2"
+		done ;}
+	;;
+esac
+
+# Check account for new mail. Notify if there is new content.
+syncandnotify() {
+	case "$1" in
+		imap) mbsync -q "$2" ;;
+		pop) mpop -q "$2" ;;
+	esac || return 1
+	new=$(find\
+		"$HOME/.local/share/mail/$2/"[Ii][Nn][Bb][Oo][Xx]/new/ \
+		"$HOME/.local/share/mail/$2/"[Ii][Nn][Bb][Oo][Xx]/cur/ \
+		-type f -newer "$lastrun" 2> /dev/null)
+	newcount=$(echo "$new" | sed '/^[[:space:]]*$/d' | wc -l)
+	case 1 in
+		$((newcount > 5)) )
+			echo "$newcount new mails for $2." >/dev/tty
+			[ -z "$MAILSYNC_MUTE" ] && notify "New Mail!" "📬 $newcount new mails in \`$2\` account."
+			;;
+		$((newcount > 0)) )
+			echo "$newcount new mail(s) for $2." >/dev/tty
+			[ -z "$MAILSYNC_MUTE" ] &&
+			for file in $new; do
+				# Extract and decode subject and sender from mail.
+				subject=$(awk '/^Subject: / && ++n == 1,/^.*: / && ++i == 2' "$file" | sed '$d' |
+					perl -CS -MEncode -ne 'print decode("MIME-Header", $_)' |
+					sed 's/^Subject: //' | tr -d '\n\t')
+				from="$(sed -n "/^From:/ s|From: *|| p" "$file" |
+					perl -CS -MEncode -ne 'print decode("MIME-Header", $_)')"
+				from="${from% *}" ; from="${from%\"}" ; from="${from#\"}"
+				notify "📧$from:" "$subject"
+			done
+			;;
+		*) echo "No new mail for $2." ;;
+esac
+}
+
+allaccounts="$(grep -hsE "^(Channel|account)" "$MBSYNCRC" "$MPOPRC")"
+
+# Get accounts to sync. All if no argument. Prefix with `error` if non-existent.
+IFS='
 '
-    for configured in $accounts; do
-        [ "$account" != "$configured" ] || found=true
-    done
-    IFS=$oldifs
-    [ "$found" = true ] || fail 'mailsync: unknown account'
-done
-if [ "$#" -eq 0 ]; then
-    IFS='
-'
-    set -- $accounts
-fi
-# Do not export tty(1)'s error text when invoked without a terminal.
-if terminal=$(tty 2>/dev/null); then
-    GPG_TTY=$terminal
-    export GPG_TTY
+if [ -z "$1" ]; then
+	tosync="$allaccounts"
 else
-    unset GPG_TTY
+	tosync="$(for arg in "$@"; do for availacc in $allaccounts; do
+		[ "$arg" = "${availacc##* }" ] && echo "$availacc" && break
+	done || echo "error $arg"; done)"
 fi
-status=0
-completed='
-'
-for account do
-    # Names cannot contain shell patterns or newlines. Preserve first-request
-    # order, but run a repeated operand only once, after full validation above.
-    case "$completed" in *"
-$account
-"*) continue;; esac
-    completed="$completed$account
-"
-    printf 'mailsync: %s: syncing...\n' "$account" >&2
-    # Native PassCmd alone retrieves credentials. Classify its/native output in
-    # memory, never store or repeat arbitrary diagnostics (which may be secret).
-    # The final wrapper record overrides any earlier matching native text.
-    # The patterns follow isync 1.5's own messages (drv_imap.c, socket.c,
-    # config.c, main_sync.c).
-    if reason=$({
-        mbsync -c "$MBSYNCRC" "$account" 2>&1
-        printf '\nMW_NATIVE_EXIT=%s\n' "$?"
-    } | awk -v account="$account" '
-        BEGIN { result=1 }
-        /^MW_NATIVE_EXIT=[0-9]+$/ { split($0, a, "="); result=a[2]; next }
-        {
-            line=tolower($0)
-            if (line ~ /operation cancel|cancelled|canceled|no password|passcmd|pass command|age: error/) unlock=1
-            if (line ~ /login.*(failed|error|rejected)|auth.*(failed|error|rejected)|authentication failed/) auth=1
-            if (line ~ /certificate|ssl error|tls.*(failed|error)/) tls=1
-            if (line ~ /cannot resolve|cannot connect|connection refused|timed out|network is unreachable|socket error/) network=1
-            if (line ~ /maildir error|disk full|no space left|permission denied|cannot write/) local=1
-            if (line ~ /unknown option|unknown store|is not recognized|is not a recognized|no channel or group named|parameter missing|excess token|missing closing quote|unterminated escape|invalid .* (value|arg)|refers to no (far|near) side store/) config=1
-        }
-        END {
-            if (result == 0) { print "sync completed"; exit 0 }
-            if (unlock) print "credential unlock failed/cancelled; check the mail passage identity and retry: vertrice mail sync"
-            else if (auth) print "authentication rejected; change the app password: vertrice mail -e " account
-            else if (tls) print "TLS verification/handshake failed; check hostname, trust and clock (do not disable verification)"
-            else if (network) print "connection failed; check server/network and retry: vertrice mail sync"
-            else if (local) print "local mail/config access failed; check Maildir paths, permissions and free space"
-            else if (config) print "native configuration unsupported; review mbsyncrc and installed isync version"
-            else print "native sync failed; inspect account configuration and retry (raw diagnostics withheld)"
-            exit 1
-        }
-    '); then
-        printf 'mailsync: %s: %s\n' "$account" "$reason" >&2
-    else
-        printf 'mailsync: %s: %s\n' "$account" "$reason" >&2
-        status=1
-    fi
+
+pids=      # PIDs of backgrounded subshells
+count=0    # number of accounts in $tosync
+failed=0   # number of failed sync attempts
+for account in $tosync; do
+	count=$((count+1))
+	case $account in
+		Channel*)
+			syncandnotify imap "${account##* }" &
+			pids="$pids $!"
+			;;
+		account*)
+			syncandnotify pop "${account##* }" &
+			pids="$pids $!"
+			;;
+		error*)
+			echo "ERROR: Account ${account##* } not found."
+			failed=$((failed+1))
+			;;
+	esac
 done
-exit "$status"
+
+IFS=' '
+for pid in $pids; do
+	wait $pid || failed=$((failed+1))
+done
+
+# Abort if no account sync succeeded
+[ "$count" -gt "$failed" ] || exit 1
+
+command -v notmuch >/dev/null && notmuch new --quiet
+
+#Create a touch file that indicates the time of the last run of mailsync
+touch "$lastrun"

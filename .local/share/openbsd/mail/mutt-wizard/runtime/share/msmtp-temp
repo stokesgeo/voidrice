@@ -1,0 +1,11 @@
+account $fulladdr
+host $smtp
+port $sport
+from $fulladdr
+user $login
+passwordeval "PASSAGE_DIR=$PASSAGE_DIR PASSAGE_IDENTITIES_FILE=$PASSAGE_IDENTITIES_FILE passage show $passprefix$fulladdr"
+auth on
+tls on
+tls_trust_file	$sslcert
+logfile $msmtplog
+$tlsline

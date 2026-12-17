@@ -1,0 +1,57 @@
+--- share/mbsync-temp
++++ share/mbsync-temp
+@@ -2,7 +2,7 @@
+ Host $imap
+ Port $iport
+ User $login
+-PassCmd "pass $passprefix$fulladdr"
++PassCmd "PASSAGE_DIR=$PASSAGE_DIR PASSAGE_IDENTITIES_FILE=$PASSAGE_IDENTITIES_FILE passage show $passprefix$fulladdr"
+ AuthMechs LOGIN
+ TLSType $imapssl
+ CertificateFile $sslcert
+--- share/mpop-temp
++++ share/mpop-temp
+@@ -5,4 +5,4 @@
+ port $iport
+ timeout 10
+ delivery maildir $maildir/$fulladdr/INBOX
+-passwordeval pass $passprefix$fulladdr
++passwordeval PASSAGE_DIR=$PASSAGE_DIR PASSAGE_IDENTITIES_FILE=$PASSAGE_IDENTITIES_FILE passage show $passprefix$fulladdr
+--- share/msmtp-temp
++++ share/msmtp-temp
+@@ -3,7 +3,7 @@
+ port $sport
+ from $fulladdr
+ user $login
+-passwordeval "pass $passprefix$fulladdr"
++passwordeval "PASSAGE_DIR=$PASSAGE_DIR PASSAGE_IDENTITIES_FILE=$PASSAGE_IDENTITIES_FILE passage show $passprefix$fulladdr"
+ auth on
+ tls on
+ tls_trust_file	$sslcert
+--- share/mutt-temp
++++ share/mutt-temp
+@@ -15,4 +15,4 @@
+ set trash = "+Trash"
+ set record = "+Sent"
+ $extra
+-macro index o "<shell-escape>mailsync $fulladdr<enter>" "sync $fulladdr"
++macro index o "<shell-escape>vertrice-mail-sync $fulladdr<enter>" "sync $fulladdr"
+--- share/mutt-wizard.muttrc
++++ share/mutt-wizard.muttrc
+@@ -100,7 +100,7 @@
+ 
+ macro index,pager a "<enter-command>set my_pipe_decode=\$pipe_decode pipe_decode<return><pipe-message>abook --add-email<return><enter-command>set pipe_decode=\$my_pipe_decode; unset my_pipe_decode<return>" "add the sender address to abook"
+ macro index \Cr "T~U<enter><tag-prefix><clear-flag>N<untag-pattern>.<enter>" "mark all messages as read"
+-macro index O "<shell-escape>mailsync<enter>" "run mailsync to sync all mail"
++macro index O "<shell-escape>vertrice-mail-sync<enter>" "run mailsync to sync all mail"
+ macro index \Cf "<enter-command>unset wait_key<enter><shell-escape>printf 'Enter a search term to find with notmuch: '; read x; echo \$x >\"\${XDG_CACHE_HOME:-\$HOME/.cache}/mutt_terms\"<enter><limit>~i \"\`notmuch search --output=messages \$(cat \"\${XDG_CACHE_HOME:-\$HOME/.cache}/mutt_terms\") | head -n 600 | perl -le '@a=<>;s/\^id:// for@a;$,=\"|\";print@a' | perl -le '@a=<>; chomp@a; s/\\+/\\\\+/g for@a; s/\\$/\\\\\\$/g for@a;print@a' \`\"<enter>" "show only messages matching a notmuch pattern"
+ macro index A "<limit>all\n" "show all messages (undo limit)"
+ 
+--- share/online-temp
++++ share/online-temp
+@@ -1,4 +1,4 @@
+ set imap_user = "$login"
+-set imap_pass = "`pass $passprefix$fulladdr`"
++set imap_pass = "`PASSAGE_DIR=$PASSAGE_DIR PASSAGE_IDENTITIES_FILE=$PASSAGE_IDENTITIES_FILE passage show $passprefix$fulladdr`"
+ set ssl_starttls = yes
+ set ssl_force_tls = yes

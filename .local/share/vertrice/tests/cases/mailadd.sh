@@ -1,7 +1,6 @@
 # vertrice mail add and check: provider lookup, the one step, the clipboard,
-# the sending-login check and the answers handed to vertrice-mail (the fork,
-# tested in mutt-wizard*). Stand-ins for the fork, xclip, dig and curl; one
-# real curl against a fake TLS SMTP server when curl and openssl exist.
+# and the secret handed to vertrice-mail (mutt-wizard,
+# tested in mutt-wizard.sh). Stand-ins for it, xclip, dig and curl.
 
 t_mailadd() {
 	command -v python3 >/dev/null 2>&1 || skip 'no python3'

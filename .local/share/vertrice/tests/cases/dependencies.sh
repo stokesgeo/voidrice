@@ -36,9 +36,10 @@ t_dependencies_mac_mime_unchanged() {
 	notlogged 'unexpected mimetype'
 }
 
-# Hermes, OpenCode and mail install by default. Upstream mutt-wizard's
-# mw and mailsync would shadow Vertrice's fork on PATH. Mail keeps its
-# secrets in passage (vendored; it runs on bash and gnugetopt) over age.
+# Hermes, OpenCode and mail install by default. The mutt-wizard package's
+# mw and mailsync read pass, not passage: Vertrice ships its own copy. Mail
+# keeps its secrets in passage (vendored; it runs on bash and gnugetopt)
+# over age.
 t_dependencies_openbsd_assistants_and_mail() {
 	for p in uv rust libheif py3-cryptography py3-cffi py3-Pillow zig libffi xz \
 	    neomutt-- isync msmtp age bash gnugetopt curl; do

@@ -18,8 +18,10 @@ from you, once per account:
 
 Then, in the terminal: press Enter once you have copied the secret, and it is
 read from the clipboard (which is cleared afterwards), or type `t` to type it
-instead. A wrong secret is reported before anything is written. If anything
-stops it, run the same command again: it picks up where it stopped.
+instead. A secret the server refuses sets nothing up: run the same command
+again. A secret already in mail's passage store (see below) is used without
+asking, so importing your passwords there first leaves only the address to
+give.
 
 The secret is kept in mail's own passage store (pass on age),
 `~/.local/share/vertrice-mail-passage`: `store/` and its key, `identities`.
@@ -28,22 +30,14 @@ age 1.3+), and says which it made. By the owner's choice the key has no
 passphrase, so cron can download mail unattended; it guards mail only and
 is never your main passage store. An existing store is used as it is.
 
-An account set up before passage kept its secret in `~/.password-store`,
-which mail no longer reads. Nothing moves it for you: run
-`vertrice mail -D you@example.com` (messages stay), then
-`vertrice mail add you@example.com`, then delete the old entry with
-`pass rm you@example.com` when downloads work.
-
 `vertrice mail status` lists each account, how much mail it has and when it
 last downloaded. Every folder syncs both ways, as mutt-wizard does: what you
 delete in neomutt goes from the server too. neomutt sends through msmtp
 (`~/.config/msmtp/config`), which reads the same secret from passage.
 
-Accounts set up before sending: `vertrice update` switches them over once,
-with nothing to retype. Their mail so far stays in
-`~/.local/share/mail-one-way/ADDRESS` (two-way sync would otherwise delete on
-the server what you deleted here); the next sync downloads every folder
-afresh. Remove that copy when you no longer want it.
+`vertrice mail -h` lists the rest (mutt-wizard's `mw`): `-l` lists accounts,
+`-D you@example.com` removes one and its secret (messages stay; `-X` removes
+them too), `-r` reorders them (the first is the default).
 
 The provider table is `providers` here: one line per provider that needs its
 own step. Others are found automatically.

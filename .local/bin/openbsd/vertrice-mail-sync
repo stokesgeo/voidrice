@@ -6,7 +6,7 @@
 # named ones (mutt-wizard's mailsync). The passage beside this reads the
 # secrets, also from cron, whose PATH lacks this directory.
 # The sync configuration is the profile's, as vertrice-mail writes it.
-PATH=$(dirname "$0"):$PATH
+PATH=$(dirname "$0"):$PATH:/usr/local/bin
 MBSYNCRC=${MBSYNCRC:-${XDG_CONFIG_HOME:-$HOME/.config}/mbsync/config}
 export MBSYNCRC
 exec /bin/sh "$(dirname "$0")/../../share/openbsd/mail/mutt-wizard/runtime/mailsync" "$@"
