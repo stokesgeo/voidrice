@@ -30,6 +30,9 @@ What the patches do:
   (`AuthMechs XOAUTH2`) and msmtp (`auth xoauth2`) read it with
   `pizauth show ADDRESS`, the login check gives it to curl on standard
   input, and there is no password. `vertrice-mail-add` runs the sign-in.
+- `smtp_authenticators` is `login`, not `gssapi:login`: OpenBSD's neomutt
+  package has no SASL, takes `gssapi` as an error and then reads none of
+  `mutt-wizard.muttrc`. Sending goes through msmtp either way.
 - Never plain IMAP: port 1143 is no longer `TLSType None`. curl checks the
   login against the same certificate file mbsync and msmtp get.
   `SSL_CERT_FILE` names a local bridge's own certificate (Proton), which

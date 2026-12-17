@@ -42,6 +42,15 @@
 +macro index o "<shell-escape>vertrice-mail-sync $fulladdr<enter>" "sync $fulladdr"
 --- share/mutt-wizard.muttrc
 +++ share/mutt-wizard.muttrc
+@@ -9,7 +9,7 @@
+ set date_format="%y/%m/%d %I:%M%p"
+ set index_format="%2C %Z %?X?A& ? %D %-15.15F %s (%-4.4c)"
+ set sort = 'reverse-date'
+-set smtp_authenticators = 'gssapi:login'
++set smtp_authenticators = 'login'
+ set query_command = "abook --mutt-query '%s'"
+ set rfc2047_parameters = yes
+ set sleep_time = 0		# Pause 0 seconds for informational messages
 @@ -100,7 +100,7 @@
  
  macro index,pager a "<enter-command>set my_pipe_decode=\$pipe_decode pipe_decode<return><pipe-message>abook --add-email<return><enter-command>set pipe_decode=\$my_pipe_decode; unset my_pipe_decode<return>" "add the sender address to abook"

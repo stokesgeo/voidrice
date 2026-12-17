@@ -29,11 +29,13 @@ SECRET = r'abcd "efgh\ijkl mnop'
 LIST = '* LIST (\\HasNoChildren) "/" "INBOX"\r\n* LIST (\\HasNoChildren) "/" "Sent"\r\n'
 
 # passage: entries are plain files in $PASSAGE_DIR; logs how it was called.
+# The password goes from standard input to the file through no argument: this
+# stand-in runs under the logging commands and ktrace like mw itself.
 PASSAGE = r'''#!/bin/sh
 echo "$* [$PASSAGE_DIR $PASSAGE_IDENTITIES_FILE]" >>"$STATE/passage"
 for name; do :; done
 case $1 in
-insert) IFS= read -r line; printf '%s\n' "$line" >"$PASSAGE_DIR/$name.age" ;;
+insert) head -n 1 >"$PASSAGE_DIR/$name.age" ;;
 show) cat "$PASSAGE_DIR/$name.age" ;;
 rm) rm -f "$PASSAGE_DIR/$name.age" ;;
 esac
