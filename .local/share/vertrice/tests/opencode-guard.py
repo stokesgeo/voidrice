@@ -6,7 +6,8 @@ across layers; case matters for paths on OpenBSD) after the default
 agent's own rules (schema/src/agent.ts), with a scratch home
 with the guard's private list. Given the generation vertrice-opencode-setup
 selected, it fails when that is another release: read those files in it and
-bring this model and MODEL up to date.
+bring this model and MODEL up to date. A rollback from MODEL's release (the
+generation's APP/skip names it) is not another release to model.
 Usage: opencode-guard.py REPO [GENERATION]"""
 import json
 import os
@@ -20,7 +21,10 @@ repo = Path(sys.argv[1])
 MODEL = 'v2.5.1'  # the OpenCode release this model was read from
 if len(sys.argv) > 2:
     built = json.loads((Path(sys.argv[2]) / 'installation.json').read_text())['tag']
-    if built != MODEL:
+    # After `vertrice rollback opencode` from MODEL's release, the one before
+    # it is installed on purpose; the model stays MODEL's.
+    skip = Path(sys.argv[2]).parents[1] / 'skip'
+    if built != MODEL and not (skip.is_file() and skip.read_text().strip() == MODEL):
         sys.exit(f'OpenCode {built} is installed; this model of its permissions is {MODEL}\'s. Read '
                  'packages/core/src/util/wildcard.ts, permission/policy.ts and schema/src/agent.ts in that release '
                  'and bring opencode-guard.py up to date.')

@@ -11,7 +11,8 @@ Steps: npm install into a new generation with install scripts off, npm
 audit signatures (the registry's signatures for every package), then
 check.py (this Pi, with ~/.config/pi's extensions, against a loopback
 provider), then point ~/.local/share/vertrice-pi/current at it, keeping the
-one before. Vertrice's extensions, themes and AGENTS.md are in
+one before (`vertrice rollback pi` goes back to it and skips this release
+until a newer one). Vertrice's extensions, themes and AGENTS.md are in
 ~/.config/pi, where Pi looks for them (skills are in ~/.agents/skills); the first install also writes
 ~/.config/pi/settings.json from ~/.local/share/openbsd/pi/settings.json.
 The Pi packages in ~/.local/share/openbsd/pi/packages (Board, Messenger)
@@ -30,6 +31,9 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # vertrice_rollback.py
+import vertrice_rollback
 
 PACKAGE = '@earendil-works/pi-coding-agent'
 MIN_AGE = datetime.timedelta(days=7)
@@ -157,6 +161,9 @@ def main(argv):
                 raise ValueError('no release a week old')
         except (OSError, ValueError, KeyError) as error:
             return unreadable('pi', f'cannot read the registry ({error})', installed().get('version'))
+        if vertrice_rollback.skipped(app, newest):
+            print(f'vertrice-pi-setup: Pi {newest} was rolled back; staying on {installed().get("version")}')
+            return 0
         versions = [newest]
     else:
         sys.exit('usage: vertrice-pi-setup [--version X.Y.Z]')

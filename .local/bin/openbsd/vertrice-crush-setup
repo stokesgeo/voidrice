@@ -10,7 +10,8 @@ when the releases cannot be read, the installed Crush stays.
 Steps: clone the tag, apply ~/.local/share/openbsd/crush/crush.patch, run the
 patch's tests, build, run check.py (real Crush in its box against a loopback
 provider), then point ~/.local/share/vertrice-crush/current at the new build,
-keeping the one before. Go and its modules come through Go's own verified
+keeping the one before (`vertrice rollback crush` goes back to it and skips
+this release until a newer one). Go and its modules come through Go's own verified
 channels (GOTOOLCHAIN=auto, proxy.golang.org, sum.golang.org). If any step
 fails, current stays as it was and ~/.local/state/vertrice/notices/crush says why.
 
@@ -32,6 +33,9 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # vertrice_rollback.py
+import vertrice_rollback
 
 UPSTREAM = 'https://github.com/charmbracelet/crush'
 RELEASES = 'https://api.github.com/repos/charmbracelet/crush/releases?per_page=20'
@@ -225,6 +229,9 @@ def main(argv):
                 raise ValueError('no release a week old')
         except (OSError, ValueError, KeyError) as error:
             return unreadable('crush', f'cannot read releases ({error})', installed().get('tag'))
+        if vertrice_rollback.skipped(app, newest):
+            print(f'vertrice-crush-setup: Crush {newest} was rolled back; staying on {installed().get("tag")}')
+            return 0
         tags = [newest]
     else:
         sys.exit('usage: vertrice-crush-setup [--tag vX.Y.Z [--patch FILE]]')

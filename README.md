@@ -40,6 +40,8 @@ does it too):
 
 It installs Pi, Crush, Hermes and OpenCode, each at its newest release at least
 a week old, and does the same for each new release, keeping the previous one.
+`vertrice rollback TOOL` goes back to that one and skips the release it
+leaves until a newer one comes.
 Pi is stock Pi from npm (install scripts off, registry signatures checked),
 checked with Vertrice's extensions in `~/.config/pi`. Crush is built with
 Vertrice's patch, checked and selected. OpenCode's first build takes about 95

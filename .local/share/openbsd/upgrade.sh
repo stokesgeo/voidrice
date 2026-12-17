@@ -20,11 +20,18 @@
 # kernel the project did not build gets no snapshot, and the bar says so.
 # If nobody has used the machine for 30 minutes, it then reboots, and the
 # boot installs the snapshot; if somebody has, the snapshot waits for the
-# next night and the bar says so.
-# The boot loader takes x off /bsd.upgrade when it loads it, so one left
-# without x did not install: it is removed, the bar says so, and no snapshot
-# is staged again until vertrice update system is run by hand (in a terminal), or
-# a machine whose installer hangs would hang every night.
+# next night and the bar says so. A root filesystem on a softraid CRYPTO
+# volume never reboots by itself: its boot asks for the passphrase, so the
+# snapshot waits and the bar says to reboot to install it.
+# The boot loader boots /bsd.upgrade whenever it is there and executable, and
+# the installer removes it as it starts the upgrade, so one still there at
+# --boot did not install (the loader's own guard, taking x off it, fails on
+# a CRYPTO volume, which it cannot write). It is removed, the bar says so, and
+# no snapshot is staged again until vertrice update system is run by hand (in
+# a terminal), or a machine whose installer hangs would hang every night.
+# A future goal is unattended nights on a CRYPTO root, unlocking without
+# typing. softraid unlocks unattended only from a keydisk, a partition on a
+# USB storage device; a YubiKey is not one and would need its own design.
 # Packages wait for the snapshot, since they are built for the newest base.
 # A run that leaves nothing failed and nothing waiting writes the time to
 # /var/db/vertrice/updated; a failed one writes /var/db/vertrice/failed,
@@ -45,7 +52,15 @@ mode=${1-}
 failed=
 mkdir -p "$db"
 
-staged() { [ -x /bsd.upgrade ]; }
+staged() { [ -e /bsd.upgrade ]; }
+
+# crypto: the root filesystem is on a softraid CRYPTO volume. bioctl prints
+# a volume as "softraid0 0 Online SIZE sd1 CRYPTO".
+crypto() {
+	root=$(mount | awk '$3 == "/" { sub("^/dev/", "", $1); sub("[a-p]$", "", $1); print $1 }')
+	bioctl softraid0 2>/dev/null |
+		awk -v d="$root" '$5 == d && $6 == "CRYPTO" { f = 1 } END { exit !f }'
+}
 
 # idle: nobody has touched the keyboard, the mouse or a logged-in terminal
 # for 30 minutes. Reading a device sets its access time, which is how w(1)
@@ -56,11 +71,16 @@ idle() {
 	    -amin -30 2>/dev/null)" ]
 }
 
-# After a reboot the network may not be up yet: wait up to 5 minutes for a
-# default route, or leave it to tonight's run.
+# After a reboot a snapshot still staged did not install. The network may
+# not be up yet: wait up to 5 minutes for a default route, or leave it to
+# tonight's run.
 if [ "$mode" = --boot ]; then
 	trap 'touch "$db/boot-done"' EXIT
 	rm -f "$db/busy"
+	if staged; then
+		rm -f /bsd.upgrade
+		echo "update failed at $(date +%Y-%m-%dT%H:%M): the staged snapshot did not install; run vertrice update system to try again" >"$db/hold"
+	fi
 	i=0
 	until route -n get default >/dev/null 2>&1; do
 		i=$((i + 1))
@@ -77,14 +97,10 @@ if [ "$mode" != --check ]; then
 			[ "$s" -eq 0 ] || { [ "$s" -eq 2 ] || failed="$failed syspatch"; break; }
 		done
 	elif [ "$mode" != --boot ]; then
-		if [ -e /bsd.upgrade ] && ! staged; then
-			rm -f /bsd.upgrade
-			echo "update failed at $(date +%Y-%m-%dT%H:%M): the staged snapshot did not install; run vertrice update system to try again" >"$db/hold"
-		fi
 		[ ! -t 0 ] || rm -f "$db/hold"
 		if [ -n "$stager" ] && [ ! -e "$db/hold" ]; then
 			staged || $stager || failed="$failed sysupgrade"
-			if staged; then
+			if staged && ! crypto; then
 				if idle; then
 					rm -f "$db/busy"
 					reboot

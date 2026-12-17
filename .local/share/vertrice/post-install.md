@@ -97,6 +97,8 @@ or overwrite an existing backup by assumption.
 
 Update with `vertrice update` (vertrice(7), Updates). If it says git refused to
 overwrite a file, commit or stash your change with `config` and run it again.
+If a snapshot upgrade ever hangs, type `boot /bsd` at the `boot>` prompt, then
+run `vertrice update system` once logged in.
 
 Finish a small daily-use loop: open work, use an editor or assistant, explicitly
 save, find it again and resume. An installed package, running process or passing

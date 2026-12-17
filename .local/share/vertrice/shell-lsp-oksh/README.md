@@ -9,7 +9,8 @@ references, compound types, printf time formats and array literals.
 release at least a week old with `shell-lsp-oksh.patch`, runs the short tests,
 checks the binary and selects it as
 `~/.local/share/vertrice-shell-lsp/current/shell-lsp-oksh`, keeping the one
-before. `shell-check FILE` and Pi's `shell_check` run that binary. When a
+before (`vertrice rollback lsp` goes back to it and skips this release until a
+newer one). `shell-check FILE` and Pi's `shell_check` run that binary. When a
 release breaks the patch, `vertrice-patch-repair` has Pi carry it onto that
 release (`checks.md` says what must pass) and proves it with
 `vertrice-lsp-setup --tag vX.Y.Z --patch FILE`; a repaired patch replaces

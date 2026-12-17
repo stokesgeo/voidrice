@@ -25,7 +25,8 @@ Linux and Windows. Steps, all from ~/.local/share/openbsd/opencode:
 - the bundle and its assets with upstream's Vite configuration (build.mjs);
 - check.py: this OpenCode against a loopback provider;
 then point ~/.local/share/vertrice-opencode/current at it, keeping the one
-before. If a step fails, current stays and
+before (`vertrice rollback opencode` goes back to it and skips this release
+until a newer one). If a step fails, current stays and
 ~/.local/state/vertrice/notices/opencode says why. When any of the four
 patches does not apply, or what it patches does not build or fails its
 check, vertrice-patch-repair has Pi carry that patch onto a fresh copy of what
@@ -53,6 +54,9 @@ import sys
 import tarfile
 import tempfile
 import urllib.request
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # vertrice_rollback.py
+import vertrice_rollback
 
 UPSTREAM = 'https://github.com/anomalyco/opencode'
 RELEASES = 'https://api.github.com/repos/anomalyco/opencode/releases?per_page=30'
@@ -649,6 +653,9 @@ def main(argv):
                 raise ValueError('no release a week old')
         except (OSError, ValueError, KeyError) as error:
             return unreadable('opencode', f'cannot read releases ({error})', installed().get('tag'))
+        if vertrice_rollback.skipped(app, newest):
+            print(f'vertrice-opencode-setup: OpenCode {newest} was rolled back; staying on {installed().get("tag")}')
+            return 0
         tags = [newest]
     else:
         sys.exit('usage: vertrice-opencode-setup [--tag vX.Y.Z [--patch FILE]...]')

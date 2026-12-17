@@ -215,6 +215,47 @@ class Setup(unittest.TestCase):
         self.assertNotIn('26.4.0-000000000003', removed)
         self.assertNotIn('other', removed)
 
+    def rollback(self):
+        return subprocess.run([sys.executable, str(SETUP.parent / 'vertrice-rollback'), 'opencode'],
+                              capture_output=True, text=True)
+
+    def test_rollback_skips_that_release_until_a_newer_one(self):
+        self.stub_build()
+        (self.home / 'nodes').mkdir()
+        for n in ('26.4.0-000000000001', '26.4.0-000000000002', '26.4.0-000000000003'):
+            (self.home / 'nodes' / n).mkdir()
+        r = self.rollback()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('not installed', r.stderr)
+        self.g['main'](['--tag', 'v1.0.0'])
+        r = self.rollback()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('no generation before v1.0.0 is kept', r.stderr)
+        self.g['main'](['--tag', 'v2.0.0'])
+        r = self.rollback()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('back on v1.0.0, from v2.0.0', r.stdout)
+        self.assertIn('may not read in v1.0.0', r.stdout)
+        self.assertEqual(self.selected(), 'v1.0.0')
+        self.assertEqual((self.app / 'current/opencode.mjs').read_text(), 'v1.0.0', 'the previous generation is whole')
+        r = self.rollback()
+        self.assertEqual(r.returncode, 1, 'the generation kept is the skipped one')
+        self.assertIn('no generation before v1.0.0 is kept', r.stderr)
+        release = lambda tag: {'tag_name': tag, 'published_at': '2000-01-01T00:00:00Z', 'draft': False, 'prerelease': False}
+        self.g['releases'] = lambda: [release('v2.0.0'), release('v1.0.0')]
+        self.log.unlink(missing_ok=True)
+        self.assertEqual(self.g['main']([]), 0)
+        self.assertEqual(self.selected(), 'v1.0.0', 'the skipped release came back')
+        self.assertFalse(self.log.exists(), 'pruned on a run that built nothing')
+        self.g['releases'] = lambda: [release('v3.0.0'), release('v2.0.0')]
+        self.assertEqual(self.g['main']([]), 0)
+        self.assertEqual(self.selected(), 'v3.0.0', 'a newer release is taken')
+        kept = sorted(json.loads((g / 'installation.json').read_text())['tag'] for g in (self.app / 'generations').iterdir())
+        self.assertEqual(kept, ['v1.0.0', 'v3.0.0'], 'the rolled-back generation, current before this one, is kept')
+        removed = [line.split()[-1] for line in self.log.read_text().splitlines()]
+        self.assertEqual(removed, ['26.4.0-000000000002'], "only the skipped release's Node is removed")
+        self.assertFalse((self.app / 'skip').exists(), 'the skip ends with a newer release')
+
     def test_up_to_date_and_recipe_change(self):
         self.stub_build()
         self.g['main'](['--tag', 'v1.0.0'])

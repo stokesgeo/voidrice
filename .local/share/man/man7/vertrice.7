@@ -414,6 +414,9 @@ checked),
 builds Crush with Vertrice's patch.
 Each checks the result against a local test provider, selects it and keeps
 the previous one;
+.Ic vertrice rollback Ar tool
+goes back to that one and skips the release it leaves until a newer one
+(data the newer release migrated may not read in the older one);
 .Ic vertrice update
 runs both setups, and Hermes's and OpenCode's, at low priority, for each new
 release.
@@ -993,8 +996,11 @@ At 03:30, if nobody has touched the keyboard, the mouse or a logged-in
 terminal for 30 minutes, root then reboots and the boot installs the
 snapshot; if somebody has, it waits for the next night and the bar counts
 it.
-A snapshot the boot did not install is removed and the bar warns; no
-snapshot is staged again until
+A root filesystem on a softraid CRYPTO volume asks for its passphrase at
+every boot, so it is never rebooted: the bar says the snapshot is staged
+and it installs when you reboot.
+A snapshot still staged after a reboot did not install: it is removed and
+the bar warns; no snapshot is staged again until
 .Ic vertrice update system
 is run by hand in a terminal.
 After every reboot, with nobody logged in, cron updates the packages and

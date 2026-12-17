@@ -14,6 +14,8 @@ up_setup() {
 	touch "$T/dev/wskbd" "$T/dev/wsmouse" "$T/dev/ttyp0"
 	touch -a -t 202601010000 "$T/dev/wskbd" "$T/dev/wsmouse" "$T/dev/ttyp0"
 	echo 'puffy    ttyp0    Nov 30 01:02' >"$VT_STATE/who"
+	# Root on a plain disk: no softraid volumes.
+	: >"$VT_STATE/bioctl"
 	# sysupgrade stages a snapshot (makes /bsd.upgrade, 0700) unless told it is the latest.
 	printf '#!/bin/sh\necho sysupgrade "$@" >>"$VT_STATE/log"\n[ -e "$VT_STATE/latest" ] || { : >%s/bsd.upgrade; chmod 700 %s/bsd.upgrade; }\n' "$T" "$T" >"$T/bin/sysupgrade"
 	chmod +x "$T/bin/sysupgrade"
@@ -83,8 +85,39 @@ t_upgrade_current_busy_terminal() {
 t_upgrade_current_idle_installs() {
 	up_setup 8.0-current
 	"$VT_SH" "$up" || fail "upgrade failed"
-	eq "stage, then reboot" "sysupgrade -s -n
+	eq "stage, look for a CRYPTO root, then reboot" "sysupgrade -s -n
+bioctl softraid0
 reboot " "$(cat "$VT_STATE/log")"
+}
+
+# Root on a softraid CRYPTO volume (the mocks' default: / on sd1a, sd1
+# CRYPTO): its boot asks for the passphrase, so even idle it never reboots;
+# the snapshot waits for the owner's reboot and the bar says so.
+t_upgrade_current_crypto() {
+	up_setup 8.0-current
+	rm "$VT_STATE/bioctl"
+	"$VT_SH" "$up" || fail "upgrade failed"
+	logged '^sysupgrade -s -n$'
+	notlogged '^reboot'
+	notlogged '^pkg_add -u -I$'
+	eq "count" "snapshot staged: reboot to install it" "$(head -n 1 "$T/db/updates")"
+	eq "bar" "📦1" "$("$VT_SH" "$bar")"
+	: >"$VT_STATE/log"
+	"$VT_SH" "$up" || fail "upgrade failed"
+	notlogged '^sysupgrade'
+	notlogged '^reboot'
+}
+
+# A CRYPTO volume that is not root's does not stop the reboot.
+t_upgrade_current_crypto_other() {
+	up_setup 8.0-current
+	fx bioctl <<'EOF2'
+Volume      Status               Size Device
+softraid0 0 Online       256060162048 sd3     CRYPTO
+          0 Online       256060162048 0:0.0   noencl <sd2a>
+EOF2
+	"$VT_SH" "$up" || fail "upgrade failed"
+	logged '^reboot'
 }
 
 # No X and nobody logged in is idle.
@@ -103,7 +136,8 @@ t_upgrade_current_waited() {
 	touch -a -t 202601010000 "$T/dev/wsmouse"
 	: >"$VT_STATE/log"
 	"$VT_SH" "$up" || fail "upgrade failed"
-	eq "only the reboot" "reboot " "$(cat "$VT_STATE/log")"
+	eq "only the reboot" "bioctl softraid0
+reboot " "$(cat "$VT_STATE/log")"
 	[ ! -e "$T/db/vertrice/busy" ] || fail "still says it waits"
 }
 
@@ -129,6 +163,7 @@ echo stager "$@" >>"$VT_STATE/log"
 ' "$T" "$T" >"$T/stager"; chmod +x "$T/stager"
 	"$VT_SH" "$up" || fail "upgrade failed"
 	eq "stager, then reboot" "stager
+bioctl softraid0
 reboot " "$(cat "$VT_STATE/log")"
 }
 
@@ -154,17 +189,22 @@ t_upgrade_current_local_kernel_stager() {
 	chmod +x "$T/stager"
 	"$VT_SH" "$up" || fail "upgrade failed"
 	eq "stager, then reboot" "stager
+bioctl softraid0
 reboot " "$(cat "$VT_STATE/log")"
 }
 
-# A snapshot the boot did not install: the boot loader took x off
-# /bsd.upgrade and the installer never removed it. No reboot and no new
-# snapshot until a run by hand; packages go ahead and the bar says why.
+# A snapshot the boot did not install: the installer removes /bsd.upgrade
+# as it starts, so one still there after the reboot never ran. The CRYPTO
+# root's loader cannot take x off it, so it is still 0700, and the kernel
+# is the one that staged it. No reboot and no new snapshot until a run by
+# hand; packages go ahead and the bar says why.
 t_upgrade_current_not_installed() {
 	up_setup 8.0-current
-	: >"$T/bsd.upgrade"; chmod 600 "$T/bsd.upgrade"
+	rm "$VT_STATE/bioctl"
 	"$VT_SH" "$up" || fail "upgrade failed"
-	notlogged '^reboot'
+	[ -x "$T/bsd.upgrade" ] || fail "nothing staged"
+	: >"$VT_STATE/log"
+	"$VT_SH" "$up" --boot || fail "boot run failed"
 	notlogged '^sysupgrade'
 	logged '^pkg_add -u -I$'
 	[ ! -e "$T/bsd.upgrade" ] || fail "the failed snapshot is still there"
@@ -186,7 +226,23 @@ t_upgrade_current_staged_reboots() {
 	up_setup 8.0-current
 	: >"$T/bsd.upgrade"; chmod 700 "$T/bsd.upgrade"
 	"$VT_SH" "$up" || fail "upgrade failed"
-	eq "only the reboot" "reboot " "$(cat "$VT_STATE/log")"
+	eq "only the reboot" "bioctl softraid0
+reboot " "$(cat "$VT_STATE/log")"
+}
+
+# The boot installed it: the installer removed /bsd.upgrade and a new kernel
+# runs. No hold; the next night stages the next snapshot.
+t_upgrade_current_installed() {
+	up_setup 8.0-current
+	"$VT_SH" "$up" || fail "upgrade failed"
+	rm "$T/bsd.upgrade"
+	printf 'OpenBSD 8.0-current (GENERIC.MP) #168: Tue Dec 15 03:12:45 MST 2026\n    deraadt@amd64.openbsd.org:/usr/src/sys/arch/amd64/compile/GENERIC.MP\n' >"$VT_STATE/kern.version"
+	"$VT_SH" "$up" --boot || fail "boot run failed"
+	[ ! -e "$T/db/vertrice/hold" ] || fail "held after an upgrade: $(cat "$T/db/vertrice/hold")"
+	hasnt "count: no warning" 'did not install' "$(cat "$T/db/updates")"
+	: >"$VT_STATE/log"
+	"$VT_SH" "$up" || fail "upgrade failed"
+	logged '^sysupgrade -s -n$'
 }
 
 # After the reboot (root's @reboot): packages and firmware once the network

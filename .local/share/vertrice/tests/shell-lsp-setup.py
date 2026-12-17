@@ -204,6 +204,42 @@ class Setup(unittest.TestCase):
         self.assertEqual(self.selected()['tag'], 'v0.5.27')
         self.assertFalse(self.notice.exists())
 
+    def rollback(self):
+        return subprocess.run([sys.executable, str(SETUP.parent / 'vertrice-rollback'), 'lsp'], env=self.env,
+                              capture_output=True, text=True)
+
+    def test_rollback_skips_that_release_until_a_newer_one(self):
+        r = self.rollback()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('not installed', r.stderr)
+        self.setup('--tag', 'v1.0.0')
+        r = self.rollback()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('no generation before v1.0.0 is kept', r.stderr)
+        self.setup('--tag', 'v1.1.0')
+        r = self.rollback()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('back on v1.0.0, from v1.1.0', r.stdout)
+        self.assertIn('may not read in v1.0.0', r.stdout)
+        self.assertEqual(self.selected()['tag'], 'v1.0.0')
+        bad = self.home / 'bad.ksh'
+        bad.write_text('#!/bin/ksh\ntypeset -A values\n')
+        run = subprocess.run([str(self.app / 'current/shell-lsp-oksh'), 'check', str(bad)], capture_output=True, text=True)
+        self.assertIn('SL2101', run.stdout, 'the previous generation runs')
+        r = self.rollback()
+        self.assertEqual(r.returncode, 1, 'the generation kept is the skipped one')
+        self.assertIn('no generation before v1.0.0 is kept', r.stderr)
+        release = lambda tag: {'tag_name': tag, 'published_at': '2000-01-01T00:00:00Z', 'draft': False, 'prerelease': False}
+        self.log.unlink()
+        self.assertEqual(self.module([release('v1.1.0'), release('v1.0.0')])['main']([]), 0)
+        self.assertEqual(self.selected()['tag'], 'v1.0.0', 'the skipped release came back')
+        self.assertFalse(self.log.exists(), 'built the skipped release')
+        self.assertEqual(self.module([release('v1.2.0'), release('v1.1.0')])['main']([]), 0)
+        self.assertEqual(self.selected()['tag'], 'v1.2.0', 'a newer release is taken')
+        kept = {json.loads((g / 'installation.json').read_text())['tag'] for g in (self.app / 'generations').iterdir()}
+        self.assertEqual(kept, {'v1.0.0', 'v1.2.0'}, 'the rolled-back generation, current before this one, is kept')
+        self.assertFalse((self.app / 'skip').exists(), 'the skip ends with a newer release')
+
     def test_release_age(self):
         newest = runpy.run_path(str(SETUP))['newest_release']
         now = datetime.datetime(2026, 12, 7, tzinfo=datetime.timezone.utc)

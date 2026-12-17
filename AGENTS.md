@@ -71,7 +71,9 @@ bash syntax or ksh93 features. Native C helper Makefiles use OpenBSD
   home repository, Pi, Crush, Hermes, OpenCode and the shell linter
   (`vertrice-pi-setup`, `vertrice-crush-setup`, `vertrice-hermes-setup`,
   `vertrice-opencode-setup`, `vertrice-lsp-setup`: newest release a week old,
-  checked, previous kept, run under `nice`; the first update installs them)
+  checked, previous kept, run under `nice`; the first update installs them;
+  `vertrice-rollback TOOL` goes back to the previous one and skips the release
+  it leaves until a newer one, through `vertrice_rollback.py` beside them)
   and Neovim's plugins. When a release breaks one of Vertrice's patches, the
   setup has `vertrice-patch-repair` carry it over with Pi (Luna; the viceroy,
   Sol, answers its questions and reviews the patch), prove and report it.

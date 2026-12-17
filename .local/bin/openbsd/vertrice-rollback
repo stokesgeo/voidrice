@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+# vertrice:summary=Go back to a tool's previous release (pi, crush, hermes, opencode, lsp) until a newer one
+# vertrice:args=TOOL
+
+"""vertrice-rollback pi|crush|hermes|opencode|lsp: point the tool's current
+back at the generation its setup kept before, and skip the release it leaves:
+the nightly update stays on the older one until upstream has a newer release
+(vertrice_rollback.py, beside this file, says how). Data the newer release
+migrated may not read in the older one."""
+import os
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import vertrice_rollback
+
+# The setup's name -> its directory in ~/.local/share.
+APPS = {'pi': 'vertrice-pi', 'crush': 'vertrice-crush', 'hermes': 'vertrice-hermes',
+        'opencode': 'vertrice-opencode', 'lsp': 'vertrice-shell-lsp'}
+
+
+def main(argv):
+    if len(argv) != 1 or argv[0] not in APPS:
+        sys.exit('usage: vertrice rollback ' + '|'.join(APPS))
+    tool = argv[0]
+    try:
+        left, now = vertrice_rollback.rollback(Path(os.environ['HOME']) / '.local/share' / APPS[tool])
+    except ValueError as error:
+        sys.exit(f'vertrice-rollback: cannot roll {tool} back: {error}')
+    print(f'vertrice-rollback: {tool} is back on {now}, from {left}; updates skip {left} until a newer release.\n'
+          f'Data {left} migrated (sessions, settings, databases) may not read in {now}.')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

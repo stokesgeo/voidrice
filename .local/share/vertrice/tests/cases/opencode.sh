@@ -53,6 +53,26 @@ t_opencode_guard() {
 		fail "$(cat "$T/out")"
 }
 
+# After `vertrice rollback opencode` from the release the model is of, the
+# release before it is installed on purpose and the guard case still passes.
+# Any other release fails, as before.
+t_opencode_guard_after_rollback() {
+	command -v python3 >/dev/null 2>&1 || skip 'no python3'
+	export PYTHONDONTWRITEBYTECODE=1
+	guard=$REPO/.local/share/vertrice/tests/opencode-guard.py
+	model=$(sed -n "s/^MODEL = '\([^']*\)'.*/\1/p" "$guard")
+	app=$T/vertrice-opencode
+	mkdir -p "$app/generations/g"
+	echo '{"tag": "v0.0.1"}' >"$app/generations/g/installation.json"
+	python3 "$guard" "$REPO" "$app/generations/g" >"$T/out" 2>&1 && fail 'another release passed'
+	has 'asks for the model to follow' "permissions is $model's" "$(cat "$T/out")"
+	echo "$model" >"$app/skip"
+	python3 "$guard" "$REPO" "$app/generations/g" >"$T/out" 2>&1 || fail "$(cat "$T/out")"
+	echo v0.0.2 >"$app/skip"
+	python3 "$guard" "$REPO" "$app/generations/g" >"$T/out" 2>&1 && fail 'a skip of another release passed'
+	:
+}
+
 # vertrice-node-install runs as root with no password (doas.conf): it takes
 # only a VERSION-HASH id, and refuses everything else before touching a file.
 t_opencode_node_install_ids() {

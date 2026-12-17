@@ -13,6 +13,7 @@ import unittest
 
 SETUP = Path(__file__).resolve().parents[4] / '.local/bin/openbsd/vertrice-pi-setup'
 SETTINGS = Path(__file__).resolve().parents[4] / '.local/share/openbsd/pi/settings.json'
+ROLLBACK = SETUP.parent / 'vertrice-rollback'
 
 NPM = r'''#!/bin/sh
 echo "npm $*" >>"$STATE/log"
@@ -176,6 +177,44 @@ class Setup(unittest.TestCase):
         g['installed'] = lambda: {'packages': {'pi-agent-board': '0.2.5'}}
         now = datetime.datetime(2026, 11, 29, tzinfo=datetime.timezone.utc)
         self.assertEqual(g['package_versions'](now), {'pi-agent-board': '0.2.5'})
+
+    def rollback(self):
+        return subprocess.run([sys.executable, str(ROLLBACK), 'pi'], env=self.env, capture_output=True, text=True)
+
+    def test_rollback_skips_that_release_until_a_newer_one(self):
+        r = self.rollback()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('not installed', r.stderr)
+        self.setup('--version', '1.0.0')
+        r = self.rollback()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('no generation before 1.0.0 is kept', r.stderr)
+        self.setup('--version', '1.1.0')
+        r = self.rollback()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('back on 1.0.0, from 1.1.0', r.stdout)
+        self.assertIn('may not read in 1.0.0', r.stdout)
+        self.assertEqual(self.selected(), '1.0.0')
+        pi = subprocess.run([str(self.app / 'current/node_modules/.bin/pi')], capture_output=True, text=True)
+        self.assertEqual(pi.stdout, 'pi\n', 'the previous generation runs')
+        r = self.rollback()
+        self.assertEqual(r.returncode, 1, 'the generation kept is the skipped one')
+        self.assertIn('no generation before 1.0.0 is kept', r.stderr)
+        os.environ.update(HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / '.config'), XDG_DATA_HOME=str(self.home / '.local/share'), XDG_STATE_HOME=str(self.home / '.local/state'), PATH=self.env['PATH'], STATE=str(self.state))
+        g = runpy.run_path(str(SETUP))['main'].__globals__
+        g['assets'] = self.assets
+        g['published'] = lambda package=None: {'1.0.0': '2000-01-01T00:00:00Z', '1.1.0': '2000-01-02T00:00:00Z'}
+        self.log.unlink()
+        self.assertEqual(g['main']([]), 0)
+        self.assertEqual(self.selected(), '1.0.0', 'the skipped release came back')
+        self.assertNotIn('npm', self.log.read_text() if self.log.exists() else '')
+        g['published'] = lambda package=None: {'1.0.0': '2000-01-01T00:00:00Z', '1.1.0': '2000-01-02T00:00:00Z',
+                                               '1.2.0': '2000-01-03T00:00:00Z'}
+        self.assertEqual(g['main']([]), 0)
+        self.assertEqual(self.selected(), '1.2.0', 'a newer release is taken')
+        kept = {json.loads((g / 'installation.json').read_text())['version'] for g in (self.app / 'generations').iterdir()}
+        self.assertEqual(kept, {'1.0.0', '1.2.0'}, 'the rolled-back generation, current before this one, is kept')
+        self.assertFalse((self.app / 'skip').exists(), 'the skip ends with a newer release')
 
     def test_release_age(self):
         newest = runpy.run_path(str(SETUP))['newest_release']
