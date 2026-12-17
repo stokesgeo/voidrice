@@ -371,6 +371,9 @@ for name in $list; do
 	opencode_real) budget=300 ;;
 	# Every package of both lists resolved against the mirror.
 	install_pkglist_resolves) budget=600 ;;
+	# Each setup's unit tests run its whole build-and-select flow many times
+	# against a fake upstream, rollback included.
+	crush_setup|hermes_setup|opencode_setup|pi_setup|shell_lsp_setup) budget=120 ;;
 	esac
 	run_owned
 	why=
