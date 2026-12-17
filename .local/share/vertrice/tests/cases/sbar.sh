@@ -65,8 +65,11 @@ t_sbar_term() {
 	mkdir -p "$T/statusbar" && cp "$REPO/.local/bin/statusbar/sbar" "$T/statusbar/sbar"
 	"$VT_KSH" "$T/statusbar/sbar" -t >"$T/bar.out" &
 	pid=$!; track "$pid"
-	waitfor 3 grep -q mem1 "$T/bar.out" || fail "no first draw"
-	# Each block is followed by a cursor position query, for clicks.
+	# Each block is followed by a cursor position query, for clicks: the
+	# first draw is whole once there is one per block (blocks draw in turn).
+	want=$(blocks | wc -w | tr -d ' ')
+	queries() { awk 'BEGIN { q = sprintf("%c[6n", 27) } { s = $0; while (i = index(s, q)) { n++; s = substr(s, i + 4) } } END { print n + 0 }' "$T/bar.out"; }
+	waitfor 10 eval '[ "$(queries)" -ge "$want" ]' || fail "no whole first draw: $(queries) of $want blocks"
 	awk 'BEGIN { q = sprintf("%c[6n", 27) }
 	    { s = $0; while (i = index(s, q)) { n++; printf "%s", substr(s, 1, i - 1); s = substr(s, i + 4) } printf "%s", s }
 	    END { print "\n" n > "/dev/stderr" }' "$T/bar.out" >"$T/bar.text" 2>"$T/bar.queries"
