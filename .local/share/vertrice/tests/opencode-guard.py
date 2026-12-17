@@ -17,7 +17,7 @@ import sys
 import tempfile
 
 repo = Path(sys.argv[1])
-MODEL = 'v2.5.0'  # the OpenCode release this model was read from
+MODEL = 'v2.5.1'  # the OpenCode release this model was read from
 if len(sys.argv) > 2:
     built = json.loads((Path(sys.argv[2]) / 'installation.json').read_text())['tag']
     if built != MODEL:
